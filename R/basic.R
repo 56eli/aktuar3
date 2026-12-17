@@ -277,6 +277,7 @@ generate_history_per_claim <- function(data,
       !anyNA(data$Claim_id) &&
       !anyNA(data$Origin_year) &&
       !anyNA(data$Calendar_year) &&
+      (!missing_cal_years || any(data$Calendar_year %in% cal_years)) &&
       (missing_cal_years || !has_extra_cal_years)
 
    if (fast_path) {
