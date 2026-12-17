@@ -431,9 +431,9 @@ dev_year2cal_year <- function(dev_year_triangle) {
 #'
 #' @examples inc2cum(matrix(c(1000, 800, 1200, 200, 100, 0, 100, 0, 0), 3))
 inc2cum <- function(incr_triangle) {
-   cum_triangle <- incr_triangle <- rbind(incr_triangle)
-   for (i in 1:NROW(incr_triangle)) {
-      cum_triangle[i,] <- cumsum(incr_triangle[i,])
+   cum_triangle <- rbind(incr_triangle)
+   for (i in seq_len(NROW(cum_triangle))) {
+      cum_triangle[i,] <- cumsum(cum_triangle[i,])
    }
    return(cum_triangle)
 }
@@ -453,8 +453,15 @@ cum2inc <- function(cum_triangle){
       return(inc_triangle)
    }
 
-   inc_triangle <- cbind(cum_triangle[,1],
-                         t(diff(t(cum_triangle))))
+   if (NCOL(cum_triangle) < 2) {
+      # Keep the historic behaviour for single-column matrices.
+      inc_triangle <- cbind(cum_triangle[,1],
+                            t(diff(t(cum_triangle))))
+   } else {
+      inc_triangle <- cbind(cum_triangle[,1],
+                            cum_triangle[, -1, drop = FALSE] -
+                               cum_triangle[, -ncol(cum_triangle), drop = FALSE])
+   }
    colnames(inc_triangle) <- colnames(cum_triangle)
    return(inc_triangle)
 }

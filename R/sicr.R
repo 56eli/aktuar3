@@ -163,24 +163,40 @@ sicr <- function(n,
    ibnr_pools <- ibnr[[2]]
    rm(ibnr)
 
+   # ----- prepare pool lookup vectors for sampling -----
+   pool_lookup_start <- numeric((start_of_tail - 1) * number_of_reserve_classes)
+   pool_lookup_size <- numeric((start_of_tail - 1) * number_of_reserve_classes)
+   for (dev_year in 2:start_of_tail) {
+      for (reserve_class in 0:(number_of_reserve_classes - 1)) {
+         lookup_index <- (dev_year - 2) * number_of_reserve_classes + reserve_class + 1
+         pool_lookup_start[lookup_index] <-
+            get_matrix_info(dev_year = dev_year,
+                            reserve_class = reserve_class,
+                            start_of_tail = start_of_tail,
+                            number_of_reserve_classes = number_of_reserve_classes,
+                            lengths_vector = pools_as_matrix[[1]],
+                            output = "start")
+         pool_lookup_size[lookup_index] <-
+            get_matrix_info(dev_year = dev_year,
+                            reserve_class = reserve_class,
+                            start_of_tail = start_of_tail,
+                            number_of_reserve_classes = number_of_reserve_classes,
+                            lengths_vector = pools_as_matrix[[1]],
+                            output = "sample_size")
+      }
+   }
+
    ##### ---------- INITIATE ADDITIONAL FUNCTIONS ---------- #####
    sample_next_year <- function(classes_vector_before, dev_year_vector_before) {
       # The pools have been transitioned to a matrix, so the segment of the matrix that belongs to each
-      # pool has to be identified.
+      # pool has to be identified via the prepared lookup vectors.
+      lookup_dev_year <- pmin(dev_year_vector_before + 1, start_of_tail)
+      lookup_index <- (lookup_dev_year - 2) * number_of_reserve_classes +
+         classes_vector_before + 1
       # First the starting point of the pool...
-      start_of_pool_in_matrix <- get_matrix_info(dev_year = dev_year_vector_before + 1,
-                                                 reserve_class = classes_vector_before,
-                                                 start_of_tail = start_of_tail,
-                                                 number_of_reserve_classes = number_of_reserve_classes,
-                                                 lengths_vector = pools_as_matrix[[1]],
-                                                 output = "start")
+      start_of_pool_in_matrix <- pool_lookup_start[lookup_index]
       # then the number of historic observations in the pool.
-      sample_sizes <- get_matrix_info(dev_year = dev_year_vector_before + 1,
-                                      reserve_class = classes_vector_before,
-                                      start_of_tail = start_of_tail,
-                                      number_of_reserve_classes = number_of_reserve_classes,
-                                      lengths_vector = pools_as_matrix[[1]],
-                                      output = "sample_size")
+      sample_sizes <- pool_lookup_size[lookup_index]
       # For each claim a random row of the pool is sampled:
       random_row <- floor(runif(claims_count,
                                 1,
@@ -255,7 +271,8 @@ sicr <- function(n,
                                                                   Claim_id = rownames(ibnr_payments)),
                                          history = ibnr_payments[, seq(hist_dev_years_count), drop = FALSE],
                                          reinsurance = reinsurance,
-                                         indices = indices)
+                                         indices = indices,
+                                         xl_indices_per_claim = ibnr_xl_indices_per_claim)
       } else ibnr_reinsurance <- matrix(0, nrow(ibnr_list), 250)
 
       return(list("ibnr_large_claim_payments" = ibnr_large_claim_payments,
@@ -374,8 +391,8 @@ sicr <- function(n,
 
 
    # ----- results vector to calculate standard error and confidence interval -----
-   gross_results <- c()
-   reinsurance_results <- c()
+   gross_results <- numeric(n)
+   reinsurance_results <- numeric(n)
 
    # ----- objects for active annuities -----
    if (include_active_annuities) {
@@ -413,7 +430,19 @@ sicr <- function(n,
                                                             indices = indices,
                                                             first_orig_year = first_orig_year,
                                                             last_orig_year = last_orig_year)
+      if (include_ibnr) {
+         ibnr_xl_indices_per_claim <- generate_xl_indices_per_claim(
+            claims_list = data.frame(Origin_year = ibnr_list$Origin_year,
+                                     Claim_id = paste0("IBNR", 1:NROW(ibnr_list))),
+            reinsurance = reinsurance,
+            indices = indices,
+            first_orig_year = first_orig_year,
+            last_orig_year = last_orig_year)
+      }
    }
+
+   # ----- constant transition factors for future calendar years -----
+   future_transition_factors <- tail(indices$Transition_factor, 250)
 
 
    # ----- progress bar and time stop -----
@@ -431,10 +460,9 @@ sicr <- function(n,
          duration <- Sys.time() - start_time
          cat("\r", " ", realisation, " of ", n, " (", progress_percentage, "%", ")",
              " --- remaining time approx. " ,
-             nice_format(duration / (realisation - 1) * (n - realisation + 1)), "          "
+             nice_format(duration / max(realisation - 1, 1) * (n - realisation + 1)), "          "
              , sep = "")
          flush.console()
-         Sys.sleep(0.1)
       }
 
 
@@ -448,7 +476,7 @@ sicr <- function(n,
          known_claims_realisation[, year + 1, 2] <- known_claims_realisation[, year, 2] + 1 # new development year in next column
          known_claims_realisation[, year + 1, 1] <- known_claims_one_year[, 2] # new reserve class in next column
          # cl_payments must be indexed:
-         known_claims_realisation[, year, 3] <- known_claims_realisation[, year, 3] * tail(indices$Transition_factor, 250)[year]
+         known_claims_realisation[, year, 3] <- known_claims_realisation[, year, 3] * future_transition_factors[year]
       }
 
 
@@ -463,8 +491,8 @@ sicr <- function(n,
 
       # roll out future annuities
       if (include_future_annuities) {
-         future_annuities_indices <- known_claims_realisation[,,4:8, drop = FALSE]
-         array <- rbind(known_claims_realisation[,,9])
+         future_annuities_indices <-
+            known_claims_realisation[, seq_len(end_of_tail), 4:8, drop = FALSE]
          positive_indices <- which(future_annuities_indices > 0, arr.ind = TRUE)
          if (NROW(positive_indices) > 0) {
             for (i in 1:NROW(positive_indices)) {
@@ -522,13 +550,13 @@ sicr <- function(n,
 
 
       ### add results to vectors for confidence intervals
-      gross_results <- c(gross_results,
-                         sum(known_claims_realisation[ , , 12]) +
-                            if (include_ibnr) {sum(ibnr_realisation[[1]])} else {0})
+      gross_results[realisation] <-
+         sum(known_claims_realisation[ , , 12]) +
+         if (include_ibnr) {sum(ibnr_realisation[[1]])} else {0}
       if (include_reinsurance) {
-         reinsurance_results <- c(reinsurance_results,
-                                  sum(reinsurance_xl_realisation) +
-                                     if (include_ibnr) {sum(ibnr_realisation[[2]])} else {0})}
+         reinsurance_results[realisation] <-
+            sum(reinsurance_xl_realisation) +
+            if (include_ibnr) {sum(ibnr_realisation[[2]])} else {0}}
    } ##### ----- END OF SAMPLING ----- #####
 
 
