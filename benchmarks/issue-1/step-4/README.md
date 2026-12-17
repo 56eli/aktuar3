@@ -37,15 +37,15 @@ package code or a public API. `benchmarks/issue-1/step-1/`, `step-2/` and
 |---|---:|---:|---:|
 | `generate_annuity_payments()`, 10,400 annuities | 0.067000 | 0.027000 | −59.7 % |
 | `generate_annuity_probabilities()`, 10,400 annuities | 0.570000 | 0.015000 | −97.4 % |
-| `prepare_ibnr()` full | 0.016000 | 0.002000 | −87.5 % |
-| `get_additive_ibnr_model()` full | 0.003690 | 0.000640 | −82.7 % |
-| `round_expected_ibnr_numbers()` full | 0.001045 | 0.000410 | −60.8 % |
+| `prepare_ibnr()` full | 0.016000 | 0.001900 | −88.1 % |
+| `get_additive_ibnr_model()` full | 0.003690 | 0.000690 | −81.3 % |
+| `round_expected_ibnr_numbers()` full | 0.001045 | 0.000420 | −59.8 % |
 | `ibnr_transform2dataframe()` full | 0.010075 | 0.000150 | −98.5 % |
-| `generate_ibnr_pools()` full | 0.000745 | 0.000180 | −75.8 % |
+| `generate_ibnr_pools()` full | 0.000745 | 0.000185 | −75.2 % |
 | `compute_special_claims()`, minimal 3 claims | 0.023000 | 0.020000 | −13.0 % |
-| `compute_special_claims()`, full 20 claims | 0.085000 | 0.033500 | −60.6 % |
-| `sicr()` full example, `n = 5` | 0.357000 | 0.331000 | −7.3 % |
-| `sicr()` minimal example, `n = 1` | 0.061000 | 0.045000 | −26.2 % |
+| `compute_special_claims()`, full 20 claims | 0.085000 | 0.034000 | −60.0 % |
+| `sicr()` full example, `n = 5` | 0.357000 | 0.337000 | −5.6 % |
+| `sicr()` minimal example, `n = 1` | 0.061000 | 0.046000 | −24.6 % |
 
 `Rprof()` findings:
 

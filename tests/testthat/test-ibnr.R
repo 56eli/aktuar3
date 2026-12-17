@@ -136,3 +136,18 @@ test_that("IBNR helpers match golden outputs and column types", {
    expect_identical(golden_hash(generate_ibnr_pools(large_claims_list_xmpl, 2023, 2023, 2014:2023)),
                     "8df7792b440238dc09782e6737bd0bc4")
 })
+
+
+test_that("get_additive_ibnr_model preserves integer exposure column type", {
+   integer_exposure <- data.frame(Origin_year = 1989:2023,
+                                  Exposure = rep(1000L, 35))
+   model <- get_additive_ibnr_model(large_claims_list_xmpl,
+                                    1989, 2023, integer_exposure, 2014:2023)
+   expect_identical(vapply(model, typeof, character(1)),
+                    c(Dev_year = "integer", Ibnr_numbers = "integer",
+                      Sum_of_exposures = "integer", Factor = "double"))
+   expect_identical(golden_hash(model), "880e9a0c949b919227d3e908d429bba1")
+   integer_prepared <- prepare_ibnr(large_claims_list_xmpl,
+                                    1989, 2023, integer_exposure, 2014:2023)
+   expect_identical(golden_hash(integer_prepared), "f4ae3337e64e28662839767be735e4fe")
+})

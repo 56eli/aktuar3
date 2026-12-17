@@ -73,9 +73,9 @@ get_additive_ibnr_model <- function(large_claims_list,
 
    # calculate the exposure sum of origin years that could have produced ibnr claims per development year.
    sum_of_exposures <- integer(max_dev_year)
-   sum_of_exposures[dev_years] <- vapply(dev_years, function(dev_year) {
+   sum_of_exposures[dev_years] <- unlist(lapply(dev_years, function(dev_year) {
       sum(vexposure[(orig_years + dev_year - 1) %in% years_for_ibnr_pools])
-   }, numeric(1))
+   }))
 
    additive_factors <- ibnr_numbers / sum_of_exposures
 
