@@ -349,16 +349,37 @@ generate_annuities_prediction <- function(annuities,
 
    if (NROW(annuities) < 1) {return(result_matrix)}
 
-   # iterate over annuities
-   for (i in 1:NROW(annuities)) {
-      claim_number <- annuities$Claim_id[i]
-      year_indices <- match(annuities$Origin_year[annuities$Claim_id == claim_number], orig_years)[1]
+   # preserve the historic NA comparison behaviour of the per-row scan
+   if (anyNA(annuities$Claim_id)) {
+      for (i in 1:NROW(annuities)) {
+         claim_number <- annuities$Claim_id[i]
+         year_indices <- match(annuities$Origin_year[annuities$Claim_id == claim_number], orig_years)[1]
+         if (!is.na(year_indices)) {
+            result_matrix[year_indices, ] <-
+               result_matrix[year_indices, ] +
+               c(annuities_rolled_out[i, ], rep(0, 120))
+         }
+      }
+      return(result_matrix)
+   }
 
-      # if there is at least one row for this annuity, sum up the corresponding rows
-      if (!is.na(year_indices)) {
-         result_matrix[year_indices, ] <-
-            result_matrix[year_indices, ] +
-            c(annuities_rolled_out[i, ], rep(0, 120))
+   # determine each claim's first Origin_year once instead of scanning per row
+   first_claim_rows <- match(annuities$Claim_id, annuities$Claim_id)
+   first_claim_rows[is.na(annuities$Claim_id)] <- NA_integer_
+   year_indices <- match(annuities$Origin_year[first_claim_rows], orig_years)
+
+   # group rows by target year and keep the original row addition order
+   valid_rows <- which(!is.na(year_indices))
+   if (length(valid_rows) > 0) {
+      row_groups <- split(valid_rows, year_indices[valid_rows])
+      for (group_rows in row_groups) {
+         target_year <- year_indices[group_rows[1]]
+         accumulated <- result_matrix[target_year, ]
+         for (i in group_rows) {
+            accumulated <-
+               accumulated + c(annuities_rolled_out[i, ], rep(0, 120))
+         }
+         result_matrix[target_year, ] <- accumulated
       }
    }
 

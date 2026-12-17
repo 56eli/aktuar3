@@ -66,79 +66,174 @@ generate_pools <- function(extended_claims_data,
                            lower_outlier_limit = -Inf,
                            upper_outlier_limit = Inf,
                            pool_of_annuities){
-   ### pretail pools
-   pretail_pools <-  c() # Initiate list for pretail pools to be filled by class pools
-   for (reserve_class in c(0:length(reserve_classes))) {
-      class_pool <-  c() # Initiate list for class pool
-      for (dev_year in (2:(start_of_tail - 1))) {
-         class_and_dev_year_pool <-  extended_claims_data[extended_claims_data$Dev_year_since_large == dev_year &
-                                                             extended_claims_data$Entry_reserve_class == reserve_class &
-                                                             extended_claims_data$Calendar_year %in% years_for_pools,
-                                                          c("Ind_cl_payment_cal",
-                                                            "Exit_reserve_class",
-                                                            "New_annuity_1",
-                                                            "New_annuity_2",
-                                                            "New_annuity_3",
-                                                            "New_annuity_4",
-                                                            "New_annuity_5",
-                                                            "Ind_entry_cl_reserve")]
+   pretail_columns <- c("Ind_cl_payment_cal",
+                        "Exit_reserve_class",
+                        "New_annuity_1",
+                        "New_annuity_2",
+                        "New_annuity_3",
+                        "New_annuity_4",
+                        "New_annuity_5",
+                        "Ind_entry_cl_reserve")
+   tail_columns <- c("Ind_cl_payment_cal",
+                     "Exit_reserve_class",
+                     "New_annuity_1",
+                     "New_annuity_2",
+                     "New_annuity_3",
+                     "New_annuity_4",
+                     "New_annuity_5",
+                     "Dev_year_since_large",
+                     "Ind_entry_cl_reserve")
+   required_columns <- c("Dev_year_since_large", "Entry_reserve_class",
+                         "Calendar_year", pretail_columns)
+   fast_path <- NROW(extended_claims_data) >= 0 &&
+      all(required_columns %in% names(extended_claims_data)) &&
+      is.numeric(extended_claims_data$Dev_year_since_large) &&
+      is.numeric(extended_claims_data$Entry_reserve_class) &&
+      !anyNA(extended_claims_data$Dev_year_since_large) &&
+      !anyNA(extended_claims_data$Entry_reserve_class)
+
+   if (fast_path) {
+      pretail_dev_years <- 2:(start_of_tail - 1)
+      reserve_class_levels <- 0:length(reserve_classes)
+      rows_in_years <- which(extended_claims_data$Calendar_year %in% years_for_pools)
+      class_codes <- match(extended_claims_data$Entry_reserve_class[rows_in_years],
+                           reserve_class_levels)
+      dev_values <- extended_claims_data$Dev_year_since_large[rows_in_years]
+      dev_codes <- match(dev_values, pretail_dev_years)
+      valid_pretail <- !is.na(class_codes) & !is.na(dev_codes)
+      if (any(valid_pretail)) {
+         pretail_keys <- (class_codes[valid_pretail] - 1L) *
+            length(pretail_dev_years) + dev_codes[valid_pretail]
+         pretail_lookup <- split(rows_in_years[valid_pretail], pretail_keys)
+      } else {
+         pretail_lookup <- list()
+      }
+      tail_valid <- !is.na(class_codes) &
+         dev_values >= start_of_tail & dev_values <= end_of_tail
+      if (any(tail_valid)) {
+         tail_lookup <- split(rows_in_years[tail_valid], class_codes[tail_valid])
+      } else {
+         tail_lookup <- list()
+      }
+
+      ### pretail pools
+      pretail_pools <-  c() # Initiate list for pretail pools to be filled by class pools
+      for (reserve_class in reserve_class_levels) {
+         class_pool <-  c() # Initiate list for class pool
+         for (dev_year in pretail_dev_years) {
+            pool_key <- as.character(reserve_class * length(pretail_dev_years) +
+                                        match(dev_year, pretail_dev_years))
+            group_rows <- pretail_lookup[[pool_key]]
+            if (is.null(group_rows)) group_rows <- integer(0)
+            class_and_dev_year_pool <- extended_claims_data[group_rows,
+                                                             pretail_columns,
+                                                             drop = FALSE]
+
+            # If that pool is empty, create dataframe with one dummy row where each payment
+            #   and new annuity is 0 and reserve class stays the same.
+            if (NROW(class_and_dev_year_pool) == 0) {
+               class_and_dev_year_pool[1,] <- c(0, reserve_class, 0, 0, 0, 0, 0, 0)}
+
+            # apply outlier limits
+            class_and_dev_year_pool$Ind_cl_payment_cal <- pmax(lower_outlier_limit,
+                                                               pmin(upper_outlier_limit,
+                                                                    class_and_dev_year_pool$Ind_cl_payment_cal))
+
+            # append class_and_dev_year_pool to class_pool
+            class_pool[[length(class_pool) + 1]] = class_and_dev_year_pool
+         }
+
+         # append class_pool to pretail_pools
+         pretail_pools[[length(pretail_pools) + 1]] = class_pool
+      }
+
+      ### tail pools
+      tail_pools <- c() # Initiate list for tail pools to be filled by class pools
+      for (reserve_class in reserve_class_levels) {
+         group_rows <- tail_lookup[[as.character(reserve_class + 1)]]
+         if (is.null(group_rows)) group_rows <- integer(0)
+         # Each tail payment is filtered here.
+         class_pool <- extended_claims_data[group_rows, tail_columns, drop = FALSE]
 
          # If that pool is empty, create dataframe with one dummy row where each payment
          #   and new annuity is 0 and reserve class stays the same.
-         if (NROW(class_and_dev_year_pool) == 0) {
-            class_and_dev_year_pool[1,] <- c(0, reserve_class, 0, 0, 0, 0, 0, 0)}
+         if (nrow(class_pool) == 0) {
+            class_pool[1,] <- c(0, reserve_class, 0, 0, 0, 0, 0, 0, 0)}
+
+         # The tail method provides that payments decrease linear from start_of_tail to end_of_tail.
+         # Here all payments are indexed to the niveau of start_of_tail.
+         class_pool$Ind_cl_payment_cal <- class_pool$Ind_cl_payment_cal /
+            tail_factor(class_pool$Dev_year_since_large, start_of_tail, end_of_tail)
+
+         # Column Dev_year_since_large is no longer needed
+         class_pool <- class_pool[, !names(class_pool) == "Dev_year_since_large"]
 
          # apply outlier limits
-         class_and_dev_year_pool$Ind_cl_payment_cal <- pmax(lower_outlier_limit,
-                                                            pmin(upper_outlier_limit,
-                                                                 class_and_dev_year_pool$Ind_cl_payment_cal))
+         class_pool$Ind_cl_payment_cal <- pmax(lower_outlier_limit,
+                                               pmin(upper_outlier_limit,
+                                                    class_pool$Ind_cl_payment_cal))
+         # append class_pool to tail_pools
+         tail_pools[[length(tail_pools) + 1]] <- class_pool
+      }
+   } else {
+      ### pretail pools
+      pretail_pools <-  c() # Initiate list for pretail pools to be filled by class pools
+      for (reserve_class in c(0:length(reserve_classes))) {
+         class_pool <-  c() # Initiate list for class pool
+         for (dev_year in (2:(start_of_tail - 1))) {
+            class_and_dev_year_pool <-  extended_claims_data[extended_claims_data$Dev_year_since_large == dev_year &
+                                                                extended_claims_data$Entry_reserve_class == reserve_class &
+                                                                extended_claims_data$Calendar_year %in% years_for_pools,
+                                                             pretail_columns]
 
-         # append class_and_dev_year_pool to class_pool
-         class_pool[[length(class_pool) + 1]] = class_and_dev_year_pool
+            # If that pool is empty, create dataframe with one dummy row where each payment
+            #   and new annuity is 0 and reserve class stays the same.
+            if (NROW(class_and_dev_year_pool) == 0) {
+               class_and_dev_year_pool[1,] <- c(0, reserve_class, 0, 0, 0, 0, 0, 0)}
+
+            # apply outlier limits
+            class_and_dev_year_pool$Ind_cl_payment_cal <- pmax(lower_outlier_limit,
+                                                               pmin(upper_outlier_limit,
+                                                                    class_and_dev_year_pool$Ind_cl_payment_cal))
+
+            # append class_and_dev_year_pool to class_pool
+            class_pool[[length(class_pool) + 1]] = class_and_dev_year_pool
+         }
+
+         # append class_pool to pretail_pools
+         pretail_pools[[length(pretail_pools) + 1]] = class_pool
       }
 
-      # append class_pool to pretail_pools
-      pretail_pools[[length(pretail_pools) + 1]] = class_pool
-   }
+      ### tail pools
+      tail_pools <- c() # Initiate list for tail pools to be filled by class pools
+      for (reserve_class in c(0:length(reserve_classes))) {
+         # Each tail payment is filtered here.
+         class_pool <- extended_claims_data[extended_claims_data$Dev_year_since_large >= start_of_tail &
+                                               extended_claims_data$Dev_year_since_large <= end_of_tail &
+                                               extended_claims_data$Entry_reserve_class == reserve_class &
+                                               extended_claims_data$Calendar_year %in% years_for_pools,
+                                            tail_columns]
 
-   ### tail pools
-   tail_pools <- c() # Initiate list for tail pools to be filled by class pools
-   for (reserve_class in c(0:length(reserve_classes))) {
-      # Each tail payment is filtered here.
-      class_pool <- extended_claims_data[extended_claims_data$Dev_year_since_large >= start_of_tail &
-                                            extended_claims_data$Dev_year_since_large <= end_of_tail &
-                                            extended_claims_data$Entry_reserve_class == reserve_class &
-                                            extended_claims_data$Calendar_year %in% years_for_pools,
-                                         c("Ind_cl_payment_cal",
-                                           "Exit_reserve_class",
-                                           "New_annuity_1",
-                                           "New_annuity_2",
-                                           "New_annuity_3",
-                                           "New_annuity_4",
-                                           "New_annuity_5",
-                                           "Dev_year_since_large",
-                                           "Ind_entry_cl_reserve")]
+         # If that pool is empty, create dataframe with one dummy row where each payment
+         #   and new annuity is 0 and reserve class stays the same.
+         if (nrow(class_pool) == 0) {
+            class_pool[1,] <- c(0, reserve_class, 0, 0, 0, 0, 0, 0, 0)}
 
-      # If that pool is empty, create dataframe with one dummy row where each payment
-      #   and new annuity is 0 and reserve class stays the same.
-      if (nrow(class_pool) == 0) {
-         class_pool[1,] <- c(0, reserve_class, 0, 0, 0, 0, 0, 0, 0)}
+         # The tail method provides that payments decrease linear from start_of_tail to end_of_tail.
+         # Here all payments are indexed to the niveau of start_of_tail.
+         class_pool$Ind_cl_payment_cal <- class_pool$Ind_cl_payment_cal /
+            tail_factor(class_pool$Dev_year_since_large, start_of_tail, end_of_tail)
 
+         # Column Dev_year_since_large is no longer needed
+         class_pool <- class_pool[, !names(class_pool) == "Dev_year_since_large"]
 
-      # The tail method provides that payments decrease linear from start_of_tail to end_of_tail.
-      # Here all payments are indexed to the niveau of start_of_tail.
-      class_pool$Ind_cl_payment_cal <- class_pool$Ind_cl_payment_cal /
-         tail_factor(class_pool$Dev_year_since_large, start_of_tail, end_of_tail)
-
-      # Column Dev_year_since_large is no longer needed
-      class_pool <- class_pool[, !names(class_pool) == "Dev_year_since_large"]
-
-      # apply outlier limits
-      class_pool$Ind_cl_payment_cal <- pmax(lower_outlier_limit,
-                                            pmin(upper_outlier_limit,
-                                                 class_pool$Ind_cl_payment_cal))
-      # append class_pool to tail_pools
-      tail_pools[[length(tail_pools) + 1]] <- class_pool
+         # apply outlier limits
+         class_pool$Ind_cl_payment_cal <- pmax(lower_outlier_limit,
+                                               pmin(upper_outlier_limit,
+                                                    class_pool$Ind_cl_payment_cal))
+         # append class_pool to tail_pools
+         tail_pools[[length(tail_pools) + 1]] <- class_pool
+      }
    }
 
    pools <- list(pretail_pools, tail_pools, pool_of_annuities)
@@ -207,23 +302,77 @@ pools2dataframe <- function(pools) {
    max_reserve_class <- length(reserve_classes)
    max_dev_year <- length(pools[[1]][[1]]) + 1
 
-   # fill dataframe with pretail pools entries
+   # collect pool blocks in pool order and bind them once
+   blocks <- vector("list", (max_reserve_class + 1) * (max_dev_year - 1))
+   block_index <- 0L
    for (reserve_class in 0:max_reserve_class) {
       for (dev_year in 2:max_dev_year) {
-         df <- rbind(df,
-                     data.frame(Dev_year_since_large = dev_year,
-                                Entry_reserve_class = reserve_class,
-                                pools[[1]][[reserve_class + 1]][[dev_year - 1]]))
+         block_index <- block_index + 1L
+         blocks[[block_index]] <-
+            data.frame(Dev_year_since_large = dev_year,
+                       Entry_reserve_class = reserve_class,
+                       pools[[1]][[reserve_class + 1]][[dev_year - 1]])
       }
    }
 
    # fill dataframe with tail pools entries
    for (reserve_class in 0:max_reserve_class) {
-      df <- rbind(df,
-                  data.frame(Dev_year_since_large = max_dev_year + 1,
-                             Entry_reserve_class = reserve_class,
-                             pools[[2]][[reserve_class + 1]]))
+      block_index <- block_index + 1L
+      blocks[[block_index]] <-
+         data.frame(Dev_year_since_large = max_dev_year + 1,
+                    Entry_reserve_class = reserve_class,
+                    pools[[2]][[reserve_class + 1]])
    }
 
+   # Compute the row names the historic sequential rbind() loop would
+   # assign, including its automatic-numbering and make.unique() rules.
+   current_names <- NULL
+   current_auto <- TRUE
+   for (block in blocks) {
+      block_names <- attr(block, "row.names")
+      block_n <- length(block_names)
+      if (block_n == 0L) next
+      step_args <- list()
+      if (!is.null(current_names) && length(current_names) > 0L) {
+         step_args[[length(step_args) + 1L]] <- current_names
+      }
+      step_args[[length(step_args) + 1L]] <- block_names
+      auto_names <- TRUE
+      new_row_count <- 0L
+      step_names <- vector("list", length(step_args))
+      for (arg_index in seq_along(step_args)) {
+         ri <- step_args[[arg_index]]
+         ni <- length(ri)
+         if (auto_names && new_row_count > 0L && identical(ri, seq_len(ni))) {
+            step_names[[arg_index]] <-
+               as.integer(seq.int(from = new_row_count + 1L, length.out = ni))
+         } else {
+            if (auto_names &&
+                (new_row_count > 0L || !identical(ri, seq_len(ni)))) {
+               auto_names <- FALSE
+            }
+            step_names[[arg_index]] <- ri
+         }
+         new_row_count <- new_row_count + ni
+      }
+      if (!auto_names) {
+         current_names <- unlist(step_names)
+         if (anyDuplicated(current_names)) {
+            current_names <- make.unique(as.character(current_names), sep = "")
+         }
+      } else {
+         current_names <- as.integer(seq_len(new_row_count))
+      }
+      current_auto <- auto_names
+   }
+
+   df <- do.call(rbind, c(list(df), blocks))
+   if (is.null(current_names)) {
+      rownames(df) <- NULL
+   } else if (current_auto) {
+      rownames(df) <- NULL
+   } else {
+      rownames(df) <- current_names
+   }
    return(df)
 }

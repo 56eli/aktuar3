@@ -128,3 +128,24 @@ test_that("roll_out_annuity works", {
    expect_false(sum(result1) == sum(result2))
 })
 
+
+
+test_that("generate_annuities_prediction preserves grouping and padding", {
+   annuities <- data.frame(Claim_id = c("A", "A", "B", "B", "C"),
+                           Origin_year = c(1990, 2000, 2000, 2000, 1980))
+   rolled_out <- matrix(seq_len(5 * 130), nrow = 5, ncol = 130)
+   prediction <- generate_annuities_prediction(annuities, rolled_out, 1989, 2023)
+   expect_identical(golden_hash(prediction), "158826f6b46b0569c5383cd99da7498d")
+   expect_equal(dim(prediction), c(35, 250))
+   expect_true(all(prediction[, 131:250] == 0))
+
+   annuities_na <- annuities
+   annuities_na$Claim_id[1] <- NA
+   expect_identical(
+      golden_hash(generate_annuities_prediction(annuities_na, rolled_out, 1989, 2023)),
+      "59e11b952e99f60c924755e756207414")
+
+   empty <- generate_annuities_prediction(annuities[0, , drop = FALSE],
+                                          rolled_out[0, , drop = FALSE], 1989, 2023)
+   expect_identical(golden_hash(empty), "59e11b952e99f60c924755e756207414")
+})
