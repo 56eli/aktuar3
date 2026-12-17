@@ -48,3 +48,49 @@ test_that("merge_results works", {
    expect_error(merge_results(pai, inc, c(2, 1), 1), "length 1 or number")
    expect_error(merge_results(pai, inc, 1, c(2,1)), "length 1 or number")
 })
+
+
+test_that("compute_small_claims matches the 1.1.1 baseline golden result", {
+   first_orig_year <- 2010
+   last_orig_year <- 2012
+   all_claims_paid <- matrix(c(1000, 800, 1200,
+                               200, 100, 0,
+                               100, 0, 0), nrow = 3, byrow = TRUE,
+                             dimnames = list(as.character(2010:2012),
+                                             as.character(2010:2012)))
+   all_claims_reserved <- matrix(c(0, 50, 100,
+                                   0, 20, 50,
+                                   0, 0, 10), nrow = 3, byrow = TRUE,
+                                 dimnames = dimnames(all_claims_paid))
+   z <- matrix(0, 3, 3, dimnames = dimnames(all_claims_paid))
+   indices <- data.frame(Calendar_year = 2000:2030,
+                         Index_gross = 0, Index_re = 0, Transition_factor = 1)
+   attr(indices, "index_year") <- 2010
+   large_claims_list <- data.frame(Claim_id = character(0))
+   special_claims <- data.frame(Claim_id = character(0))
+   large_claims_results <- list(large_claims_payments = z,
+                                large_claims_reserved = z,
+                                large_known_annuities_payments = z,
+                                large_annuities_reserved = z)
+   special_claims_results <- list(special_claims_payments = z,
+                                  special_claims_reserved = z,
+                                  special_annuities_payments = z,
+                                  special_annuities_reserved = z)
+   reinsurance <- data.frame(Origin_year = 2010:2012,
+                             Quota_share = c(0, 0, 0))
+
+   result <- compute_small_claims(first_orig_year = first_orig_year,
+                                  last_orig_year = last_orig_year,
+                                  indices = indices,
+                                  all_claims_paid = all_claims_paid,
+                                  all_claims_reserved = all_claims_reserved,
+                                  large_claims_list = large_claims_list,
+                                  large_claims_results = large_claims_results,
+                                  special_claims = special_claims,
+                                  special_claims_results = special_claims_results,
+                                  reinsurance = reinsurance)
+
+   expect_identical(golden_hash(result), "2d2af3d739e18b71e79e7bc6af0af92f")
+   expect_equal(result$small_claims_payments["2011", "2013"], 243.24324, tolerance = 1e-5)
+   expect_equal(result$small_claims_payments["2012", "2013"], 68.44327, tolerance = 1e-5)
+})

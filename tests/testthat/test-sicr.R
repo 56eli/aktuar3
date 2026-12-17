@@ -134,3 +134,124 @@ test_that("sicr works with only one future ibnr claim", {
    expect_equal(nrow(result), 6)
 })
 
+test_that("sicr golden outputs and RNG streams match the 1.1.1 baseline", {
+   full_args <- list(
+      large_claims_list = large_claims_list,
+      first_orig_year = 1989,
+      last_orig_year = 2023,
+      pools = pools,
+      indices = indices_xmpl,
+      history = history,
+      exposure = exposure_xmpl,
+      years_for_ibnr_pools = 2014:2023,
+      active_annuities = active_annuities_xmpl,
+      age_shift = age_shift_xmpl,
+      mortality = mortality_xmpl,
+      reinsurance = reinsurance_xmpl,
+      summary = FALSE
+   )
+   min_args <- list(
+      large_claims_list = large_claims_list,
+      first_orig_year = 1989,
+      last_orig_year = 2023,
+      pools = pools,
+      indices = indices_xmpl,
+      history = history,
+      summary = FALSE
+   )
+   run_golden <- function(args, n, seed = 12345, progress = FALSE,
+                          detailed_export = FALSE) {
+      set.seed(999)
+      result <- do.call(sicr, c(args, list(n = n,
+                                           seed = seed,
+                                           progress = progress,
+                                           detailed_export = detailed_export)))
+      list(result = golden_hash(result), seed = golden_hash(.Random.seed))
+   }
+
+   expect_identical(run_golden(full_args, 1),
+                    list(result = "662416d64b9bb7c95d3acfe166d8c5c3",
+                         seed = "a511dd5df188a5c124ff634d09ec1c83"))
+   expect_identical(run_golden(full_args, 1, detailed_export = TRUE),
+                    list(result = "056f6decf414f14d8ef5b74d22c1d533",
+                         seed = "a511dd5df188a5c124ff634d09ec1c83"))
+   expect_identical(run_golden(full_args, 3),
+                    list(result = "6c03ba217cf5e4c00f673723a4c46ecb",
+                         seed = "63c432570f4fc30fd8f005972e906ad3"))
+   expect_identical(run_golden(min_args, 1),
+                    list(result = "c4e8a0bc179401576795dc247132b346",
+                         seed = "0c54d1eb89ad262688761db8ef2256e9"))
+   expect_identical(run_golden(min_args, 1, detailed_export = TRUE),
+                    list(result = "d2a953f02e3d03099a4b13409a0f4f4a",
+                         seed = "0c54d1eb89ad262688761db8ef2256e9"))
+   expect_identical(run_golden(min_args, 3),
+                    list(result = "87908c546fa6f83080531d0ea0d626d9",
+                         seed = "5cdeeb4182774a79b3cdf6aa1c153317"))
+
+   reinsurance_low <- reinsurance_xmpl
+   reinsurance_low$Priority <- 0
+   reinsurance_low$Limit <- 5e5
+   reinsurance_low$Quota_share <- 0
+   reinsurance_low$Margin_type <- "none"
+   reinsurance_low$Base_year <- 0
+   reinsurance_low$Margin <- 0
+   full_low_args <- full_args
+   full_low_args$reinsurance <- reinsurance_low
+   expect_identical(run_golden(full_low_args, 1),
+                    list(result = "8ac14ab85006054abec18269dd88d4c3",
+                         seed = "a511dd5df188a5c124ff634d09ec1c83"))
+})
+
+test_that("sicr progress output is finite and does not change results", {
+   min_args <- list(
+      large_claims_list = large_claims_list,
+      first_orig_year = 1989,
+      last_orig_year = 2023,
+      pools = pools,
+      indices = indices_xmpl,
+      history = history,
+      summary = FALSE
+   )
+   result_quiet <- do.call(sicr, c(min_args, list(n = 2, seed = 12345,
+                                                   progress = FALSE,
+                                                   detailed_export = FALSE)))
+   seed_quiet <- .Random.seed
+
+   output <- capture.output({
+      result_progress <- do.call(sicr, c(min_args, list(n = 2, seed = 12345,
+                                                         progress = TRUE,
+                                                         detailed_export = FALSE)))
+      seed_progress <- .Random.seed
+   }, type = "output")
+
+   expect_false(any(grepl("NaN|Inf", output)))
+   expect_true(any(grepl("1 of 2", output, fixed = TRUE)))
+   expect_true(any(grepl("2 of 2", output, fixed = TRUE)))
+   expect_identical(result_progress, result_quiet)
+   expect_identical(seed_progress, seed_quiet)
+})
+
+test_that("sicr summary output matches the 1.1.1 baseline", {
+   full_args <- list(
+      large_claims_list = large_claims_list,
+      first_orig_year = 1989,
+      last_orig_year = 2023,
+      pools = pools,
+      indices = indices_xmpl,
+      history = history,
+      exposure = exposure_xmpl,
+      years_for_ibnr_pools = 2014:2023,
+      active_annuities = active_annuities_xmpl,
+      age_shift = age_shift_xmpl,
+      mortality = mortality_xmpl,
+      reinsurance = reinsurance_xmpl
+   )
+   output <- capture.output({
+      result <- do.call(sicr, c(full_args, list(n = 2, seed = 12345,
+                                                 progress = FALSE,
+                                                 summary = TRUE,
+                                                 detailed_export = FALSE)))
+   }, type = "output")
+   expect_identical(golden_hash(output), "28faf95e38a5f26faa881af759cba5a5")
+})
+

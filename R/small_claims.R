@@ -508,6 +508,8 @@ compute_small_claims <- function(first_orig_year,
    ### input triangles must be cumulative
    small_claims_paid_cum <- inc2cum(small_claims_paid)
    small_claims_incurred <- small_claims_paid_cum + small_claims_reserved
+   small_claims_paid_cum_dev <- cal_year2dev_year(small_claims_paid_cum)
+   small_claims_incurred_dev <- cal_year2dev_year(small_claims_incurred)
 
    ### generate small claims patterns for paid and incurred triangles via the generate_pattern-function.
    # Only the parameter triangle is mandatory. If other parameters are missing, the pattern will be derived from a standard
@@ -517,20 +519,20 @@ compute_small_claims <- function(first_orig_year,
    # if the parameter int2ext_transition is specified. In particular, int2ext_transition must be set to 1 if only the
    # external pattern shall be used.
 
-   paid_pattern <- generate_pattern(triangle = cal_year2dev_year(small_claims_paid_cum),
+   paid_pattern <- generate_pattern(triangle = small_claims_paid_cum_dev,
                                     volume = volume_paid_method,
                                     external_pattern = external_paid_pattern,
                                     int2ext_transition = int2ext_transition_paid)
-   incurred_pattern <- generate_pattern(triangle = cal_year2dev_year(small_claims_incurred),
+   incurred_pattern <- generate_pattern(triangle = small_claims_incurred_dev,
                                         volume = volume_incurred_method,
                                         external_pattern = external_incurred_pattern,
                                         int2ext_transition = int2ext_transition_incurred)
 
 
    # The calculated patterns are used to fill up the triangles.
-   small_claims_paid_cum_filled <- fill_up_triangle(triangle = cal_year2dev_year(small_claims_paid_cum),
+   small_claims_paid_cum_filled <- fill_up_triangle(triangle = small_claims_paid_cum_dev,
                                                              pattern = paid_pattern)
-   small_claims_incurred_filled <- fill_up_triangle(triangle = cal_year2dev_year(small_claims_incurred),
+   small_claims_incurred_filled <- fill_up_triangle(triangle = small_claims_incurred_dev,
                                                     pattern = incurred_pattern)
 
 
@@ -543,7 +545,7 @@ compute_small_claims <- function(first_orig_year,
 
    # Subtract cumulated payments from ultimates to get the best estimates.
    small_best_estimate_per_orig_year <- result2best_estimate(result = small_claims_result,
-                                                             paid = cal_year2dev_year(small_claims_paid_cum))
+                                                             paid = small_claims_paid_cum_dev)
 
 
    # Mit dem Zahlungsmuster (frei waehlbar) und dem Best Estimate wird der zukuenftige Cashflow erzeugt.

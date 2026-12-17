@@ -76,3 +76,17 @@ test_that("dev_year2cal_year works", {
    colnames(dev_year_triangle) <- 1:3
    expect_equal(dev_year2cal_year(dev_year_triangle)[2,2], 800)
 })
+
+
+test_that("inc2cum and cum2inc preserve values and attributes", {
+   m <- matrix(c(1000, 800, 1200, 200, 100, 0, 100, 0, 0), 3,
+               dimnames = list(c("2012", "2013", "2014"), c("d1", "d2", "d3")))
+   cum <- inc2cum(m)
+   expect_identical(cum, matrix(c(1000, 800, 1200, 1200, 900, 1200, 1300, 900, 1200), 3,
+                                dimnames = dimnames(m)))
+   expect_identical(cum2inc(cum), m)
+   expect_identical(cum2inc(c(1, 2, 3)), c(1, 1, 1))
+   expect_identical(inc2cum(c(a = 1, b = 2, c = 3)),
+                    matrix(c(1, 3, 6), nrow = 1,
+                           dimnames = list("incr_triangle", c("a", "b", "c"))))
+})
