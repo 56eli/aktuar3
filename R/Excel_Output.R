@@ -59,29 +59,11 @@ add_sicr_worksheet <- function(workbook, sheetname, payments, reserved = NULL) {
                   </gradientFill>'
 
 
-   ### extend payments by calculated columns
+   # extend payments by calculated columns
    years_count <- NROW(payments)
    min_year <- min(as.integer(rownames(payments)))
    max_year <- max(as.integer(rownames(payments)))
-   reserved_vector <- if (is.null(reserved)) {rep(0, years_count)} else {reserved[, years_count]}
-
-   data <- cbind(rowSums(payments[,1:years_count]), # cumulative payments
-                 reserved_vector, # reserves
-                 rowSums(payments[, 1:(years_count + 250)]), # ultimates
-                 rowSums(payments[, (years_count + 1):(years_count + 250)]), # best estimates
-                 payments)
-
-   # insert sum row on top
-   data <- rbind(colSums(data), data)
-
-   # names
-   dimnames(data) <- list(c("Dev. years   \u2215   Sum",
-                            dimnames(payments)[[1]]),
-                          c("Cum. payments",
-                            "Reserve",
-                            "Ultimate",
-                            "Best Estimate",
-                            dimnames(payments)[[2]]))
+   data <- .sicr_sheet_data(payments = payments, reserved = reserved)
 
 
    ### prepare excel sheet
@@ -207,6 +189,35 @@ add_sicr_worksheet <- function(workbook, sheetname, payments, reserved = NULL) {
                      dims = wb_dims(rows = 2, cols = min(cols_future))) %>%
       return()
 
+}
+
+
+# Build the worksheet data matrix with derived columns and sum row in one
+# preallocated matrix instead of cbind()/rbind() temporary copies.
+.sicr_sheet_data <- function(payments, reserved = NULL) {
+   years_count <- NROW(payments)
+   reserved_vector <- if (is.null(reserved)) {rep(0, years_count)} else {reserved[, years_count]}
+
+   payment_columns <- NCOL(payments)
+   data <- matrix(0, nrow = years_count + 1L, ncol = 4L + payment_columns)
+   data[-1L, 1L] <- rowSums(payments[, 1:years_count]) # cumulative payments
+   data[-1L, 2L] <- reserved_vector # reserves
+   data[-1L, 3L] <- rowSums(payments[, 1:(years_count + 250)]) # ultimates
+   data[-1L, 4L] <- rowSums(payments[, (years_count + 1):(years_count + 250)]) # best estimates
+   data[-1L, 5L:(4L + payment_columns)] <- payments
+
+   # insert sum row on top
+   data[1L, ] <- colSums(data)
+
+   # names
+   dimnames(data) <- list(c("Dev. years   \u2215   Sum",
+                            dimnames(payments)[[1]]),
+                          c("Cum. payments",
+                            "Reserve",
+                            "Ultimate",
+                            "Best Estimate",
+                            dimnames(payments)[[2]]))
+   data
 }
 
 

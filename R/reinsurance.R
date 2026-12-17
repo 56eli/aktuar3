@@ -54,6 +54,170 @@ generate_xl_indices_per_claim <- function(claims_list,
 
    number_of_rows <- last_orig_year - first_orig_year + 1
    number_of_calendar_years <- NROW(indices)
+   if (number_of_rows < 1L || number_of_calendar_years < 1L) {
+      return(.generate_xl_indices_per_claim_reference(
+         claims_list = claims_list,
+         reinsurance = reinsurance,
+         indices = indices,
+         first_orig_year = first_orig_year,
+         last_orig_year = last_orig_year))
+   }
+
+   origin_years <- first_orig_year + seq_len(number_of_rows) - 1L
+   needed_counts <- tabulate(match(reinsurance$Origin_year, origin_years),
+                             nbins = number_of_rows)
+   if (any(needed_counts > 1L)) {
+      return(.generate_xl_indices_per_claim_reference(
+         claims_list = claims_list,
+         reinsurance = reinsurance,
+         indices = indices,
+         first_orig_year = first_orig_year,
+         last_orig_year = last_orig_year))
+   }
+   row_matches <- match(origin_years, reinsurance$Origin_year)
+   if (anyNA(row_matches)) {
+      missing_idx <- which(is.na(row_matches))[1L]
+      stop(paste("No row in dataframe reinsurance for origin year",
+                 origin_years[missing_idx]))
+   }
+
+   base_year <- reinsurance$Base_year[row_matches]
+   margin_type_raw <- reinsurance$Margin_type[row_matches]
+   margin_raw <- reinsurance$Margin[row_matches]
+   if (!is.numeric(base_year) || anyNA(base_year) ||
+       any(!is.finite(base_year)) || any(base_year != floor(base_year)) ||
+       !(is.character(margin_type_raw) || is.factor(margin_type_raw)) ||
+       anyNA(margin_type_raw) ||
+       !is.numeric(margin_raw) || any(!is.finite(margin_raw))) {
+      return(.generate_xl_indices_per_claim_reference(
+         claims_list = claims_list,
+         reinsurance = reinsurance,
+         indices = indices,
+         first_orig_year = first_orig_year,
+         last_orig_year = last_orig_year))
+   }
+   margin_type <- as.character(margin_type_raw)
+   if (!all(margin_type %in% c("FIC", "APK", "SIC", "none"))) {
+      return(.generate_xl_indices_per_claim_reference(
+         claims_list = claims_list,
+         reinsurance = reinsurance,
+         indices = indices,
+         first_orig_year = first_orig_year,
+         last_orig_year = last_orig_year))
+   }
+
+   effective_type <- margin_type
+   effective_margin <- margin_raw
+   fic_rows <- margin_type == "FIC"
+   effective_type[fic_rows] <- "APK"
+   effective_margin[fic_rows] <- 0
+
+   flat <- base_year == 0 | effective_type == "none"
+   nonflat_rows <- which(!flat)
+   calendar_years <- indices$Calendar_year
+   if (!is.numeric(calendar_years) || !is.numeric(indices$Index_re)) {
+      return(.generate_xl_indices_per_claim_reference(
+         claims_list = claims_list,
+         reinsurance = reinsurance,
+         indices = indices,
+         first_orig_year = first_orig_year,
+         last_orig_year = last_orig_year))
+   }
+
+   unique_years <- unique(base_year[nonflat_rows])
+   cum_indices_by_year <- vector("list", length(unique_years))
+   if (length(unique_years) > 0L) {
+      for (i in seq_along(unique_years)) {
+         current_year <- unique_years[i]
+         year_positions <- which(calendar_years == current_year)
+         if (length(year_positions) != 1L) {
+            return(.generate_xl_indices_per_claim_reference(
+               claims_list = claims_list,
+               reinsurance = reinsurance,
+               indices = indices,
+               first_orig_year = first_orig_year,
+               last_orig_year = last_orig_year))
+         }
+         start_position <- year_positions[1L]
+         prefix_length <- current_year - calendar_years[1L]
+         if (!is.finite(prefix_length) || prefix_length < 0 ||
+             prefix_length != start_position - 1L) {
+            return(.generate_xl_indices_per_claim_reference(
+               claims_list = claims_list,
+               reinsurance = reinsurance,
+               indices = indices,
+               first_orig_year = first_orig_year,
+               last_orig_year = last_orig_year))
+         }
+         cum_indices_by_year[[i]] <-
+            cumprod((1 + indices$Index_re)[start_position:NROW(indices)])
+      }
+   }
+
+   xl_indices_matrix <- matrix(1,
+                               nrow = number_of_rows,
+                               ncol = number_of_calendar_years)
+
+   if (length(nonflat_rows) > 0L) {
+      combo <- data.frame(type = effective_type[nonflat_rows],
+                          year = base_year[nonflat_rows],
+                          margin = effective_margin[nonflat_rows],
+                          stringsAsFactors = FALSE)
+      is_new <- !duplicated(combo)
+      combo_starts <- which(is_new)
+      combo_id <- cumsum(is_new)
+      for (k in seq_along(combo_starts)) {
+         probe_row <- nonflat_rows[combo_starts[k]]
+         current_year <- base_year[probe_row]
+         cum_indices <-
+            cum_indices_by_year[[match(current_year, unique_years)]]
+         margin <- effective_margin[probe_row]
+         prefix <- rep(1, current_year - calendar_years[1L])
+         if (effective_type[probe_row] == "APK") {
+            pattern <- c(prefix,
+                         ifelse(cum_indices >= (1 + margin),
+                                cum_indices,
+                                1))
+         } else {
+            pattern <- c(prefix,
+                         ifelse(cum_indices >= (1 + margin),
+                                cum_indices/(1 + margin),
+                                1))
+         }
+         target_rows <- nonflat_rows[combo_id == k]
+         xl_indices_matrix[target_rows, ] <-
+            matrix(pattern,
+                   nrow = length(target_rows),
+                   ncol = number_of_calendar_years,
+                   byrow = TRUE)
+      }
+   }
+
+   rownames(xl_indices_matrix) <- first_orig_year:last_orig_year
+   colnames(xl_indices_matrix) <- indices$Calendar_year
+
+   # In some cases the needed origin years are older than first_orig_year. Those years have been used to generate
+   # the xl_indices_matrix, but must now be deleted.
+   xl_indices_per_claim <- xl_indices_matrix[c(as.character(claims_list$Origin_year)),
+                                             colnames(xl_indices_matrix) >= first_orig_year,
+                                             drop = FALSE]
+
+   rownames(xl_indices_per_claim) <- claims_list$Claim_id
+   return(xl_indices_per_claim)
+}
+
+
+# Internal reference implementation kept for exact fallback on edge inputs.
+.generate_xl_indices_per_claim_reference <- function(claims_list,
+                                                     reinsurance,
+                                                     indices,
+                                                     first_orig_year,
+                                                     last_orig_year) {
+   # if reinsurance contains rows for younger origin years that last_orig_year, these rows must be deleted
+   reinsurance <- reinsurance[reinsurance$Origin_year <= last_orig_year,]
+
+   number_of_rows <- last_orig_year - first_orig_year + 1
+   number_of_calendar_years <- NROW(indices)
    xl_indices_matrix <- matrix(nrow = number_of_rows,
                                ncol = number_of_calendar_years)
    for (current_row in 1:number_of_rows) {
@@ -102,7 +266,6 @@ generate_xl_indices_per_claim <- function(claims_list,
    rownames(xl_indices_per_claim) <- claims_list$Claim_id
    return(xl_indices_per_claim)
 }
-
 
 
 #' Calculate reinsurer's payments for xl-treaty
