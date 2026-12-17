@@ -3,7 +3,7 @@
 #
 # Usage:
 #   R_LIBS_USER=<installed-sicr-lib>:/tmp/opencode/Rlib \
-#     Rscript benchmarks/issue-1/step-1/measure.R --label baseline
+#     Rscript benchmarks/issue-1/step-1/measure.R --label=baseline
 #
 # The script prints fixed-seed timings with a warm-up run and an Rprof()
 # summary for the full example. Use a fresh library for the baseline commit
