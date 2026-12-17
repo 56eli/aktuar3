@@ -369,9 +369,7 @@ sicr <- function(n,
 
    ##### ---------- INITIATE NECESSARY OBJECTS ---------- #####
 
-   # ----- Arrays to save sum over realisations -----
-   known_claims_array <- array(data = 0,
-                               dim = c(claims_count, 250, 12))
+   # ----- Objects to save sums over realisations -----
    reinsurance_xl_array <- array(data = 0,
                                  dim = c(claims_count, 250))
 
@@ -379,15 +377,6 @@ sicr <- function(n,
       ibnr_count <- NROW(ibnr_list)
       ibnr_array <- ibnr_reinsurance_xl_array <- array(data = 0,
                                                        dim = c(ibnr_count, 250))}
-
-   # ----- start array -----
-   # start_array is the starting point for the simulation with Exit_reserve_class and Dev_year_since_large
-   # as first two columns. These can be used to sample the next year for each claim. start_array is filled up
-   # with these information and the new starting point with next development year and new exit reserve class
-   # will be put into column 2.
-   start_array <- array(0, dim = c(claims_count, 250, 12))
-   start_array[, 1, 1] <- large_claims_list$Exit_reserve_class
-   start_array[, 1, 2] <- large_claims_list$Dev_year_since_large
 
 
    # ----- results vector to calculate standard error and confidence interval -----
@@ -424,12 +413,17 @@ sicr <- function(n,
 
 
    # ----- objects for reinsurance -----
+   xl_state <- NULL
    if (include_reinsurance) {
       xl_indices_per_claim <- generate_xl_indices_per_claim(claims_list = large_claims_list,
                                                             reinsurance = reinsurance,
                                                             indices = indices,
                                                             first_orig_year = first_orig_year,
                                                             last_orig_year = last_orig_year)
+      xl_state <- .xl_prepare_state(history = history,
+                                    claims_list = large_claims_list,
+                                    reinsurance = reinsurance,
+                                    xl_indices_per_claim = xl_indices_per_claim)
       if (include_ibnr) {
          ibnr_xl_indices_per_claim <- generate_xl_indices_per_claim(
             claims_list = data.frame(Origin_year = ibnr_list$Origin_year,
@@ -444,6 +438,42 @@ sicr <- function(n,
    # ----- constant transition factors for future calendar years -----
    future_transition_factors <- tail(indices$Transition_factor, 250)
 
+   # ----- work matrices and accumulators for the simulation -----
+   # Only the layers that are actually returned are kept. The 12-layer state
+   # array is replaced by per-year vectors and 2D matrices; detailed layers are
+   # accumulated only when detailed_export is requested.
+   used_columns <- min(250L,
+                       max(as.integer(end_of_tail),
+                           if (include_active_annuities) 130L else 0L,
+                           if (include_future_annuities)
+                              as.integer(end_of_tail) + 129L else 0L))
+   used_col_seq <- seq_len(used_columns)
+   initial_reserve_class <- as.numeric(large_claims_list$Exit_reserve_class)
+   initial_dev_year <- as.numeric(large_claims_list$Dev_year_since_large)
+
+   claim_realisation <- matrix(0, nrow = claims_count, ncol = used_columns)
+   active_realisation <- matrix(0, nrow = claims_count, ncol = used_columns)
+   future_realisation <- matrix(0, nrow = claims_count, ncol = used_columns)
+   gross_realisation <- matrix(0, nrow = claims_count, ncol = 250)
+
+   gross_accum <- matrix(0, nrow = claims_count, ncol = 250)
+   claim_accum <- matrix(0, nrow = claims_count, ncol = 250)
+   active_accum <- matrix(0, nrow = claims_count, ncol = 250)
+   future_accum <- matrix(0, nrow = claims_count, ncol = 250)
+
+   if (include_future_annuities || detailed_export) {
+      future_annuities_indices <-
+         array(0, dim = c(claims_count, end_of_tail, 5))
+   }
+   if (detailed_export) {
+      reserve_class_accum <- matrix(0, nrow = claims_count, ncol = 250)
+      dev_year_accum <- matrix(0, nrow = claims_count, ncol = 250)
+      future_annuities_indices_accum <-
+         array(0, dim = c(claims_count, end_of_tail, 5))
+      random_sampling_index_accum <-
+         matrix(0, nrow = claims_count, ncol = 250)
+   }
+
 
    # ----- progress bar and time stop -----
    if (progress) {start_time <- Sys.time()}
@@ -451,8 +481,13 @@ sicr <- function(n,
 
    ##### ---------- SAMPLING ---------- #####
    for (realisation in seq(n)) {
-      # each realisation starts with the start array
-      known_claims_realisation <- start_array
+      # each realisation starts with the initial reserve class and development year
+      current_reserve_class <- initial_reserve_class
+      current_dev_year <- initial_dev_year
+
+      if (include_future_annuities) {
+         future_realisation[] <- 0
+      }
 
       # show progress bar
       if (progress) {
@@ -468,31 +503,52 @@ sicr <- function(n,
 
       # fill up result year by year
       for (year in seq(end_of_tail)) {
-         known_claims_one_year <- sample_next_year(classes_vector_before = known_claims_realisation[, year, 1],
-                                                   dev_year_vector_before = known_claims_realisation[, year, 2])
+         known_claims_one_year <- sample_next_year(classes_vector_before = current_reserve_class,
+                                                   dev_year_vector_before = current_dev_year)
 
-         # transfer result of the next year to result array
-         known_claims_realisation[, year, 3:9] <- known_claims_one_year[, c(1, 3:8)] # cl_payments and new annuities 1 to 5
-         known_claims_realisation[, year + 1, 2] <- known_claims_realisation[, year, 2] + 1 # new development year in next column
-         known_claims_realisation[, year + 1, 1] <- known_claims_one_year[, 2] # new reserve class in next column
          # cl_payments must be indexed:
-         known_claims_realisation[, year, 3] <- known_claims_realisation[, year, 3] * future_transition_factors[year]
+         claim_realisation[, year] <-
+            known_claims_one_year[, 1] * future_transition_factors[year]
+         if (include_future_annuities || detailed_export) {
+            future_annuities_indices[, year, ] <- known_claims_one_year[, 3:7]
+         }
+         if (detailed_export) {
+            reserve_class_accum[, year] <-
+               reserve_class_accum[, year] + current_reserve_class
+            dev_year_accum[, year] <-
+               dev_year_accum[, year] + current_dev_year
+            future_annuities_indices_accum[, year, ] <-
+               future_annuities_indices_accum[, year, ] +
+               known_claims_one_year[, 3:7]
+            random_sampling_index_accum[, year] <-
+               random_sampling_index_accum[, year] + known_claims_one_year[, 8]
+         }
+
+         # advance development year and reserve class for the next column
+         current_dev_year <- current_dev_year + 1
+         current_reserve_class <- known_claims_one_year[, 2]
+      }
+      if (detailed_export && end_of_tail + 1L <= 250L) {
+         reserve_class_accum[, end_of_tail + 1L] <-
+            reserve_class_accum[, end_of_tail + 1L] + current_reserve_class
+         dev_year_accum[, end_of_tail + 1L] <-
+            dev_year_accum[, end_of_tail + 1L] + current_dev_year
       }
 
 
       # roll out active annuities
       if (include_active_annuities) {
-         known_claims_realisation[ , 1:130, 10] <- roll_out_active_annuities(payments_active_annuities = active_annuities_payments,
-                                                                             probs_active_annuities = active_annuities_probabilities,
-                                                                             active_annuities = active_annuities,
-                                                                             large_claims_list = large_claims_list)
+         active_realisation[, seq_len(130L)] <-
+            roll_out_active_annuities(
+               payments_active_annuities = active_annuities_payments,
+               probs_active_annuities = active_annuities_probabilities,
+               active_annuities = active_annuities,
+               large_claims_list = large_claims_list)
       }
 
 
       # roll out future annuities
       if (include_future_annuities) {
-         future_annuities_indices <-
-            known_claims_realisation[, seq_len(end_of_tail), 4:8, drop = FALSE]
          positive_indices <- which(future_annuities_indices > 0, arr.ind = TRUE)
          if (NROW(positive_indices) > 0) {
             for (i in 1:NROW(positive_indices)) {
@@ -500,8 +556,8 @@ sicr <- function(n,
                current_column <- positive_indices[i,2]
                current_matrix <- positive_indices[i,3]
                index <- future_annuities_indices[current_row, current_column, current_matrix]
-               known_claims_realisation[current_row, current_column:(current_column + 129), 11] <-
-                  known_claims_realisation[current_row, current_column:(current_column + 129), 11] +
+               future_realisation[current_row, current_column:(current_column + 129)] <-
+                  future_realisation[current_row, current_column:(current_column + 129)] +
                   # the future_annuity_payments have been indexed to last_orig_year and must now be
                   # indexed to the future year when the annuity is built
                   apply_index(roll_out_annuity(future_annuities_payments[index,],
@@ -519,31 +575,43 @@ sicr <- function(n,
 
 
       # sum up claims' and annuities' payments
-      known_claims_realisation[ , , 12] <-
-         known_claims_realisation[ , , 3] +
-         known_claims_realisation[ , , 10] +
-         known_claims_realisation[ , , 11]
+      gross_realisation[, used_col_seq] <-
+         claim_realisation[, used_col_seq, drop = FALSE] +
+         active_realisation[, used_col_seq, drop = FALSE] +
+         future_realisation[, used_col_seq, drop = FALSE]
 
-
-      # add result to known_claims_array
-      known_claims_array <- known_claims_array + known_claims_realisation
+      # add result to accumulators
+      gross_accum[, used_col_seq] <-
+         gross_accum[, used_col_seq, drop = FALSE] +
+         gross_realisation[, used_col_seq, drop = FALSE]
+      claim_accum[, used_col_seq] <-
+         claim_accum[, used_col_seq, drop = FALSE] +
+         claim_realisation[, used_col_seq, drop = FALSE]
+      active_accum[, used_col_seq] <-
+         active_accum[, used_col_seq, drop = FALSE] +
+         active_realisation[, used_col_seq, drop = FALSE]
+      future_accum[, used_col_seq] <-
+         future_accum[, used_col_seq, drop = FALSE] +
+         future_realisation[, used_col_seq, drop = FALSE]
 
 
       # predict reinsurance xl share
       if (include_reinsurance) {
-         reinsurance_xl_realisation <- xl_cashflow(future_payments = rbind(known_claims_realisation[,,12]),
-                                                   claims_list = large_claims_list,
-                                                   history = history,
-                                                   reinsurance = reinsurance,
-                                                   xl_indices_per_claim = xl_indices_per_claim,
-                                                   output = "future")
+         reinsurance_xl_realisation <-
+            .xl_cashflow_internal(future_payments = gross_realisation,
+                                  claims_list = large_claims_list,
+                                  history = history,
+                                  reinsurance = reinsurance,
+                                  xl_indices_per_claim = xl_indices_per_claim,
+                                  output = "future",
+                                  xl_state = xl_state)
          reinsurance_xl_array <- reinsurance_xl_array + reinsurance_xl_realisation
       }
 
 
       ### predict ibnr
       if (include_ibnr) {
-         ibnr_realisation <- sample_ibnr(rbind(known_claims_realisation[,,12]))
+         ibnr_realisation <- sample_ibnr(gross_realisation)
          ibnr_array <- ibnr_array + ibnr_realisation[[1]]
          if (include_reinsurance) {ibnr_reinsurance_xl_array <- ibnr_reinsurance_xl_array + ibnr_realisation[[2]]}
       }
@@ -551,7 +619,7 @@ sicr <- function(n,
 
       ### add results to vectors for confidence intervals
       gross_results[realisation] <-
-         sum(known_claims_realisation[ , , 12]) +
+         sum(gross_realisation) +
          if (include_ibnr) {sum(ibnr_realisation[[1]])} else {0}
       if (include_reinsurance) {
          reinsurance_results[realisation] <-
@@ -561,7 +629,20 @@ sicr <- function(n,
 
 
    # calculate mean over all realisations
-   known_claims_array <- known_claims_array / n
+   gross_accum[, used_col_seq] <-
+      gross_accum[, used_col_seq, drop = FALSE] / n
+   claim_accum[, used_col_seq] <-
+      claim_accum[, used_col_seq, drop = FALSE] / n
+   active_accum[, used_col_seq] <-
+      active_accum[, used_col_seq, drop = FALSE] / n
+   future_accum[, used_col_seq] <-
+      future_accum[, used_col_seq, drop = FALSE] / n
+   if (detailed_export) {
+      reserve_class_accum <- reserve_class_accum / n
+      dev_year_accum <- dev_year_accum / n
+      future_annuities_indices_accum <- future_annuities_indices_accum / n
+      random_sampling_index_accum <- random_sampling_index_accum / n
+   }
    if (include_reinsurance) {reinsurance_xl_array <- reinsurance_xl_array / n}
    if (include_ibnr) {
       ibnr_array <- ibnr_array / n
@@ -569,28 +650,30 @@ sicr <- function(n,
 
 
    ##### ----- GENERATE OUTPUT ----- #####
+   layer_names <- c("Gross_sum",
+                    "Reinsurance_sum",
+                    "Claim_payments",
+                    "Active_annuities_payments",
+                    "Future_annuities_payments",
+                    "Reinsurance_xl",
+                    "Reinsurance_quota_share",
+                    "Reserve_class",
+                    "Dev_year",
+                    "Future_annuities_index1",
+                    "Future_annuities_index2",
+                    "Future_annuities_index3",
+                    "Future_annuities_index4",
+                    "Future_annuities_index5",
+                    "Random_sampling_index")
+   output_dim <- if (detailed_export) 15L else 7L
    output <- array(data = 0,
                    dim = c(claims_count + ibnr_count,
                            250,
-                           15),
+                           output_dim),
                    dimnames = list(c(large_claims_list$Claim_id,
                                      if(include_ibnr) {paste0("IBNR", 1:ibnr_count)} else {c()}),
                                    (last_orig_year + 1):(last_orig_year + 250),
-                                   c("Gross_sum",
-                                     "Reinsurance_sum",
-                                     "Claim_payments",
-                                     "Active_annuities_payments",
-                                     "Future_annuities_payments",
-                                     "Reinsurance_xl",
-                                     "Reinsurance_quota_share",
-                                     "Reserve_class",
-                                     "Dev_year",
-                                     "Future_annuities_index1",
-                                     "Future_annuities_index2",
-                                     "Future_annuities_index3",
-                                     "Future_annuities_index4",
-                                     "Future_annuities_index5",
-                                     "Random_sampling_index")))
+                                   layer_names[seq_len(output_dim)]))
 
    # Output is an array containing the following matrices:
    #  1. gross sum
@@ -612,7 +695,17 @@ sicr <- function(n,
 
    #  Each matrix has one row per active claim and below that one row per expected ibnr claim named IBNR1...IBNRn
    #  Each matrix has 250 columns for future years
-   output[1:claims_count, , c(1, 3:5, 8:15)] <- known_claims_array[ , , c(12, 3, 10:11, 1:2, 4:9)]
+   output[1:claims_count, , 1] <- gross_accum
+   output[1:claims_count, , 3] <- claim_accum
+   output[1:claims_count, , 4] <- active_accum
+   output[1:claims_count, , 5] <- future_accum
+   if (detailed_export) {
+      output[1:claims_count, , 8] <- reserve_class_accum
+      output[1:claims_count, , 9] <- dev_year_accum
+      output[1:claims_count, seq_len(end_of_tail), 10:14] <-
+         future_annuities_indices_accum
+      output[1:claims_count, , 15] <- random_sampling_index_accum
+   }
    if (include_ibnr) {
       ibnr_rows <- seq(claims_count + 1, claims_count + ibnr_count)
       output[ibnr_rows, , 1] <- ibnr_array
@@ -677,7 +770,6 @@ sicr <- function(n,
 
    # the matrices 8 to 15 of the output array help understanding the results in detail but may be
    # confusing for standard users, so they are not returned by default
-   if (!detailed_export) output <- output[,,1:7, drop = FALSE]
    attr(output, "ibnr_list") <- ibnr_list
    return(output)
 
