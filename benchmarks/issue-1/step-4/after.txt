@@ -1,0 +1,54 @@
+label: after 
+R: R version 4.3.3 (2024-02-29) 
+sicr: 1.1.1 
+
+timings (seconds, elapsed; fixed seed 12345, warm-up before timing):
+generate_annuity_payments 10400 annuities    reps=10  batch=1   median=0.027000 min=0.026000 times=0.029000,0.026000,0.027000,0.027000,0.026000,0.026000,0.027000,0.026000,0.027000,0.027000
+generate_annuity_probabilities 10400         reps=5   batch=1   median=0.015000 min=0.014000 times=0.017000,0.015000,0.015000,0.014000,0.014000
+prepare_ibnr full                            reps=10  batch=5   median=0.002000 min=0.001800 times=0.002000,0.002000,0.001800,0.001800,0.001800,0.001800,0.002000,0.002200,0.002000,0.002400
+get_additive_ibnr_model full                 reps=10  batch=50  median=0.000640 min=0.000620 times=0.000820,0.000700,0.000660,0.000640,0.000620,0.000760,0.000640,0.000620,0.000640,0.000640
+round_expected_ibnr_numbers full             reps=10  batch=100 median=0.000410 min=0.000410 times=0.000410,0.000410,0.000410,0.000410,0.000420,0.000410,0.000420,0.000410,0.000420,0.000420
+ibnr_transform2dataframe full                reps=10  batch=20  median=0.000150 min=0.000100 times=0.000150,0.000100,0.000150,0.000150,0.000150,0.000100,0.000100,0.000150,0.000100,0.000150
+generate_ibnr_pools full                     reps=10  batch=100 median=0.000180 min=0.000180 times=0.000180,0.000190,0.000180,0.000180,0.000180,0.000210,0.000180,0.000190,0.000180,0.000190
+compute_special_claims minimal 3 claims      reps=10  batch=1   median=0.020000 min=0.019000 times=0.021000,0.020000,0.020000,0.021000,0.019000,0.020000,0.020000,0.020000,0.020000,0.023000
+compute_special_claims full 20 claims        reps=10  batch=1   median=0.033500 min=0.032000 times=0.037000,0.035000,0.034000,0.033000,0.033000,0.046000,0.066000,0.032000,0.033000,0.032000
+sicr full n=5                                reps=3   batch=1   median=0.331000 min=0.330000 times=0.331000,0.330000,0.340000
+sicr minimal n=1                             reps=7   batch=1   median=0.045000 min=0.045000 times=0.049000,0.045000,0.046000,0.045000,0.045000,0.046000,0.045000
+
+Rprof generate_annuity_probabilities x5, top 12 by self time:
+                                 self.time self.pct total.time total.pct
+".annuity_probabilities_fast"         0.05    55.56       0.06     66.67
+"generate_annuity_probabilities"      0.01    11.11       0.09    100.00
+"ifelse"                              0.01    11.11       0.01     11.11
+"matrix"                              0.01    11.11       0.01     11.11
+"unique.default"                      0.01    11.11       0.01     11.11
+
+Rprof prepare_ibnr x100, top 12 by self time:
+                              self.time self.pct total.time total.pct
+"round_expected_ibnr_numbers"      0.04    22.22       0.15     83.33
+"[.data.frame"                     0.02    11.11       0.02     11.11
+"get_expected_ibnr_numbers"        0.01     5.56       0.10     55.56
+"get_additive_ibnr_model"          0.01     5.56       0.08     44.44
+"data.frame"                       0.01     5.56       0.04     22.22
+"match.arg"                        0.01     5.56       0.02     11.11
+"vapply"                           0.01     5.56       0.02     11.11
+"which"                            0.01     5.56       0.02     11.11
+"%in%"                             0.01     5.56       0.01      5.56
+"arrayInd"                         0.01     5.56       0.01      5.56
+"as.character"                     0.01     5.56       0.01      5.56
+"as.integer"                       0.01     5.56       0.01      5.56
+
+Rprof compute_special_claims full 20 claims x5, top 12 by self time:
+                self.time self.pct total.time total.pct
+"[[.data.frame"      0.02    11.76       0.02     11.76
+"%in%"               0.02    11.76       0.02     11.76
+"factor"             0.02    11.76       0.02     11.76
+"xl_cashflow"        0.01     5.88       0.05     29.41
+"[.data.frame"       0.01     5.88       0.04     23.53
+".External2"         0.01     5.88       0.03     17.65
+"eval"               0.01     5.88       0.02     11.76
+"terms.formula"      0.01     5.88       0.02     11.76
+".External"          0.01     5.88       0.01      5.88
+"frame_loc"          0.01     5.88       0.01      5.88
+"getOption"          0.01     5.88       0.01      5.88
+"tapply"             0.01     5.88       0.01      5.88

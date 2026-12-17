@@ -48,9 +48,6 @@ generate_annuity_payments <- function(annuities,
                                       future_annuities = FALSE){
    if (NROW(annuities) < 1) {return(NULL)}
 
-   # Skeleton of annuity payments
-   annuity_payments <- matrix(0, nrow = NROW(annuities), ncol = 130)
-
    # find parameters
    leading_zeros <- pmax(0, annuities$Annuity_start - annuities$Entering_year)
    lasting <- ifelse(annuities$Annuity_end == 0, 130, annuities$Annuity_end - annuities$Annuity_start)
@@ -69,6 +66,56 @@ generate_annuity_payments <- function(annuities,
    } else {
       indexed_payment_per_year <- annuities$Annual_payment
    }
+
+   # keep the historic row loop for non-finite values and unusual shapes
+   fast_path <- is.numeric(annuities$Dynamic) &&
+      is.numeric(indexed_payment_per_year) &&
+      all(is.finite(annuities$Dynamic)) &&
+      all(is.finite(indexed_payment_per_year)) &&
+      all(is.finite(leading_zeros)) &&
+      all(is.finite(lasting)) &&
+      all(is.finite(cut_first)) &&
+      all(leading_zeros >= 0 & leading_zeros == floor(leading_zeros)) &&
+      all(lasting >= 0 & lasting == floor(lasting)) &&
+      all(cut_first == floor(cut_first))
+   if (!fast_path) {
+      return(.generate_annuity_payments_reference(annuities = annuities,
+                                                  leading_zeros = leading_zeros,
+                                                  lasting = lasting,
+                                                  cut_first = cut_first,
+                                                  indexed_payment_per_year = indexed_payment_per_year))
+   }
+
+   n <- NROW(annuities)
+   annuity_payments <- matrix(0, nrow = n, ncol = 130L)
+   shifts <- ifelse(cut_first > 0, cut_first, 0)
+   bases <- 1 + annuities$Dynamic
+   first_columns <- pmax(1, leading_zeros + 1 - shifts)
+   last_columns <- pmin(130, leading_zeros + lasting + 1 - shifts)
+   for (current_row in seq_len(n)) {
+      first_column <- first_columns[current_row]
+      last_column <- last_columns[current_row]
+      if (first_column <= last_column) {
+         exponents <- (first_column:last_column) + shifts[current_row] -
+            leading_zeros[current_row] - 1
+         annuity_payments[current_row, first_column:last_column] <-
+            indexed_payment_per_year[current_row] * bases[current_row]^exponents
+      }
+   }
+   annuity_payments[is.na(annuity_payments)] <- 0
+
+   return(annuity_payments)
+}
+
+
+.generate_annuity_payments_reference <- function(annuities,
+                                                 leading_zeros,
+                                                 lasting,
+                                                 cut_first,
+                                                 indexed_payment_per_year) {
+   # Skeleton of annuity payments
+   annuity_payments <- matrix(0, nrow = NROW(annuities), ncol = 130)
+
    # loop through rows
    for (current_row in 1:NROW(annuity_payments)) {
       # build payments
@@ -114,6 +161,129 @@ generate_annuity_payments <- function(annuities,
 #'                                age_shift = age_shift_xmpl)[,1:10]
 generate_annuity_probabilities <- function(annuities, mortality, age_shift) {
 
+   # An error may occur if the minimal age shift from age_shift is lower than the minimal age from mortality.
+   # In this case the dataframe mortality is extended by the needed additional rows.
+   # A warning shall indicate that the dataframe mortality should be completed.
+   for (gender in c("m", "f")) {
+      min_age <- min(mortality$Age[mortality$Gender == gender])
+      min_age_shift <- min(age_shift$Age_shift[age_shift$Gender == gender])
+      if (min_age > min_age_shift) {
+         mortality <- rbind(mortality,
+                            data.frame(Gender = gender,
+                                       Age = min_age_shift:(min_age - 1),
+                                       Probability = mortality$Probability[mortality$Gender == gender & mortality$Age == min_age]))
+         warning(paste0("The minimal age shift in age_shift for gender ", gender, " is ", min_age_shift,
+                        " but the minimal age with a probability in the dataframe 'mortality' is ", min_age,
+                        ". This probability will be used for ages lower than ", min_age, "."))
+      }
+   }
+   mortality <- mortality[order(mortality$Gender, mortality$Age), ]
+
+   gender <- ifelse(annuities$Gender == "w", "f", annuities$Gender) # Prevent error from german language
+
+   fast_path <- NROW(annuities) >= 1 &&
+      is.numeric(annuities$Birth_year) &&
+      is.numeric(annuities$Calendar_year) &&
+      all(is.finite(annuities$Birth_year)) &&
+      all(is.finite(annuities$Calendar_year)) &&
+      !anyNA(gender) &&
+      is.data.frame(age_shift) &&
+      nrow(age_shift) >= 1 &&
+      is.numeric(age_shift$Birth_year) &&
+      is.numeric(age_shift$Age_shift) &&
+      !anyNA(age_shift$Gender) &&
+      !anyNA(age_shift$Birth_year) &&
+      !anyNA(age_shift$Age_shift) &&
+      all(is.finite(age_shift$Birth_year)) &&
+      all(is.finite(age_shift$Age_shift))
+
+   if (fast_path) {
+      age_shift_state <- .annuity_age_shift_fast(gender = gender,
+                                                 birth_year = annuities$Birth_year,
+                                                 age_shift = age_shift)
+      if (!is.null(age_shift_state)) {
+         age <- annuities$Calendar_year - annuities$Birth_year + age_shift_state$values
+         if (!anyNA(age) && all(is.finite(age))) {
+            for (i in seq_along(age)) {
+               if (age_shift_state$low[i]) {
+                  warning("birth_year is smaller than every Birth_year in age_shift and is set to the minimum Birth_year")
+               }
+               if (age_shift_state$high[i]) {
+                  warning("birth_year is greater than every Birth_year in age_shift and is set to the maximum Birth_year")
+               }
+            }
+            return(.annuity_probabilities_fast(gender = gender,
+                                               age = age,
+                                               mortality = mortality))
+         }
+      }
+   }
+
+   return(.annuity_probabilities_reference(annuities = annuities,
+                                           mortality = mortality,
+                                           age_shift = age_shift))
+}
+
+
+.annuity_age_shift_fast <- function(gender, birth_year, age_shift) {
+   n <- length(birth_year)
+   values <- numeric(n)
+   low <- rep(FALSE, n)
+   high <- rep(FALSE, n)
+   gender_values <- unique(gender)
+   for (current_gender in gender_values) {
+      age_rows <- which(age_shift$Gender == current_gender)
+      if (length(age_rows) == 0) {
+         return(NULL)
+      }
+      birth_years <- age_shift$Birth_year[age_rows]
+      if (anyDuplicated(birth_years)) {
+         return(NULL)
+      }
+      min_birth_year <- min(birth_years)
+      max_birth_year <- max(birth_years)
+      gender_rows <- which(gender == current_gender)
+      current_birth_years <- birth_year[gender_rows]
+      low_current <- current_birth_years < min_birth_year
+      high_current <- current_birth_years > max_birth_year
+      clamped <- current_birth_years
+      clamped[low_current] <- min_birth_year
+      clamped[high_current] <- max_birth_year
+      matched <- match(clamped, birth_years)
+      if (anyNA(matched)) {
+         return(NULL)
+      }
+      values[gender_rows] <- age_shift$Age_shift[age_rows][matched]
+      low[gender_rows] <- low_current
+      high[gender_rows] <- high_current
+   }
+   list(values = as.integer(values), low = low, high = high)
+}
+
+
+.annuity_probabilities_fast <- function(gender, age, mortality) {
+   n <- length(age)
+   result <- matrix(0, nrow = n, ncol = 130L)
+   for (current_gender in unique(gender)) {
+      gender_rows <- which(gender == current_gender)
+      ages <- age[gender_rows]
+      unique_ages <- unique(ages)
+      probs_by_age <- matrix(0, nrow = length(unique_ages), ncol = 130L)
+      mortality_rows <- mortality$Gender == current_gender
+      for (k in seq_along(unique_ages)) {
+         current_age <- unique_ages[k]
+         sp <- c(1, cumprod(1 - mortality$Probability[mortality_rows & mortality$Age %in% (current_age:121)]))
+         length(sp) <- 130
+         sp[is.na(sp)] <- 0
+         probs_by_age[k, ] <- 1 - sp
+      }
+      result[gender_rows, ] <- probs_by_age[match(ages, unique_ages), , drop = FALSE]
+   }
+   return(result)
+}
+
+
+.annuity_probabilities_reference <- function(annuities, mortality, age_shift) {
    # the following helper function selects the age shift for specific gender and birth year and handles possible errors
    f_age_shift <- function(gender, birth_year) {
       ### non-vectorized version
@@ -138,24 +308,6 @@ generate_annuity_probabilities <- function(annuities, mortality, age_shift) {
 
       return(as.integer(vec_f(gender, birth_year)))
    }
-
-   # An error may occur if the minimal age shift from age_shift is lower than the minimal age from mortality.
-   # In this case the dataframe mortality is extended by the needed additional rows.
-   # A warning shall indicate that the dataframe mortality should be completed.
-   for (gender in c("m", "f")) {
-      min_age <- min(mortality$Age[mortality$Gender == gender])
-      min_age_shift <- min(age_shift$Age_shift[age_shift$Gender == gender])
-      if (min_age > min_age_shift) {
-         mortality <- rbind(mortality,
-                            data.frame(Gender = gender,
-                                       Age = min_age_shift:(min_age - 1),
-                                       Probability = mortality$Probability[mortality$Gender == gender & mortality$Age == min_age]))
-         warning(paste0("The minimal age shift in age_shift for gender ", gender, " is ", min_age_shift,
-                        " but the minimal age with a probability in the dataframe 'mortality' is ", min_age,
-                        ". This probability will be used for ages lower than ", min_age, "."))
-      }
-   }
-   mortality <- mortality[order(mortality$Gender, mortality$Age), ]
 
    # non-vectorized function
    non_vec_f <- function(gender, age) {

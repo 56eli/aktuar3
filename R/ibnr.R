@@ -51,13 +51,56 @@ get_additive_ibnr_model <- function(large_claims_list,
 
    vexposure <- exposure$Exposure[match(orig_years, exposure$Origin_year)]
 
-   ibnr_numbers <- sum_of_exposures <- integer(max_dev_year)
-
    # large_claims_list is filtered to chosen years that shall be used for the pools
    filtered_large_claims_list <- large_claims_list[large_claims_list$Large_since %in% years_for_ibnr_pools,]
 
+   dev_values <- filtered_large_claims_list$Dev_year_of_growing_large
+   fast_counts <- is.numeric(dev_values) &&
+      !anyNA(dev_values) &&
+      all(is.finite(dev_values)) &&
+      all(dev_values == floor(dev_values)) &&
+      all(dev_values >= 1 & dev_values <= max_dev_year)
+   if (!fast_counts) {
+      return(.get_additive_ibnr_model_reference(large_claims_list = large_claims_list,
+                                                first_orig_year = first_orig_year,
+                                                last_orig_year = last_orig_year,
+                                                exposure = exposure,
+                                                years_for_ibnr_pools = years_for_ibnr_pools))
+   }
+
    # calculate number of ibnr-claims that occured per development year
+   ibnr_numbers <- tabulate(as.integer(dev_values), nbins = max_dev_year)
+
    # calculate the exposure sum of origin years that could have produced ibnr claims per development year.
+   sum_of_exposures <- integer(max_dev_year)
+   sum_of_exposures[dev_years] <- vapply(dev_years, function(dev_year) {
+      sum(vexposure[(orig_years + dev_year - 1) %in% years_for_ibnr_pools])
+   }, numeric(1))
+
+   additive_factors <- ibnr_numbers / sum_of_exposures
+
+   return(data.frame(Dev_year = dev_years,
+                     Ibnr_numbers = ibnr_numbers,
+                     Sum_of_exposures = sum_of_exposures,
+                     Factor = additive_factors))
+}
+
+
+.get_additive_ibnr_model_reference <- function(large_claims_list,
+                                               first_orig_year,
+                                               last_orig_year,
+                                               exposure,
+                                               years_for_ibnr_pools) {
+   orig_years <- first_orig_year:last_orig_year
+   max_dev_year <- max(1, NROW(orig_years) - 1)
+   dev_years <- 1:max_dev_year
+
+   vexposure <- exposure$Exposure[match(orig_years, exposure$Origin_year)]
+
+   ibnr_numbers <- sum_of_exposures <- integer(max_dev_year)
+
+   filtered_large_claims_list <- large_claims_list[large_claims_list$Large_since %in% years_for_ibnr_pools,]
+
    for (dev_year in c(1:max_dev_year)) {
       ibnr_numbers[dev_year] <- NROW(filtered_large_claims_list[
          filtered_large_claims_list$Dev_year_of_growing_large == dev_year,])
@@ -187,6 +230,30 @@ get_expected_ibnr_numbers <- function(additive_ibnr_model, exposure){
 #'                  RowSums_round = rowSums(rounded_expected_ibnr_numbers)))
 #'
 round_expected_ibnr_numbers <- function(expected_ibnr_numbers){
+   if (!is.matrix(expected_ibnr_numbers) ||
+       !is.numeric(expected_ibnr_numbers) ||
+       nrow(expected_ibnr_numbers) < 1 ||
+       anyNA(expected_ibnr_numbers) ||
+       any(!is.finite(expected_ibnr_numbers))) {
+      return(.round_expected_ibnr_numbers_reference(expected_ibnr_numbers))
+   }
+   rounded_expected_ibnr_numbers <- expected_ibnr_numbers
+   for (i in seq_len(nrow(rounded_expected_ibnr_numbers))) { # loop origin years
+      row_values <- expected_ibnr_numbers[i, ]
+      remainders <- 0 # variable saves the remainders after rounding
+      for (j in which(row_values != 0)) { # loop development years
+         decimal <- row_values[j]
+         total <- decimal + remainders
+         rounded_value <- round(total, 0)
+         rounded_expected_ibnr_numbers[i,j] <- rounded_value
+         remainders <- total - rounded_value
+      }
+   }
+   return(rounded_expected_ibnr_numbers)
+}
+
+
+.round_expected_ibnr_numbers_reference <- function(expected_ibnr_numbers){
    rounded_expected_ibnr_numbers <- expected_ibnr_numbers
    for (i in 1:nrow(rounded_expected_ibnr_numbers)) { # loop origin years
       remainders <- 0 # variable saves the remainders after rounding
@@ -231,6 +298,58 @@ round_expected_ibnr_numbers <- function(expected_ibnr_numbers){
 #' @importFrom tidyr uncount
 #'
 ibnr_transform2dataframe <- function(expected_rounded_ibnr_numbers){
+   values <- expected_rounded_ibnr_numbers
+   fast_path <- is.matrix(values) &&
+      is.numeric(values) &&
+      !anyNA(values) &&
+      all(is.finite(values)) &&
+      all(values >= 0) &&
+      all(values == floor(values)) &&
+      !is.null(rownames(values)) &&
+      !is.null(colnames(values)) &&
+      length(rownames(values)) == nrow(values) &&
+      length(colnames(values)) == ncol(values)
+   if (fast_path) {
+      origin_years <- suppressWarnings(as.integer(rownames(values)))
+      dev_years <- suppressWarnings(as.integer(colnames(values)))
+      fast_path <- !anyNA(origin_years) && !anyNA(dev_years) &&
+         !any(values > .Machine$integer.max)
+   }
+   if (!fast_path) {
+      return(.ibnr_transform2dataframe_reference(expected_rounded_ibnr_numbers))
+   }
+
+   # find last origin year
+   last_orig_year <- max(as.integer(rownames(values)))
+
+   nonzero <- which(values != 0, arr.ind = TRUE)
+   if (nrow(nonzero) == 0L) {
+      origin_year <- integer(0)
+      dev_year <- integer(0)
+   } else {
+      counts <- as.integer(values[nonzero])
+      origin_year <- rep(origin_years[nonzero[, 1]], counts)
+      dev_year <- rep(dev_years[nonzero[, 2]], counts)
+      ordered_rows <- order(-origin_year, dev_year, method = "radix")
+      origin_year <- origin_year[ordered_rows]
+      dev_year <- dev_year[ordered_rows]
+   }
+   dev_year_since_large <- last_orig_year - origin_year - dev_year + 2
+
+   n_rows <- length(origin_year)
+   row_names <- if (n_rows == 0L) integer(0) else c(NA_integer_, -n_rows)
+   result <- list(Origin_year = origin_year,
+                  Dev_year_of_growing_large = dev_year,
+                  Dev_year_since_large = dev_year_since_large)
+   # match the historic dplyr/tidyr attribute order and compact row names for raw serialization
+   attributes(result) <- list(row.names = row_names,
+                              names = names(result),
+                              class = "data.frame")
+   return(result)
+}
+
+
+.ibnr_transform2dataframe_reference <- function(expected_rounded_ibnr_numbers){
    # Setting arguments to NULL to prevent note in CMD check
    Freq <- Var1 <- Var2 <- Origin_year <- Dev_year_of_growing_large <- Numbers <- NULL
 
@@ -288,6 +407,32 @@ generate_ibnr_pools <- function(large_claims_list,
                                 first_orig_year,
                                 last_orig_year,
                                 years_for_ibnr_pools){
+   ibnr_pools <- list()
+   if (last_orig_year > first_orig_year) {
+      number_of_dev_years <- last_orig_year - first_orig_year
+      dev_values <- large_claims_list$Dev_year_of_growing_large
+      if (!is.numeric(dev_values) || number_of_dev_years != floor(number_of_dev_years)) {
+         return(.generate_ibnr_pools_reference(large_claims_list = large_claims_list,
+                                               first_orig_year = first_orig_year,
+                                               last_orig_year = last_orig_year,
+                                               years_for_ibnr_pools = years_for_ibnr_pools))
+      }
+      selected <- which(large_claims_list$Large_since %in% years_for_ibnr_pools & !is.na(dev_values))
+      target_levels <- seq_len(number_of_dev_years) + 1L
+      groups <- factor(dev_values[selected], levels = target_levels)
+      grouped_pools <- unname(split(selected, groups))
+      for (dev_year in seq_len(number_of_dev_years)) {
+         ibnr_pools[[dev_year]] <- grouped_pools[[dev_year]]
+      }
+   }
+   return(ibnr_pools)
+}
+
+
+.generate_ibnr_pools_reference <- function(large_claims_list,
+                                           first_orig_year,
+                                           last_orig_year,
+                                           years_for_ibnr_pools){
    ibnr_pools <- list()
    if (last_orig_year > first_orig_year) {
       for (dev_year in c(1:(last_orig_year - first_orig_year))) {
