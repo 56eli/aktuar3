@@ -257,6 +257,78 @@ test_that("sicr summary output matches the 1.1.1 baseline", {
 
 
 
+test_that("sicr restructured simulation loop matches the 1.1.1 baseline", {
+   full_args <- list(
+      large_claims_list = large_claims_list,
+      first_orig_year = 1989,
+      last_orig_year = 2023,
+      pools = pools,
+      indices = indices_xmpl,
+      history = history,
+      exposure = exposure_xmpl,
+      years_for_ibnr_pools = 2014:2023,
+      active_annuities = active_annuities_xmpl,
+      age_shift = age_shift_xmpl,
+      mortality = mortality_xmpl,
+      reinsurance = reinsurance_xmpl,
+      summary = FALSE,
+      progress = FALSE
+   )
+   run_s <- function(args, n, seed = 12345, detailed = FALSE) {
+      set.seed(999)
+      result <- do.call(sicr, c(args, list(n = n, seed = seed,
+                                           detailed_export = detailed)))
+      list(result = golden_hash(result), seed = golden_hash(.Random.seed))
+   }
+
+   expect_identical(golden_hash(run_s(full_args, 3, detailed = TRUE)),
+                    "aec01fac960091e48d457f3140d86514")
+   expect_identical(golden_hash(run_s(full_args, 2, detailed = TRUE)),
+                    "fad128823da214a12db68563c82fcfc9")
+
+   # without IBNR but with annuities and reinsurance
+   no_ibnr_idx <- which(large_claims_list$Dev_year_of_growing_large == 1)
+   no_ibnr_args <- full_args
+   no_ibnr_args$large_claims_list <- large_claims_list[no_ibnr_idx, ]
+   no_ibnr_args$history <- history[no_ibnr_idx, , drop = FALSE]
+   no_ibnr_args$years_for_ibnr_pools <- NULL
+   expect_identical(golden_hash(run_s(no_ibnr_args, 1, detailed = TRUE)),
+                    "b15590f5c222c50a1483061f2688b59f")
+   expect_identical(golden_hash(run_s(no_ibnr_args, 2)),
+                    "e8a3bcf58b7561fc01c51660311db4e9")
+
+   # without annuities but with IBNR and reinsurance
+   no_annuity_args <- full_args
+   no_annuity_args$active_annuities <- NULL
+   no_annuity_args$age_shift <- NULL
+   no_annuity_args$mortality <- NULL
+   expect_identical(golden_hash(run_s(no_annuity_args, 1, detailed = TRUE)),
+                    "7e205fa6caee76491f7070f85f009e86")
+   expect_identical(golden_hash(run_s(no_annuity_args, 2)),
+                    "db26985ad66c7da0a93cc5dadee39297")
+
+   # without reinsurance but with annuities and IBNR
+   no_reinsurance_args <- full_args
+   no_reinsurance_args$reinsurance <- NULL
+   expect_identical(golden_hash(run_s(no_reinsurance_args, 1)),
+                    "c7d828d2ff5244077ff9f4c308855a9f")
+   expect_identical(golden_hash(run_s(no_reinsurance_args, 2, detailed = TRUE)),
+                    "05109807f614cc28a87f1ae5e016a33e")
+
+   min_args <- list(
+      large_claims_list = large_claims_list,
+      first_orig_year = 1989,
+      last_orig_year = 2023,
+      pools = pools,
+      indices = indices_xmpl,
+      history = history,
+      summary = FALSE,
+      progress = FALSE
+   )
+   expect_identical(golden_hash(run_s(min_args, 3, detailed = TRUE)),
+                    "6da14ab1466e890ea981a55f3df774e4")
+})
+
 test_that("data path golden outputs match the 1.1.1 baseline", {
    expect_identical(golden_hash(extended_claims_data), "7f4c05004d4c7d2b08ffaa311c4763e3")
    expect_identical(golden_hash(pools), "c4013cc0288dc2e3ae6a078ed71c93bd")
