@@ -282,3 +282,55 @@ test_that("xl_cashflow fast path matches the 1.1.1 baseline for all output modes
                     "Parameter 'output' not valid and set to 'future'")
 })
 
+
+test_that("xl_cashflow fast path preserves NULL colnames and dimnames", {
+   history_nc <- matrix(c(0, 0, 100, 0), nrow = 2, ncol = 2)
+   future_nc <- matrix(c(100, 50, 0, 0), nrow = 2, ncol = 2)
+   future_zero_nc <- matrix(0, nrow = 2, ncol = 2)
+   indices_nc <- matrix(1, nrow = 2, ncol = 4)
+   claims_nc <- data.frame(Claim_id = c("a", "b"),
+                           Origin_year = c(2020, 2020),
+                           Exit_reserve_class = 1,
+                           Dev_year_since_large = 1,
+                           Dev_year_of_growing_large = 1,
+                           Large_since = 2020,
+                           Cl_reserve = 1)
+   reinsurance_nc <- data.frame(Origin_year = 2020, Priority = 0, Limit = 1e9,
+                                Base_year = 0, Margin_type = "none", Margin = 0,
+                                Quota_share = 0)
+   rows <- c("r1", "r2")
+   cases <- list(
+      both_null = list(history_nc, future_nc),
+      zero_both_null = list(history_nc, future_zero_nc),
+      rownames_both = list(
+         structure(history_nc, dimnames = list(rows, NULL)),
+         structure(future_nc, dimnames = list(rows, NULL))),
+      rownames_history = list(
+         structure(history_nc, dimnames = list(rows, NULL)), future_nc),
+      rownames_future = list(
+         history_nc, structure(future_nc, dimnames = list(rows, NULL)))
+   )
+   for (case_name in names(cases)) {
+      history_case <- cases[[case_name]][[1]]
+      future_case <- cases[[case_name]][[2]]
+      for (out in c("future", "history", "total")) {
+         fast <- suppressWarnings(
+            xl_cashflow(future_case, claims_nc, history_case, reinsurance_nc,
+                        xl_indices_per_claim = indices_nc, output = out))
+         reference <- sicr:::.xl_cashflow_reference(
+            future_case, claims_nc, history_case, reinsurance_nc,
+            indices_nc, out)
+         expect_identical(fast, reference, info = paste(case_name, out))
+      }
+   }
+   expect_null(dimnames(suppressWarnings(
+      xl_cashflow(future_nc, claims_nc, history_nc, reinsurance_nc,
+                  xl_indices_per_claim = indices_nc, output = "future"))))
+   expect_identical(
+      dimnames(suppressWarnings(
+         xl_cashflow(future_nc, claims_nc,
+                     structure(history_nc, dimnames = list(rows, NULL)),
+                     reinsurance_nc, xl_indices_per_claim = indices_nc,
+                     output = "future"))),
+      list(rows, NULL))
+})

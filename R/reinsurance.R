@@ -372,6 +372,16 @@ generate_xl_indices_per_claim <- function(claims_list,
 }
 
 
+.xl_set_dimnames <- function(x, row_names, col_names) {
+   if (is.null(row_names) && is.null(col_names)) {
+      dimnames(x) <- NULL
+   } else {
+      dimnames(x) <- list(row_names, col_names)
+   }
+   x
+}
+
+
 .xl_cashflow_internal <- function(future_payments,
                                   claims_list,
                                   history,
@@ -420,17 +430,22 @@ generate_xl_indices_per_claim <- function(claims_list,
    }
 
    history_colnames <- colnames(history)
-   if (is.null(history_colnames)) history_colnames <- rep("", historical_columns)
    future_colnames <- colnames(future_payments)
-   if (is.null(future_colnames)) future_colnames <- rep("", future_columns)
-   output_colnames <- c(history_colnames, future_colnames)
+   if (is.null(history_colnames) && is.null(future_colnames)) {
+      output_colnames <- NULL
+   } else {
+      if (is.null(history_colnames)) history_colnames <- rep("", historical_columns)
+      if (is.null(future_colnames)) future_colnames <- rep("", future_columns)
+      output_colnames <- c(history_colnames, future_colnames)
+   }
    output_rownames <- rownames(history)
    if (is.null(output_rownames)) output_rownames <- rownames(future_payments)
 
    if (output == "history") {
       result <- xl_state$xl_history
-      dimnames(result) <- list(output_rownames, output_colnames[seq_len(historical_columns)])
-      return(result)
+      history_output_colnames <-
+         if (is.null(output_colnames)) NULL else output_colnames[seq_len(historical_columns)]
+      return(.xl_set_dimnames(result, output_rownames, history_output_colnames))
    }
 
    nonzero_cells <- which(future_payments != 0)
@@ -504,16 +519,16 @@ generate_xl_indices_per_claim <- function(claims_list,
    }
 
    if (output == "future") {
-      dimnames(xl_future) <- list(output_rownames,
-                                  output_colnames[historical_columns + seq_len(future_columns)])
-      return(xl_future)
+      future_output_colnames <-
+         if (is.null(output_colnames)) NULL else
+            output_colnames[historical_columns + seq_len(future_columns)]
+      return(.xl_set_dimnames(xl_future, output_rownames, future_output_colnames))
    }
 
    total <- matrix(0, nrow = n, ncol = historical_columns + future_columns)
    total[, seq_len(historical_columns)] <- xl_state$xl_history
    total[, historical_columns + seq_len(future_columns)] <- xl_future
-   dimnames(total) <- list(output_rownames, output_colnames)
-   return(total)
+   return(.xl_set_dimnames(total, output_rownames, output_colnames))
 }
 
 
