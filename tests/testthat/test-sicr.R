@@ -255,3 +255,15 @@ test_that("sicr summary output matches the 1.1.1 baseline", {
    expect_identical(golden_hash(output), "28faf95e38a5f26faa881af759cba5a5")
 })
 
+
+
+test_that("data path golden outputs match the 1.1.1 baseline", {
+   expect_identical(golden_hash(extended_claims_data), "7f4c05004d4c7d2b08ffaa311c4763e3")
+   expect_identical(golden_hash(pools), "c4013cc0288dc2e3ae6a078ed71c93bd")
+   expect_identical(golden_hash(pools2dataframe(pools)), "92ca6eeca1d160fed0541f6ad4433fec")
+   expect_identical(golden_hash(pools2matrix(pools)), "ae963471d333050d355b1216ba1af7df")
+   expect_identical(golden_hash(history), "9fc32b5a5153f3eb208df5f38f7ea797")
+   expect_identical(
+      golden_hash(generate_triangle(extended_claims_data, "Cl_payment_cal", 1989, 2023)),
+      "54c567cc16acc7fad2adda4359e0cb99")
+})

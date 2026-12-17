@@ -235,9 +235,12 @@ settlement_rates <- function(pattern) {
 #' rollout_best_estimate(1000, c(1.7, 1.3, 1.1, 1.05, 1, 1), 3)
 #' }
 rollout_best_estimate <- function(best_estimate, pattern, dev_year) {
+   pattern_length <- NROW(pattern) + 1
+   settle_rates <- NULL
+   inc_settle <- NULL
+
    not_vec_rollout_best_estimate <- function(best_estimate, pattern, dev_year) {
       cashflow <- rep(0, 250)
-      pattern_length <- NROW(pattern) + 1
 
       if (!is.numeric(dev_year) | dev_year < 1 | dev_year %% 1 != 0) {
          cashflow[1] <- best_estimate
@@ -248,13 +251,18 @@ rollout_best_estimate <- function(best_estimate, pattern, dev_year) {
          cashflow[1] <- best_estimate
          return(cashflow)}
 
-      # change development factors to settlement rates
-      settle_rates <- settlement_rates(pattern)
+      # change development factors to settlement rates once per call
+      if (is.null(settle_rates)) {
+         settle_rates <<- settlement_rates(pattern)
+      }
 
       origin_value <- best_estimate / (1 - settle_rates[dev_year])
       if (is.na(origin_value) | is.infinite(origin_value)) {
          cashflow[1] <- best_estimate} else {
-            cashflow[1:(pattern_length - dev_year)] <- origin_value * cum2inc(settle_rates)[(dev_year + 1):pattern_length]
+            if (is.null(inc_settle)) {
+               inc_settle <<- cum2inc(settle_rates)
+            }
+            cashflow[1:(pattern_length - dev_year)] <- origin_value * inc_settle[(dev_year + 1):pattern_length]
          }
 
       return(cashflow) }

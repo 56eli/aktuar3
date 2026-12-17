@@ -90,3 +90,66 @@ test_that("inc2cum and cum2inc preserve values and attributes", {
                     matrix(c(1, 3, 6), nrow = 1,
                            dimnames = list("incr_triangle", c("a", "b", "c"))))
 })
+
+
+test_that("generate_triangle preserves xtabs structure in edge cases", {
+   claims_data <- data.frame(Claim_id = c("A", "A", "A", "B"),
+                             Origin_year = c(2010, 2010, 2011, 2010),
+                             Calendar_year = c(2011, 2011, 2011, 2012),
+                             Dev_year_since_large = c(1, 1, 1, 0),
+                             Cl_payment_cal = c(100, 50, NA, 999))
+   incl <- generate_triangle(claims_data, "Cl_payment_cal", 2010, 2012, TRUE)
+   excl <- generate_triangle(claims_data, "Cl_payment_cal", 2010, 2012, FALSE)
+   expect_identical(golden_hash(incl), "060f190522db8564a696dad9567e9674")
+   expect_identical(golden_hash(excl), "43df2896801e7626830c25f997aac741")
+   expect_identical(names(attributes(incl)),
+                    c("dim", "dimnames", "class", "call"))
+   expect_identical(class(incl), c("xtabs", "table"))
+
+   empty_data <- data.frame(Claim_id = character(0),
+                            Origin_year = integer(0),
+                            Calendar_year = integer(0),
+                            Dev_year_since_large = numeric(0),
+                            Cl_payment_cal = numeric(0))
+   empty_triangle <- generate_triangle(empty_data, "Cl_payment_cal", 2010, 2012, TRUE)
+   expect_identical(golden_hash(empty_triangle), "3eb33cdafcfe0cfb0fa300edd8585495")
+   expect_true(is.double(empty_triangle))
+})
+
+
+test_that("generate_history_per_claim preserves table structure in edge cases", {
+   claims_data <- data.frame(Claim_id = c("B", "A", "A", "B", "C"),
+                             Origin_year = c(2010, 2010, 2010, 2011, 2012),
+                             Calendar_year = c(2011, 2010, 2010, 2010, 2012),
+                             Cl_payment_cal = c(5, 10, 20, NA, 7))
+   history <- generate_history_per_claim(claims_data, "Cl_payment_cal", 2010, 2012)
+   expect_identical(golden_hash(history), "1776b0e76b18ad071bcb4c37ce55467b")
+   expect_identical(class(history), "table")
+   expect_identical(names(attributes(history)), c("dim", "dimnames", "class"))
+
+   empty_data <- data.frame(Claim_id = character(0),
+                            Origin_year = integer(0),
+                            Calendar_year = integer(0),
+                            Cl_payment_cal = numeric(0))
+   expect_identical(
+      golden_hash(generate_history_per_claim(empty_data, "Cl_payment_cal", 2010, 2012)),
+      "038e2a24a288071918b919248bda1d40")
+
+   one_row <- data.frame(Claim_id = "Solo", Origin_year = 2010,
+                         Calendar_year = 2010, Cl_payment_cal = 3)
+   expect_identical(
+      golden_hash(generate_history_per_claim(one_row, "Cl_payment_cal", 2010, 2012)),
+      "ec04b0492501291ca6d1d926f6bc7457")
+
+   extra_year <- data.frame(Claim_id = c("A", "B"), Origin_year = c(2010, 2011),
+                            Calendar_year = c(2015, 2011), Cl_payment_cal = c(5, 7))
+   history_extra <- generate_history_per_claim(extra_year, "Cl_payment_cal", 2010, 2012)
+   expect_equal(unname(history_extra["B", "2011"]), 7)
+
+   zero_rows <- data.frame(Claim_id = "A", Origin_year = 2010,
+                           Calendar_year = 2015, Cl_payment_cal = 5)
+   history_zero <- generate_history_per_claim(zero_rows, "Cl_payment_cal", 2010, 2012)
+   expect_identical(golden_hash(history_zero), "70adcc37aff2858c37db9818821b2ca4")
+   expect_true(is.double(history_zero))
+   expect_equal(dim(history_zero), c(1L, 3L))
+})

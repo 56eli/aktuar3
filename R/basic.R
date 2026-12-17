@@ -117,23 +117,23 @@ generate_triangle <- function(data,
       }
    }
 
-   ### add missing combinations of Calendar_year and Origin_year to prepare for xtabs usage
+   ### build the cross table from factor levels instead of a full merge
    orig_years <- cal_years <- seq(first_orig_year, last_orig_year)
 
-   # create crosstable dataframe with all combinations
-   all_comb <- merge(data.frame(Origin_year = orig_years),
-                     data.frame(Calendar_year = cal_years),
-                     by = NULL)
-   data <- merge(all_comb, # merge with data
-                 data,
-                 by = c("Origin_year", "Calendar_year"),
-                 all.x = TRUE)
-   data[[col_name]][which(is.na(data[[col_name]]))] <- 0 # col_name in new rows to 0
+   # keep only rows whose origin and calendar years belong to the triangle
+   data <- as.data.frame(data[data$Origin_year %in% orig_years &
+                                 data$Calendar_year %in% cal_years,
+                              c("Origin_year", "Calendar_year", col_name),
+                              drop = FALSE])
+   data[[col_name]][is.na(data[[col_name]])] <- 0
+   data$Origin_year <- factor(data$Origin_year, levels = orig_years)
+   data$Calendar_year <- factor(data$Calendar_year, levels = cal_years)
 
    triangle <- xtabs(substitute(i ~ j,
                                 list(i = as.name(col_name),
                                      j = quote(Origin_year + Calendar_year))),
                      data = data)
+   storage.mode(triangle) <- "double"
 
    rownames(triangle) <- orig_years
    colnames(triangle) <- cal_years
@@ -270,25 +270,53 @@ generate_history_per_claim <- function(data,
    data <- data[data$Origin_year >= first_orig_year,]
    claims_ids <- unique(data$Claim_id)
 
-   # cal_years which are not included in data must be added separately
-   if (any(!cal_years %in% data$Calendar_year & NROW(data) > 0)) {
-      # Create cross table with each combination of claims_ids and cal_years
-      additional_data <- merge(data.frame(Claim_id = claims_ids),
-                               data.frame(Calendar_year = cal_years),
-                               by = NULL)
-      data <- merge(additional_data,
-                    data,
-                    by = c("Claim_id", "Calendar_year"),
-                    all.x = TRUE)
-      data[[column]][which(is.na(data[[column]]))] <- 0
+   missing_cal_years <- NROW(data) > 0 && any(!cal_years %in% data$Calendar_year)
+   has_extra_cal_years <- any(!data$Calendar_year %in% cal_years)
+   fast_path <- NROW(data) > 0 &&
+      is.character(data$Claim_id) &&
+      !anyNA(data$Claim_id) &&
+      !anyNA(data$Origin_year) &&
+      !anyNA(data$Calendar_year) &&
+      (!missing_cal_years || any(data$Calendar_year %in% cal_years)) &&
+      (missing_cal_years || !has_extra_cal_years)
+
+   if (fast_path) {
+      expanded_rows <- NROW(data)
+      if (missing_cal_years) {
+         # rows outside cal_years are dropped by the former merge against the grid
+         data <- data[data$Calendar_year %in% cal_years, , drop = FALSE]
+         data[[column]][is.na(data[[column]])] <- 0
+         data$Claim_id <- factor(data$Claim_id, levels = claims_ids)
+         data$Calendar_year <- factor(data$Calendar_year, levels = cal_years)
+         expanded_rows <- length(claims_ids) * length(cal_years)
+      } else {
+         data$Claim_id <- factor(data$Claim_id, levels = claims_ids)
+         data$Calendar_year <- factor(data$Calendar_year,
+                                      levels = sort(unique(data$Calendar_year)))
+      }
+   } else {
+      # cal_years which are not included in data must be added separately
+      if (any(!cal_years %in% data$Calendar_year & NROW(data) > 0)) {
+         # Create cross table with each combination of claims_ids and cal_years
+         additional_data <- merge(data.frame(Claim_id = claims_ids),
+                                  data.frame(Calendar_year = cal_years),
+                                  by = NULL)
+         data <- merge(additional_data,
+                       data,
+                       by = c("Claim_id", "Calendar_year"),
+                       all.x = TRUE)
+         data[[column]][which(is.na(data[[column]]))] <- 0
+      }
+      expanded_rows <- NROW(data)
    }
+
    # Calculate sum of payments for each combination of claims_ids and cal_years and convert to cross table
    history <- xtabs(substitute(i ~ j,
                                list(i = as.name(column),
                                     j = quote(Claim_id + Calendar_year))),
                     data = data)
    history <- history[claims_ids, ,drop = FALSE]
-   if (NROW(data) > 1) {
+   if (expanded_rows > 1) {
       rownames(history) <- claims_ids
       colnames(history) <- first_orig_year:last_orig_year
    }

@@ -96,29 +96,28 @@ pools2matrix <- function(pools) {
    ### sample matrix
    # Matrix representing the pools is initiated and filled. It contains vectors of claim payments, new_reserve_classes
    #   and new_annuities 1 to 5.
+   max_pool_size <- max(lengths_vector)
+   pretail_pools_count <- start_of_tail - 2
    sample_matrix <- matrix(0,
-                           nrow = max(lengths_vector) * (number_of_reserve_classes) * ((start_of_tail - 1)),
+                           nrow = max_pool_size * (number_of_reserve_classes) * ((start_of_tail - 1)),
                            ncol = 7)
    for (reserve_class in 0:(number_of_reserve_classes - 1)) {
       # start with pretail pools of reserve_class
       for (dev_year in 2:(start_of_tail - 1)) {
-         range <- get_matrix_info(dev_year = dev_year,
-                                  reserve_class = reserve_class,
-                                  start_of_tail = start_of_tail,
-                                  number_of_reserve_classes = number_of_reserve_classes,
-                                  lengths_vector = lengths_vector,
-                                  output = "range")
+         start_row <- (reserve_class * pretail_pools_count + dev_year - 2) *
+            max_pool_size + 1
+         range <- start_row:(start_row +
+                                lengths_vector[dev_year - 1 +
+                                                  reserve_class * pretail_pools_count] - 1)
          sample_matrix[range,] <-  as.matrix(pools[[1]][[reserve_class + 1]][[dev_year - 1]][, 1:7])
       }
 
       # tail pools of reserve_class
-      range <- get_matrix_info(dev_year = start_of_tail,
-                               reserve_class = reserve_class,
-                               start_of_tail = start_of_tail,
-                               number_of_reserve_classes = number_of_reserve_classes,
-                               lengths_vector = lengths_vector,
-                               output = "range")
-
+      start_row <- (number_of_reserve_classes * pretail_pools_count + reserve_class) *
+         max_pool_size + 1
+      range <- start_row:(start_row +
+                             lengths_vector[number_of_reserve_classes * pretail_pools_count +
+                                               reserve_class + 1] - 1)
       sample_matrix[range,] <- as.matrix(pools[[2]][[reserve_class + 1]][, 1:7])
    }
 

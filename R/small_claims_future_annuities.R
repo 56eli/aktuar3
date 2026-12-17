@@ -152,13 +152,16 @@ generate_small_claims_annuities_parameters <- function(pool_of_annuities,
    ### 1b. Create matrix with the number of historic small claims' annuities
    # rows = Origin years, columns = Development years
    small_annuities_count <- matrix(0, years_count, years_count)
-   for (orig_year in (first_orig_year:last_orig_year)) {
-      for (dev_year in (1:years_count)) {
-         small_annuities_count[orig_year - (first_orig_year - 1), dev_year] <-
-            NROW(small_annuities[ # Count all annuities...
-               small_annuities$Origin_year == orig_year & # ...of the corresponding origin year...
-                  small_annuities$Development_year == dev_year,]) # ...and the corresponding development year.
-      }
+   orig_offset <- small_annuities$Origin_year - first_orig_year
+   dev_year <- small_annuities$Development_year
+   valid_counts <- !is.na(orig_offset) & !is.na(dev_year) &
+      orig_offset %% 1 == 0 & dev_year %% 1 == 0 &
+      orig_offset >= 0 & orig_offset < years_count &
+      dev_year >= 1 & dev_year <= years_count
+   if (any(valid_counts)) {
+      bins <- as.integer(dev_year[valid_counts] - 1L) * years_count +
+         as.integer(orig_offset[valid_counts] + 1L)
+      small_annuities_count[] <- tabulate(bins, nbins = years_count * years_count)
    }
 
    ### 2. Divide the number of claims per development year by the corresponding reserves after first development year
@@ -308,11 +311,25 @@ generate_small_claims_future_annuities <- function(small_claims_annuities_parame
                                          rep(0, years_count))
 
    # indexate to future years. The indexation is applied to the future numbers and the mean annuity is not changed.
-   for (current_column in 1:NCOL(small_future_annuities_count)) {
-      small_future_annuities_count[,current_column] <- apply_index(small_future_annuities_count[, current_column, drop = FALSE],
-                                                                   index_year,
-                                                                   last_orig_year + current_column,
-                                                                   indices)
+   if (length(index_year) == 1) {
+      future_years <- last_orig_year + seq_len(NCOL(small_future_annuities_count))
+      if (any(!c(index_year, future_years) %in% indices$Calendar_year)) {
+         stop("Each year of original_cal_years and new_cal_years must appear in indices")
+      }
+      index_factor <- indices$Transition_factor[match(index_year, indices$Calendar_year)]
+      future_index_factors <- indices$Transition_factor[match(future_years, indices$Calendar_year)]
+      if (NCOL(small_future_annuities_count) > 0) {
+         small_future_annuities_count <-
+            sweep(small_future_annuities_count, 2,
+                  future_index_factors / index_factor, "*")
+      }
+   } else {
+      for (current_column in 1:NCOL(small_future_annuities_count)) {
+         small_future_annuities_count[,current_column] <- apply_index(small_future_annuities_count[, current_column, drop = FALSE],
+                                                                      index_year,
+                                                                      last_orig_year + current_column,
+                                                                      indices)
+      }
    }
 
    # small_future_annuities_count is in development year presentation and must be switched to calendar year presentation
@@ -325,11 +342,19 @@ generate_small_claims_future_annuities <- function(small_claims_annuities_parame
 
    # produce result
    result_matrix <- skeleton_prediction(first_orig_year, last_orig_year)
-   for (current_row in 1:years_count) {
-      for (current_column in 1:dev_years_count) {
-         result_matrix[current_row, (current_column):(current_column + 129)] <-
-            result_matrix[current_row, (current_column):(current_column + 129)] +
-            mean_small_claims_annuity * switched[current_row, current_column]
+   if (length(mean_small_claims_annuity) == 130 && dev_years_count > 0) {
+      for (current_column in seq_len(dev_years_count)) {
+         result_matrix[, current_column:(current_column + 129)] <-
+            result_matrix[, current_column:(current_column + 129)] +
+            t(outer(mean_small_claims_annuity, switched[, current_column]))
+      }
+   } else {
+      for (current_row in 1:years_count) {
+         for (current_column in 1:dev_years_count) {
+            result_matrix[current_row, (current_column):(current_column + 129)] <-
+               result_matrix[current_row, (current_column):(current_column + 129)] +
+               mean_small_claims_annuity * switched[current_row, current_column]
+         }
       }
    }
 

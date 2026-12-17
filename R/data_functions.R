@@ -210,9 +210,95 @@ reduce_data <- function(claims_data, indices, threshold) {
 #'
 #' @importFrom dplyr "%>%" select distinct left_join mutate across arrange
 add_missing_years <- function(claims_data,  last_orig_year){
-
    if (NROW(claims_data) < 1) {return(claims_data)}
 
+   required_columns <- c("Claim_id", "Origin_year", "Calendar_year",
+                         "Cl_payment_cal", "Cl_reserve", "An_payment_cal", "An_reserve")
+   key_columns <- c("Claim_id", "Origin_year", "Calendar_year")
+   fast_path <- all(required_columns %in% names(claims_data)) &&
+      !anyDuplicated(names(claims_data)) &&
+      is.character(claims_data$Claim_id) &&
+      is.numeric(claims_data$Origin_year) &&
+      is.numeric(claims_data$Calendar_year) &&
+      is.numeric(last_orig_year) && length(last_orig_year) == 1 &&
+      !is.na(last_orig_year) &&
+      !anyNA(claims_data$Claim_id) &&
+      !anyNA(claims_data$Origin_year) &&
+      !anyNA(claims_data$Calendar_year) &&
+      all(claims_data$Origin_year %% 1 == 0) &&
+      all(claims_data$Calendar_year %% 1 == 0) &&
+      all(claims_data$Origin_year <= last_orig_year)
+
+   if (fast_path) {
+      unique_claims <- unique(claims_data$Claim_id)
+      claim_codes <- match(claims_data$Claim_id, unique_claims)
+      origin_min <- min(claims_data$Origin_year)
+      origin_span <- max(claims_data$Origin_year) - origin_min + 1
+      cal_min <- min(c(claims_data$Calendar_year, origin_min))
+      cal_max <- max(c(claims_data$Calendar_year, last_orig_year))
+      cal_span <- cal_max - cal_min + 1
+      key_max <- length(unique_claims) * origin_span * cal_span
+
+      if (is.finite(key_max) && key_max <= 2^53) {
+         origin_offset <- claims_data$Origin_year - origin_min
+         pair_code <- (claim_codes - 1) * origin_span + origin_offset
+         key <- pair_code * cal_span + (claims_data$Calendar_year - cal_min)
+      } else {
+         key <- NULL
+      }
+
+      if (!is.null(key) && !anyDuplicated(key)) {
+         # 1. distinct pairs of Claim_id and Origin_year in input order
+         first_pair <- !duplicated(pair_code)
+         claims_claim_id <- claims_data$Claim_id[first_pair]
+         claims_origin <- claims_data$Origin_year[first_pair]
+         claims_pair_code <- pair_code[first_pair]
+
+         # 2. all calendar years per claim
+         years_count <- as.integer(last_orig_year - claims_origin + 1)
+         cal_years <- sequence(years_count, from = claims_origin)
+         if (is.double(claims_data$Calendar_year)) {
+            cal_years <- as.numeric(cal_years)
+         }
+
+         # 3. expanded grid joined to the input rows by exact keys
+         repeated_pair_code <- rep(claims_pair_code, years_count)
+         expanded_origin <- rep(claims_origin, years_count)
+         extended_claims_data <- data.frame(
+            Claim_id = rep(claims_claim_id, years_count),
+            Origin_year = expanded_origin,
+            Calendar_year = cal_years)
+         expanded_key <- repeated_pair_code * cal_span +
+            (extended_claims_data$Calendar_year - cal_min)
+         matched_rows <- match(expanded_key, key)
+
+         for (column_name in setdiff(names(claims_data), key_columns)) {
+            values <- claims_data[[column_name]][matched_rows]
+            if (column_name %in% c("Cl_payment_cal", "Cl_reserve",
+                                   "An_payment_cal", "An_reserve")) {
+               values[is.na(values)] <- 0
+            }
+            extended_claims_data[[column_name]] <- values
+         }
+
+         quoted_arrange_sorts <- !identical(
+            dplyr::arrange(data.frame(x = c(2, 1)), "x")$x, c(2, 1))
+         if (quoted_arrange_sorts) {
+            order_index <- order(extended_claims_data$Origin_year,
+                                 extended_claims_data$Claim_id,
+                                 extended_claims_data$Calendar_year,
+                                 method = "radix")
+            extended_claims_data <-
+               extended_claims_data[order_index, , drop = FALSE]
+         }
+         attributes(extended_claims_data) <-
+            attributes(extended_claims_data)[c("row.names", "names", "class")]
+         rownames(extended_claims_data) <- NULL
+         return(extended_claims_data)
+      }
+   }
+
+   # fallback for duplicate keys, non-standard columns/types or invalid years
    # 1. create dataframe with all Claim_ids and corresponding Origin_year
    claims_list <- claims_data %>%
       select("Claim_id", "Origin_year") %>%
@@ -262,6 +348,86 @@ add_columns <- function(extended_claims_data) {
       Cl_reserve <- An_reserve <- Cl_payment_cum <- An_payment_cum <-
       Payment_cum <- Cl_incurred <- An_incurred <- Incurred <-
       Entry_cl_reserve <- Entry_an_reserve <- Entry_reserve <- NULL
+
+   input_columns <- c("Claim_id", "Origin_year", "Calendar_year",
+                      "Cl_payment_cal", "Cl_reserve", "An_payment_cal", "An_reserve")
+   new_columns <- c("Development_year", "Payment_cal", "Reserve",
+                    "Cl_payment_cum", "An_payment_cum", "Payment_cum",
+                    "Cl_incurred", "An_incurred", "Incurred",
+                    "Entry_cl_reserve", "Entry_an_reserve", "Entry_reserve")
+   fast_path <- NROW(extended_claims_data) >= 1 &&
+      all(input_columns %in% names(extended_claims_data)) &&
+      !anyDuplicated(names(extended_claims_data)) &&
+      !any(new_columns %in% names(extended_claims_data)) &&
+      is.character(extended_claims_data$Claim_id) &&
+      is.numeric(extended_claims_data$Origin_year) &&
+      is.numeric(extended_claims_data$Calendar_year) &&
+      !anyNA(extended_claims_data$Claim_id) &&
+      !anyNA(extended_claims_data$Origin_year) &&
+      !anyNA(extended_claims_data$Calendar_year)
+
+   if (fast_path) {
+      extended_claims_data <- extended_claims_data[
+         order(extended_claims_data$Origin_year,
+               extended_claims_data$Claim_id,
+               extended_claims_data$Calendar_year,
+               method = "radix"), , drop = FALSE]
+      n <- NROW(extended_claims_data)
+      extended_claims_data$Development_year <-
+         extended_claims_data$Calendar_year - extended_claims_data$Origin_year + 1
+      extended_claims_data$Payment_cal <-
+         extended_claims_data$Cl_payment_cal + extended_claims_data$An_payment_cal
+      extended_claims_data$Reserve <-
+         extended_claims_data$Cl_reserve + extended_claims_data$An_reserve
+
+      # rows with equal Origin_year and Claim_id are contiguous after sorting
+      same_group <- c(FALSE,
+                      extended_claims_data$Origin_year[-1] ==
+                         extended_claims_data$Origin_year[-n] &
+                      extended_claims_data$Claim_id[-1] ==
+                         extended_claims_data$Claim_id[-n])
+      starts <- which(!same_group)
+      ends <- c(starts[-1] - 1L, n)
+      cl_payment_cum <- extended_claims_data$Cl_payment_cal
+      an_payment_cum <- extended_claims_data$An_payment_cal
+      for (group_index in seq_along(starts)) {
+         rows <- starts[group_index]:ends[group_index]
+         cl_payment_cum[rows] <-
+            cumsum(extended_claims_data$Cl_payment_cal[rows])
+         an_payment_cum[rows] <-
+            cumsum(extended_claims_data$An_payment_cal[rows])
+      }
+      extended_claims_data$Cl_payment_cum <- cl_payment_cum
+      extended_claims_data$An_payment_cum <- an_payment_cum
+      extended_claims_data$Payment_cum <-
+         extended_claims_data$Cl_payment_cum + extended_claims_data$An_payment_cum
+      extended_claims_data$Cl_incurred <-
+         extended_claims_data$Cl_payment_cum + extended_claims_data$Cl_reserve
+      extended_claims_data$An_incurred <-
+         extended_claims_data$An_payment_cum + extended_claims_data$An_reserve
+      extended_claims_data$Incurred <-
+         extended_claims_data$Payment_cum + extended_claims_data$Reserve
+
+      lag_cl_reserve <- extended_claims_data$Cl_reserve[
+         c(NA_integer_, seq_len(n - 1L))]
+      lag_an_reserve <- extended_claims_data$An_reserve[
+         c(NA_integer_, seq_len(n - 1L))]
+      extended_claims_data$Entry_cl_reserve <-
+         ifelse(extended_claims_data$Calendar_year == extended_claims_data$Origin_year,
+                0, lag_cl_reserve)
+      extended_claims_data$Entry_an_reserve <-
+         ifelse(extended_claims_data$Calendar_year == extended_claims_data$Origin_year,
+                0, lag_an_reserve)
+      extended_claims_data$Entry_reserve <-
+         extended_claims_data$Entry_cl_reserve + extended_claims_data$Entry_an_reserve
+
+      attributes(extended_claims_data) <-
+         attributes(extended_claims_data)[c("names", "row.names", "class")]
+      attr(extended_claims_data, "row.names") <-
+         c(NA_integer_, -NROW(extended_claims_data))
+      return(extended_claims_data)
+   }
+
    extended_claims_data <- extended_claims_data %>%
       # extended_claims_data must be sorted for cumulation
       arrange(Origin_year, Claim_id, Calendar_year) %>%
@@ -316,6 +482,101 @@ add_indexed_columns <- function(extended_claims_data, indices) {
       An_reserve <- Ind_cl_reserve <- Ind_an_reserve <- Ind_entry_cl_reserve <-
       Ind_entry_an_reserve <- Ind_cl_payment_cum <- Ind_an_payment_cum <-
       Ind_cl_incurred <- Ind_an_incurred <- NULL
+
+   input_columns <- c("Claim_id", "Origin_year", "Calendar_year",
+                      "Cl_payment_cal", "Cl_reserve", "An_payment_cal", "An_reserve")
+   new_columns <- c("index_factors", "Ind_cl_payment_cal", "Ind_an_payment_cal",
+                    "Ind_payment_cal", "Ind_cl_reserve", "Ind_an_reserve",
+                    "Ind_entry_cl_reserve", "Ind_entry_an_reserve",
+                    "Ind_entry_reserve", "Ind_reserve",
+                    "Ind_cl_payment_cum", "Ind_an_payment_cum", "Ind_payment_cum",
+                    "Ind_cl_incurred", "Ind_an_incurred", "Ind_incurred")
+   fast_path <- NROW(extended_claims_data) >= 1 &&
+      all(input_columns %in% names(extended_claims_data)) &&
+      !anyDuplicated(names(extended_claims_data)) &&
+      !any(new_columns %in% names(extended_claims_data)) &&
+      all(c("Calendar_year", "Transition_factor") %in% names(indices)) &&
+      is.character(extended_claims_data$Claim_id) &&
+      is.numeric(extended_claims_data$Origin_year) &&
+      is.numeric(extended_claims_data$Calendar_year) &&
+      !anyNA(extended_claims_data$Claim_id) &&
+      !anyNA(extended_claims_data$Origin_year) &&
+      !anyNA(extended_claims_data$Calendar_year)
+
+   if (fast_path) {
+      extended_claims_data <- extended_claims_data[
+         order(extended_claims_data$Origin_year,
+               extended_claims_data$Claim_id,
+               extended_claims_data$Calendar_year,
+               method = "radix"), , drop = FALSE]
+      n <- NROW(extended_claims_data)
+      index_factors <-
+         indices$Transition_factor[match(extended_claims_data$Calendar_year,
+                                         indices$Calendar_year)]
+      extended_claims_data$index_factors <- index_factors
+      extended_claims_data$Ind_cl_payment_cal <-
+         ifelse(extended_claims_data$Cl_payment_cal == 0, 0,
+                extended_claims_data$Cl_payment_cal / index_factors)
+      extended_claims_data$Ind_an_payment_cal <-
+         ifelse(extended_claims_data$An_payment_cal == 0, 0,
+                extended_claims_data$An_payment_cal / index_factors)
+      extended_claims_data$Ind_payment_cal <-
+         extended_claims_data$Ind_cl_payment_cal +
+         extended_claims_data$Ind_an_payment_cal
+      extended_claims_data$Ind_cl_reserve <-
+         ifelse(extended_claims_data$Cl_reserve == 0, 0,
+                extended_claims_data$Cl_reserve / index_factors)
+      extended_claims_data$Ind_an_reserve <-
+         ifelse(extended_claims_data$An_reserve == 0, 0,
+                extended_claims_data$An_reserve / index_factors)
+      lag_ind_cl_reserve <- extended_claims_data$Ind_cl_reserve[
+         c(NA_integer_, seq_len(n - 1L))]
+      lag_ind_an_reserve <- extended_claims_data$Ind_an_reserve[
+         c(NA_integer_, seq_len(n - 1L))]
+      extended_claims_data$Ind_entry_cl_reserve <-
+         ifelse(extended_claims_data$Calendar_year == extended_claims_data$Origin_year,
+                0, lag_ind_cl_reserve)
+      extended_claims_data$Ind_entry_an_reserve <-
+         ifelse(extended_claims_data$Calendar_year == extended_claims_data$Origin_year,
+                0, lag_ind_an_reserve)
+      extended_claims_data$Ind_entry_reserve <-
+         extended_claims_data$Ind_entry_cl_reserve +
+         extended_claims_data$Ind_entry_an_reserve
+      extended_claims_data$Ind_reserve <-
+         extended_claims_data$Ind_cl_reserve + extended_claims_data$Ind_an_reserve
+
+      ind_cl_payment_cum <- extended_claims_data$Ind_cl_payment_cal
+      ind_an_payment_cum <- extended_claims_data$Ind_an_payment_cal
+      claim_groups <- split(seq_len(n), extended_claims_data$Claim_id)
+      for (rows in claim_groups) {
+         ind_cl_payment_cum[rows] <-
+            cumsum(extended_claims_data$Ind_cl_payment_cal[rows])
+         ind_an_payment_cum[rows] <-
+            cumsum(extended_claims_data$Ind_an_payment_cal[rows])
+      }
+      extended_claims_data$Ind_cl_payment_cum <- ind_cl_payment_cum
+      extended_claims_data$Ind_an_payment_cum <- ind_an_payment_cum
+      extended_claims_data$Ind_payment_cum <-
+         extended_claims_data$Ind_cl_payment_cum +
+         extended_claims_data$Ind_an_payment_cum
+      extended_claims_data$Ind_cl_incurred <-
+         extended_claims_data$Ind_cl_payment_cum +
+         extended_claims_data$Ind_cl_reserve
+      extended_claims_data$Ind_an_incurred <-
+         extended_claims_data$Ind_an_payment_cum +
+         extended_claims_data$Ind_an_reserve
+      extended_claims_data$Ind_incurred <-
+         extended_claims_data$Ind_cl_incurred +
+         extended_claims_data$Ind_an_incurred
+      extended_claims_data$index_factors <- NULL
+
+      attributes(extended_claims_data) <-
+         attributes(extended_claims_data)[c("names", "row.names", "class")]
+      attr(extended_claims_data, "index_year") <- attr(indices, "index_year")
+      attr(extended_claims_data, "row.names") <-
+         c(NA_integer_, -NROW(extended_claims_data))
+      return(extended_claims_data)
+   }
 
    extended_claims_data <- extended_claims_data %>%
       # extended_claims_data must be sorted for cumulation
