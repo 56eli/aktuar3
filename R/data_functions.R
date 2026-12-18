@@ -649,6 +649,97 @@ filter_large_claims <- function(extended_claims_data,
       return(extended_claims_data)
    }
 
+   # Schnellpfad in Basis-R fuer den Standardfall (Character-Claim_id,
+   # endliche numerische Jahre/Ind_incurred ohne NA). Ungewoehnliche Typen,
+   # NA/Nicht-Finite-Werte oder bereits vorhandene abgeleitete Spalten fallen
+   # auf die bisherige dplyr-Logik zurueck.
+   input_columns <- c("Claim_id", "Origin_year", "Calendar_year", "Ind_incurred")
+   new_columns <- c("Large_since", "Dev_year_of_growing_large",
+                    "Dev_year_since_large")
+   input_attr_names <- if (is.data.frame(extended_claims_data)) {
+      names(attributes(extended_claims_data))
+   } else {
+      character(0)
+   }
+   fast_path <- is.data.frame(extended_claims_data) &&
+      identical(class(extended_claims_data), "data.frame") &&
+      NROW(extended_claims_data) >= 1 &&
+      all(input_columns %in% names(extended_claims_data)) &&
+      !anyDuplicated(names(extended_claims_data)) &&
+      !any(new_columns %in% names(extended_claims_data)) &&
+      is.character(extended_claims_data$Claim_id) &&
+      is.numeric(extended_claims_data$Origin_year) &&
+      is.numeric(extended_claims_data$Calendar_year) &&
+      is.numeric(extended_claims_data$Ind_incurred) &&
+      is.null(attributes(extended_claims_data$Claim_id)) &&
+      is.null(attributes(extended_claims_data$Origin_year)) &&
+      is.null(attributes(extended_claims_data$Calendar_year)) &&
+      is.null(attributes(extended_claims_data$Ind_incurred)) &&
+      !anyNA(extended_claims_data$Claim_id) &&
+      !anyNA(extended_claims_data$Origin_year) &&
+      !anyNA(extended_claims_data$Calendar_year) &&
+      !anyNA(extended_claims_data$Ind_incurred) &&
+      all(is.finite(extended_claims_data$Origin_year)) &&
+      all(is.finite(extended_claims_data$Calendar_year)) &&
+      all(is.finite(extended_claims_data$Ind_incurred)) &&
+      is.numeric(threshold) && length(threshold) == 1L &&
+      !is.na(threshold) && is.finite(threshold) &&
+      is.numeric(first_orig_year) && length(first_orig_year) == 1L &&
+      !is.na(first_orig_year) && is.finite(first_orig_year) &&
+      is.numeric(expected_year_of_growing_large) &&
+      length(expected_year_of_growing_large) == 1L &&
+      !is.na(expected_year_of_growing_large) &&
+      is.finite(expected_year_of_growing_large) &&
+      all(c("row.names", "names", "class") %in% input_attr_names)
+
+   if (fast_path) {
+      qualifying <- extended_claims_data$Ind_incurred > threshold
+      if (any(qualifying)) {
+         qualifying_idx <- which(qualifying)
+         qualifying_claims <- extended_claims_data$Claim_id[qualifying_idx]
+         qualifying_years <- extended_claims_data$Calendar_year[qualifying_idx]
+         claim_order <- order(qualifying_claims, qualifying_years,
+                              method = "radix")
+         first_per_claim <-
+            claim_order[!duplicated(qualifying_claims[claim_order])]
+         large_ids <- qualifying_claims[first_per_claim]
+         large_since_by_claim <- qualifying_years[first_per_claim]
+
+         matched <- match(extended_claims_data$Claim_id, large_ids)
+         keep_idx <- which(!is.na(matched))
+         order_index <- order(
+            extended_claims_data$Origin_year[keep_idx],
+            extended_claims_data$Claim_id[keep_idx],
+            extended_claims_data$Calendar_year[keep_idx],
+            method = "radix")
+         keep_idx <- keep_idx[order_index]
+         result <- extended_claims_data[keep_idx, , drop = FALSE]
+         other_attrs <- attributes(extended_claims_data)[
+            setdiff(names(attributes(extended_claims_data)),
+                    c("row.names", "names"))]
+
+         origin_year <- result$Origin_year
+         large_since <- large_since_by_claim[matched[keep_idx]]
+         large_since <- ifelse(
+            origin_year < first_orig_year,
+            origin_year + expected_year_of_growing_large - 1,
+            large_since)
+         result$Large_since <- large_since
+         result$Dev_year_of_growing_large <- large_since - origin_year + 1
+         result$Dev_year_since_large <-
+            result$Calendar_year - large_since + 1
+
+         attributes(result) <- c(
+            attributes(result)[c("row.names", "names")],
+            other_attrs)
+         attr(result, "row.names") <-
+            c(NA_integer_, -NROW(result))
+         names(result) <- c(names(result))
+         attr(result, "threshold") <- threshold
+         return(result)
+      }
+   }
+
    # Setting variables to NULL to prevent note in CMD check
    Ind_incurred <- Claim_id <- Calendar_year <- Large_since <- Origin_year <- NULL
    # Generate claim_ids list of claims which have at least once exceeded the threshold
@@ -767,6 +858,138 @@ attach_future_annuities <- function(extended_claims_data, pool_of_annuities = NU
    if (is.null(pool_of_annuities) | NROW(pool_of_annuities) < 1) {
       extended_claims_data[paste0("New_annuity_", 1:5)] <- 0
       return(extended_claims_data)}
+
+   # Schnellpfad in Basis-R fuer den Standardfall (Character-Claim_id,
+   # endliche ganzzahlige Jahre ohne NA, keine vorhandenen New_annuity-Spalten).
+   # Ungewoehnliche Typen, NA/Nicht-Finite-Werte, doppelte Spaltennamen oder
+   # nicht sicher abbildbare Schluessel fallen auf die bisherige dplyr-Logik
+   # zurueck.
+   input_columns <- c("Claim_id", "Calendar_year")
+   pool_columns <- c("Claim_id", "Entering_year")
+   input_attr_names <- if (is.data.frame(extended_claims_data)) {
+      names(attributes(extended_claims_data))
+   } else {
+      character(0)
+   }
+   pool_attr_names <- if (is.data.frame(pool_of_annuities)) {
+      names(attributes(pool_of_annuities))
+   } else {
+      character(0)
+   }
+   fast_path <- is.data.frame(extended_claims_data) &&
+      identical(class(extended_claims_data), "data.frame") &&
+      is.data.frame(pool_of_annuities) &&
+      identical(class(pool_of_annuities), "data.frame") &&
+      all(input_columns %in% names(extended_claims_data)) &&
+      !anyDuplicated(names(extended_claims_data)) &&
+      all(pool_columns %in% names(pool_of_annuities)) &&
+      !anyDuplicated(names(pool_of_annuities)) &&
+      !any(grepl("^New_annuity_", names(extended_claims_data))) &&
+      !any(grepl("^New_annuity_", names(pool_of_annuities))) &&
+      !("new_annuity_number" %in% names(pool_of_annuities)) &&
+      is.character(extended_claims_data$Claim_id) &&
+      is.character(pool_of_annuities$Claim_id) &&
+      is.numeric(extended_claims_data$Calendar_year) &&
+      is.numeric(pool_of_annuities$Entering_year) &&
+      is.null(attributes(extended_claims_data$Claim_id)) &&
+      is.null(attributes(extended_claims_data$Calendar_year)) &&
+      is.null(attributes(pool_of_annuities$Claim_id)) &&
+      is.null(attributes(pool_of_annuities$Entering_year)) &&
+      !anyNA(extended_claims_data$Claim_id) &&
+      !anyNA(extended_claims_data$Calendar_year) &&
+      !anyNA(pool_of_annuities$Claim_id) &&
+      !anyNA(pool_of_annuities$Entering_year) &&
+      all(is.finite(extended_claims_data$Calendar_year)) &&
+      all(is.finite(pool_of_annuities$Entering_year)) &&
+      all(abs(extended_claims_data$Calendar_year) <= 2^53) &&
+      all(abs(pool_of_annuities$Entering_year) <= 2^53) &&
+      all(extended_claims_data$Calendar_year %% 1 == 0) &&
+      all(pool_of_annuities$Entering_year %% 1 == 0) &&
+      all(c("row.names", "names", "class") %in% input_attr_names) &&
+      all(c("row.names", "names", "class") %in% pool_attr_names)
+
+   if (fast_path) {
+      ext_claim <- extended_claims_data$Claim_id
+      ext_year <- extended_claims_data$Calendar_year
+      pool_claim <- pool_of_annuities$Claim_id
+      pool_year <- pool_of_annuities$Entering_year
+      all_claims <- unique(c(pool_claim, ext_claim))
+      year_min <- min(c(pool_year, ext_year))
+      year_span <- max(c(pool_year, ext_year)) - year_min + 1
+
+      if (is.finite(year_span) &&
+          length(all_claims) * year_span <= 2^53) {
+         pool_n <- length(pool_claim)
+         pool_order <- order(pool_claim, pool_year, method = "radix")
+         sorted_claim <- pool_claim[pool_order]
+         sorted_year <- pool_year[pool_order]
+         same_group <- c(
+            FALSE,
+            sorted_claim[-1] == sorted_claim[-pool_n] &
+               sorted_year[-1] == sorted_year[-pool_n])
+         starts <- which(!same_group)
+         ends <- c(starts[-1] - 1L, pool_n)
+         group_lengths <- ends - starts + 1L
+         group_id <- rep.int(seq_along(starts), group_lengths)
+         new_annuity_number <- sequence(group_lengths)
+
+         if (max(new_annuity_number) > 5) {
+            warning("pool_of_annuities contains claims with more than five new annuities in one calendar year.
+              Only the first five of them are used, see details of attach_future_annuities function.")
+         }
+
+         pool_result <- data.frame(
+            Claim_id = sorted_claim[starts],
+            Entering_year = sorted_year[starts],
+            stringsAsFactors = FALSE,
+            check.names = FALSE)
+         for (i in 1:5) {
+            indicator <- (new_annuity_number == i) * pool_order
+            sums <- rowsum(indicator, group_id, reorder = FALSE)
+            pool_result[[paste0("New_annuity_", i)]] <-
+               as.vector(sums[, 1L])
+         }
+         attributes(pool_result) <-
+            attributes(pool_result)[c("row.names", "names", "class")]
+         attr(pool_result, "row.names") <-
+            c(NA_integer_, -NROW(pool_result))
+
+         group_claims <- sorted_claim[starts]
+         group_years <- sorted_year[starts]
+         group_key <- (match(group_claims, all_claims) - 1) * year_span +
+            (group_years - year_min)
+         ext_key <- (match(ext_claim, all_claims) - 1) * year_span +
+            (ext_year - year_min)
+         matched <- match(ext_key, group_key)
+
+         other_attrs <- attributes(extended_claims_data)[
+            setdiff(names(attributes(extended_claims_data)),
+                    c("row.names", "names"))]
+         result <- extended_claims_data
+         # dplyr left_join gleicht die Schluesseltypen an: ganzzahlige
+         # Calendar_year wird bei double Entering_year auf double gehoben.
+         if (is.integer(ext_year) && is.double(pool_year)) {
+            result$Calendar_year <- as.double(result$Calendar_year)
+         }
+         hit <- !is.na(matched)
+         for (i in 1:5) {
+            values <- numeric(length(ext_claim))
+            if (any(hit)) {
+               values[hit] <- pool_result[[paste0("New_annuity_", i)]][
+                  matched[hit]]
+            }
+            result[[paste0("New_annuity_", i)]] <- values
+         }
+         attributes(result) <- c(
+            attributes(result)[c("row.names", "names")],
+            other_attrs)
+         attr(result, "row.names") <-
+            c(NA_integer_, -NROW(result))
+         names(result) <- c(names(result))
+         attr(result, "pool_of_annuities") <- pool_result
+         return(result)
+      }
+   }
 
    # The number of new annuities for one claim in one year can be greater than 1.
    # Therefore new annuities per claim and year are numbered consecutively.
