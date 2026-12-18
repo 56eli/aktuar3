@@ -106,7 +106,7 @@ Hinweise: `sicr_full_n1` steht wegen der Einordnung als Nebenmessung in der zwei
 | `xl_cashflow_future` | 0.047000 | 0.052800 | 0.052800 | +12.3 % | +0.0 % | 0.049400 | +11.8 % | −0.8 % |
 | `xl_cashflow_total` | 0.048800 | 0.053200 | 0.050400 | +3.3 % | −5.3 % | 0.048600 | +9.0 % | −2.0 % |
 
-In der zweiten Tabelle sind die Funktionen außerhalb der Hauptsimulation zusammengefasst; `sicr_full_n1` ist die Nebenmessung aus Schritt 2. Mehrere unveränderte Helfer liegen gegenüber `45ac75f` erwartungsgemäß im Rauschen (0.0 % bzw. einzelne Ausreißer); gegenüber Legacy 1.1.1 sind auch sie teilweise deutlich schneller, weil die früheren Issue-#1-Optimierungen bereits vor `45ac75f` lagen. `xl_cashflow` ist gegenüber `45ac75f` praktisch unverändert (Median +0.0 % bei `future`); die kleinen Abweichungen zu Legacy liegen in der Shared-Box-Streuung (Minima 0.049400 s zu 0.049400 s bzw. 0.048600 s; siehe Rohdaten).
+In der zweiten Tabelle sind die Funktionen außerhalb der Hauptsimulation zusammengefasst; `sicr_full_n1` ist die Nebenmessung aus Schritt 2. Mehrere unveränderte Helfer liegen gegenüber `45ac75f` erwartungsgemäß im Rauschen (0.0 % bzw. einzelne Ausreißer); gegenüber Legacy 1.1.1 sind die meisten dieser Helfer deutlich schneller (die Änderungen aus Issue #1 lagen bereits vor `45ac75f`). `xl_cashflow` ist gegenüber `45ac75f` praktisch unverändert (Median +0.0 % bei `future`, −5.3 % bei `total`; Minima 0.049800 s zu 0.049400 s bzw. 0.049600 s zu 0.048600 s). Gegenüber Legacy 1.1.1 ist `xl_cashflow` gemessen langsamer: `future` Median +12.3 % / Minimum +11.8 % (Minima 0.044200 s Legacy zu 0.049400 s Abschlussstand), `total` Median +3.3 % / Minimum +9.0 % (0.044600 s zu 0.048600 s). Da Median und Minimum in dieselbe Richtung zeigen, wird diese Abweichung als gemessen berichtet und nicht als Rauschen; sie tritt bereits am Ausgangsstand `45ac75f` auf (`future` Median +12.3 % / Minimum +12.7 % gegenüber Legacy, `total` +9.0 % / +11.2 %) und stammt daher nicht aus den Schritten 1–4.
 
 ## PR-übergreifende Übersicht (PR #11 – #14)
 
@@ -170,9 +170,9 @@ Indizes, fehlende Reinsurance-Zeile).
   `generate_annuity_probabilities()` (Geburtsjahr-Warnung: Legacy-Warnung
   entsteht in einer internen Closure, heute direkt in der Funktion) und
   `xl_cashflow()` bei ungültigem `output` (Legacy warnt in `xl_cashflow`,
-  heute im internen `.xl_cashflow_reference`). `warning_text_hash`,
-  `warning_count`, `warning_messages`, `warning_class` und alle übrigen
-  Felder sind identisch; die Warnungstexte, Klassen und Anzahl sind also
+  heute im internen `.xl_cashflow_reference`). `warning_text_hash`
+  (enthält Warnungstext und Klassen), `warning_count`, `warning_messages`
+  und alle übrigen Felder sind identisch; die Warnungstexte, Klassen und Anzahl sind also
   bitgleich, nur der aufgezeichnete Aufrufkontext (`conditionCall`) der
   beiden internen Warnungen spiegelt die Refaktorierung wider. Die Tests für die
   `sicr()`/`sicr_series()`-Setup-Warnungen und -Fehler prüfen den
@@ -186,7 +186,7 @@ Die volle `tests/testthat`-Suite läuft auf dem Abschlussstand mit
 Die Abschlussmessung und die Profilierung (`profile-after.txt`) zeigen folgende verbleibende Punkte. Sie wurden in Schritt 5 bewusst nicht als Codeänderung versteckt, sondern als mögliche Folge-Issues dokumentiert:
 
 1. **Datenvorbereitung (`prepare_data()` voll, Median 0.104000 s).** Die im Issue als Folgekandidaten genannten Helfer dominieren weiterhin (fünf Zeitblöcke, finale Bibliothek, `profile-after.txt`): `add_indexed_columns()` 0.030280 s, `reduce_data()` 0.025880 s, `add_missing_years()` 0.017500 s und `add_columns()` 0.016560 s; hinzu kommen `claims_data_ok()` 0.006100 s, `filter_large_claims()` 0.008200 s und `attach_future_annuities()` 0.006700 s. Ein exakter Basis-R-Schnellpfad für die vier noch dplyr-/Basis-R-lastigen Helfer ist ein sinnvoller Folge-Issue-Schritt.
-2. **`sicr full n=5` (Median 0.223000 s).** Das Profil (5 Aufrufe) zeigt `.sicr_simulate()` mit 82.5 % Gesamtzeit (davon 18.3 % self); darin entfallen 32.1 % Gesamtzeit auf `.xl_cashflow_internal()`, 13.1 % auf `inc2cum()` und 13.1 % auf `sample_next_year()`. Die in Issue #10 bereits geprüfte Optimierung von `.xl_cashflow_internal()` (Indexprüfungen cachen plus `rowSums`/`colSums`-Scan) lag in den damaligen gepaarten Messungen im Rauschen (−1.4 % bis +2.4 %) und wurde nicht aufgenommen; `inc2cum()` hat keine bitgleiche Alternative (Long-double-`cumsum`). Ein neuer Anlauf lohnt nur mit einer exakten Variante, die in mehreren gepaarten Läufen robust ≥ 1 % bringt.
+2. **`sicr full n=5` (Median 0.223000 s).** Das Profil (5 Aufrufe) zeigt `.sicr_simulate()` mit 82.5 % Gesamtzeit (davon 18.3 % self); darin entfallen 32.1 % Gesamtzeit auf `.xl_cashflow_internal()`, 13.1 % auf `inc2cum()` und 13.1 % auf `sample_next_year()`. Die in Issue #10 bereits geprüfte Optimierung von `.xl_cashflow_internal()` (Indexprüfungen cachen plus `rowSums`/`colSums`-Scan) lag in den damaligen gepaarten Messungen zwischen −2.1 % und +2.4 % und wurde nicht aufgenommen; `inc2cum()` hat keine bitgleiche Alternative (Long-double-`cumsum`). Ein neuer Anlauf lohnt nur mit einer exakten Variante, die in mehreren gepaarten Läufen robust ≥ 1 % bringt.
 3. **`sicr minimal n=1` (Median 0.026300 s).** Rund 22–24 % der Profilzeit entfallen auf `pools2matrix()` bzw. die Allokation der vorallokierten Sample-Matrix (`matrix` 24.7 % self). Die Schritt-1-Optimierung hat `pools2matrix()` voll bereits von 0.011700 s auf 0.005750 s (Median) gesenkt; eine weitere Reduktion wäre wegen der bitgleichen Matrixstruktur ein eigener Folgeschritt.
 4. **XL-Einzelpfad:** `xl_cashflow()` mit nur einer aktiven Zeile nutzt absichtlich den exakten Referenzpfad (Profil: `.xl_cashflow_reference` 70 % bei synthetischen Einzelzeilen). Das ist der konservative Fallback und kein Regressionsbefund; die Standardmessung `xl_cashflow_future` liegt gegenüber `45ac75f` bei +0.0 % im Median.
 
