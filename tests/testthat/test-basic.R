@@ -153,3 +153,131 @@ test_that("generate_history_per_claim preserves table structure in edge cases", 
    expect_true(is.double(history_zero))
    expect_equal(dim(history_zero), c(1L, 3L))
 })
+
+
+test_that("generate_history_per_claim complete-grid fast path matches xtabs structure", {
+   reference_history <- function(data, column, first_orig_year, last_orig_year) {
+      cal_years <- seq(first_orig_year, last_orig_year)
+      data <- data[data$Origin_year >= first_orig_year, ]
+      claims_ids <- unique(data$Claim_id)
+      data$Claim_id <- factor(data$Claim_id, levels = claims_ids)
+      data$Calendar_year <- factor(data$Calendar_year,
+                                   levels = sort(unique(data$Calendar_year)))
+      history <- xtabs(substitute(i ~ j,
+                                  list(i = as.name(column),
+                                       j = quote(Claim_id + Calendar_year))),
+                       data = data)
+      history <- history[claims_ids, , drop = FALSE]
+      rownames(history) <- claims_ids
+      colnames(history) <- first_orig_year:last_orig_year
+      history
+   }
+   expect_reference_identical <- function(data, column = "Cl_payment_cal",
+                                           first_orig_year = 2010,
+                                           last_orig_year = 2012) {
+      result <- generate_history_per_claim(data, column,
+                                           first_orig_year, last_orig_year)
+      reference <- reference_history(data, column,
+                                     first_orig_year, last_orig_year)
+      expect_identical(result, reference)
+      expect_identical(serialize(result, NULL, version = 2L),
+                       serialize(reference, NULL, version = 2L))
+      result
+   }
+
+   standard <- data.frame(
+      Claim_id = c("A", "A", "B", "B", "C", "C"),
+      Origin_year = c(2010, 2010, 2011, 2011, 2012, 2012),
+      Calendar_year = c(2010, 2011, 2010, 2012, 2011, 2012),
+      Cl_payment_cal = c(1.25, 2.5, 3.75, 4, 5.5, 6))
+   standard_result <- expect_reference_identical(standard)
+   expect_identical(golden_hash(standard_result),
+                    "765267089e30ed239fff767e14323f97")
+   expect_identical(dimnames(standard_result),
+                    list(Claim_id = c("A", "B", "C"),
+                         Calendar_year = c("2010", "2011", "2012")))
+   expect_identical(names(attributes(standard_result)),
+                    c("dim", "dimnames", "class"))
+   probe <- structure(
+      matrix(0, nrow = 2L, ncol = 2L,
+             dimnames = list(Claim_id = c("a", "b"),
+                             Calendar_year = c("1", "2"))),
+      class = c("xtabs", "table"))
+   expect_identical(class(standard_result),
+                    class(probe[seq_len(2L), , drop = FALSE]))
+
+   unsorted <- standard[c(6, 3, 1, 5, 2, 4), ]
+   expect_identical(golden_hash(expect_reference_identical(unsorted)),
+                    "d2f2fabd8626cafaec45752fff93cf9f")
+
+   duplicates <- data.frame(
+      Claim_id = c("X", "Y", "X", "X", "Y", "Z", "Y", "Z"),
+      Origin_year = c(2010, 2010, 2010, 2010, 2011, 2011, 2012, 2012),
+      Calendar_year = c(2010, 2010, 2011, 2011, 2010, 2011, 2012, 2012),
+      Cl_payment_cal = c(0.1, 0.2, 0.3, 0.4, 5, 6, 7, 8))
+   duplicates_result <- expect_reference_identical(duplicates)
+   expect_identical(golden_hash(duplicates_result),
+                    "66abb6bdda04f585f08b4cdad298299d")
+
+   extra_columns <- cbind(standard, extra = letters[1:6])
+   expect_identical(golden_hash(expect_reference_identical(extra_columns)),
+                    "765267089e30ed239fff767e14323f97")
+
+   with_old_origin <- rbind(
+      standard,
+      data.frame(Claim_id = "Old", Origin_year = 2008,
+                 Calendar_year = 2008, Cl_payment_cal = 99))
+   expect_identical(golden_hash(expect_reference_identical(with_old_origin)),
+                    "765267089e30ed239fff767e14323f97")
+
+   one_claim <- data.frame(
+      Claim_id = c("A", "A", "A"), Origin_year = c(2010, 2010, 2010),
+      Calendar_year = c(2010, 2011, 2012), Cl_payment_cal = c(1.5, 2.5, 3.5))
+   expect_identical(golden_hash(expect_reference_identical(one_claim)),
+                    "f6d66abc43fd1767f96bff7d1c5d3a06")
+
+   # Extra non-standard attributes are dropped identically on the fast path
+   # and the original xtabs path.
+   custom_attr <- standard
+   attr(custom_attr, "custom") <- 1
+   expect_identical(golden_hash(expect_reference_identical(custom_attr)),
+                    "765267089e30ed239fff767e14323f97")
+
+   # Fallback cases stay on the original xtabs/merge paths.
+   missing_year <- data.frame(
+      Claim_id = c("A", "B"), Origin_year = c(2010, 2010),
+      Calendar_year = c(2010, 2012), Cl_payment_cal = c(1, 2))
+   expect_identical(
+      golden_hash(generate_history_per_claim(missing_year, "Cl_payment_cal",
+                                             2010, 2012)),
+      "c9e802c1e88a4dc5392969fb65aceb95")
+
+   na_target <- data.frame(
+      Claim_id = c("A", "A", "B"), Origin_year = c(2010, 2010, 2010),
+      Calendar_year = c(2010, 2011, 2011), Cl_payment_cal = c(1, NA, 3))
+   expect_identical(
+      golden_hash(generate_history_per_claim(na_target, "Cl_payment_cal",
+                                             2010, 2012)),
+      "934446ca2bbca8637dcff2ca4410cd9a")
+
+   integer_target <- data.frame(
+      Claim_id = c("A", "A", "B", "B"),
+      Origin_year = c(2010, 2010, 2010, 2010),
+      Calendar_year = c(2010, 2011, 2010, 2011),
+      Cl_payment_cal = c(1L, 2L, 3L, 4L))
+   integer_result <- expect_reference_identical(integer_target,
+                                                first_orig_year = 2010,
+                                                last_orig_year = 2011)
+   expect_identical(golden_hash(integer_result),
+                    "69f0e2ff9c38704f90c76313b1041c5a")
+
+   inf_target <- standard
+   inf_target$Cl_payment_cal[2] <- Inf
+   inf_result <- expect_reference_identical(inf_target)
+   expect_identical(golden_hash(inf_result),
+                    "bb55b4669acf3fbd41e110e2fc7d438c")
+
+   nonstandard_id <- standard
+   nonstandard_id$Claim_id <- factor(nonstandard_id$Claim_id)
+   expect_reference_identical(nonstandard_id)
+})
