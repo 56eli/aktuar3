@@ -171,3 +171,196 @@ test_that("add_missing_years keeps multiple Origin_years per Claim_id distinct",
    indexed <- add_indexed_columns(columns, indices_xmpl)
    expect_identical(golden_hash(indexed), "a3bdb2ce2533b8e657175a1964eae26f")
 })
+
+
+test_that("filter_large_claims und attach_future_annuities erhalten Golden-, Attribut- und Typausgabe", {
+   reserve_classes <- c(1, 200001, 400001, 700001, 1400001)
+   reduced <- reduce_data(minimal_claims_data_xmpl, indices_xmpl, 400000)
+   missing <- add_missing_years(reduced, 2023)
+   columns <- add_columns(missing)
+   indexed <- add_indexed_columns(columns, indices_xmpl)
+
+   filtered <- filter_large_claims(indexed, 400000, 1989, 3)
+   expect_identical(golden_hash(filtered), "cd3c79aa5cacd98d3ef3ea310ae2db3e")
+   expect_identical(names(filtered),
+                    c(names(indexed), "Large_since",
+                      "Dev_year_of_growing_large", "Dev_year_since_large"))
+   expect_identical(names(attributes(filtered)),
+                    c("row.names", "names", "class", "index_year", "threshold"))
+   expect_identical(attr(filtered, "threshold"), 400000)
+   expect_identical(attr(filtered, "index_year"), 2022)
+   expect_identical(typeof(filtered$Claim_id), "character")
+   expect_identical(typeof(filtered$Origin_year), "integer")
+   expect_identical(typeof(filtered$Calendar_year), "double")
+   expect_identical(typeof(filtered$Large_since), "double")
+   expect_identical(typeof(filtered$Dev_year_of_growing_large), "double")
+   expect_identical(typeof(filtered$Dev_year_since_large), "double")
+
+   classified <- add_classes(filtered, reserve_classes)
+   attached <- attach_future_annuities(classified,
+                                       minimal_pool_of_annuities_xmpl)
+   expect_identical(golden_hash(attached), "635a7c749c7ab301087b8b86520eb659")
+   expect_identical(names(attached),
+                    c(names(classified), paste0("New_annuity_", 1:5)))
+   expect_identical(names(attributes(attached)),
+                    c("row.names", "names", "class", "index_year",
+                      "threshold", "reserve_classes", "pool_of_annuities"))
+   expect_identical(unname(sapply(attached[paste0("New_annuity_", 1:5)],
+                                  typeof)),
+                    rep("double", 5))
+   pool_attr <- attr(attached, "pool_of_annuities")
+   expect_identical(golden_hash(pool_attr), "a138ca12ee3b721fea6a31ac9afe80e0")
+   expect_identical(names(pool_attr),
+                    c("Claim_id", "Entering_year",
+                      paste0("New_annuity_", 1:5)))
+   expect_identical(names(attributes(pool_attr)),
+                    c("row.names", "names", "class"))
+   expect_identical(unname(sapply(pool_attr, typeof)),
+                    c("character", "integer", rep("integer", 5)))
+})
+
+
+test_that("filter_large_claims deckt Grenzfall, mehrere Origins, NA und Fallback ab", {
+   x_int <- data.frame(Claim_id = c("B","A","A","B","A","A"),
+                       Origin_year = c(2010L, 2009L, 2009L, 2010L, 2009L, 2009L),
+                       Calendar_year = c(2010L, 2009L, 2010L, 2011L, 2011L, 2012L),
+                       Ind_incurred = c(5, 1, 8, 2, 8, 4),
+                       stringsAsFactors = FALSE)
+   attr(x_int, "foo") <- "bar"
+   filtered_int <- filter_large_claims(x_int, 5, 2009, 3)
+   expect_identical(golden_hash(filtered_int), "af7baa8db5731db6d44df1dc1297c18b")
+   # strenges '>' Grenzfall: B hat nur Ind_incurred == threshold und ist kein Grossschaden
+   expect_identical(unique(filtered_int$Claim_id), "A")
+   expect_identical(nrow(filtered_int), 4L)
+   expect_identical(names(attributes(filtered_int)),
+                    c("row.names", "names", "class", "foo", "threshold"))
+   expect_identical(typeof(filtered_int$Large_since), "integer")
+   expect_identical(typeof(filtered_int$Dev_year_of_growing_large), "double")
+   expect_identical(typeof(filtered_int$Dev_year_since_large), "double")
+
+   expect_warning(
+      empty_equal <- filter_large_claims(
+         transform(x_int, Ind_incurred = 5), 5, 2009, 3),
+      "no non-missing arguments to min")
+   expect_identical(nrow(empty_equal), 0L)
+   expect_identical(names(empty_equal),
+                    c(names(x_int), "Large_since",
+                      "Dev_year_of_growing_large", "Dev_year_since_large"))
+
+   # auch unsortierte Eingaben werden wie bei dplyr nach
+   # Origin_year, Claim_id, Calendar_year (radix) sortiert
+   x_unsorted <- x_int[c(6, 1, 3, 5, 2, 4), ]
+   filtered_unsorted <- filter_large_claims(x_unsorted, 5, 2009, 3)
+   expect_identical(golden_hash(filtered_unsorted),
+                    "61e5a05a8b6872ff629a20660b684dba")
+   expect_identical(filtered_unsorted$Claim_id, rep("A", 4))
+   expect_identical(filtered_unsorted$Calendar_year, 2009L:2012L)
+
+   xm <- data.frame(Claim_id = c("A","A","A","A"),
+                    Origin_year = c(2009L, 2009L, 2010L, 2010L),
+                    Calendar_year = c(2009L, 2010L, 2010L, 2011L),
+                    Ind_incurred = c(2, 3, 4, 5),
+                    stringsAsFactors = FALSE)
+   filtered_multi <- filter_large_claims(xm, 3.5, 2009, 3)
+   expect_identical(golden_hash(filtered_multi), "5b158a141233149d89e106d39ff49eaa")
+   expect_identical(filtered_multi$Dev_year_of_growing_large, c(2, 2, 1, 1))
+
+   xo <- data.frame(Claim_id = c("A","A"), Origin_year = c(2000L, 2000L),
+                    Calendar_year = c(2009L, 2010L), Ind_incurred = c(2, 3),
+                    stringsAsFactors = FALSE)
+   filtered_old <- filter_large_claims(xo, 1, 2009, 3)
+   expect_identical(golden_hash(filtered_old), "b94028f9085c7883a6c94487905204d6")
+   expect_identical(filtered_old$Large_since, c(2002, 2002))
+   expect_identical(filtered_old$Dev_year_of_growing_large, c(3, 3))
+
+   xna <- data.frame(Claim_id = c("A","A","B"), Origin_year = c(2009L, 2009L, 2009L),
+                     Calendar_year = c(2009L, 2010L, 2011L),
+                     Ind_incurred = c(NA, 3, 2), stringsAsFactors = FALSE)
+   filtered_na <- filter_large_claims(xna, 1.5, 2009, 3)
+   expect_identical(golden_hash(filtered_na), "25dd019c1d06c45af764d06f022d877e")
+   expect_true(anyNA(filtered_na$Ind_incurred))
+
+   xf <- data.frame(Claim_id = factor(c("A","A","B")),
+                    Origin_year = c(2009L, 2009L, 2009L),
+                    Calendar_year = c(2009L, 2010L, 2011L),
+                    Ind_incurred = c(2, 3, 2))
+   filtered_factor <- filter_large_claims(xf, 1.5, 2009, 3)
+   expect_identical(golden_hash(filtered_factor), "bb811786c526b253be0514c1663289b7")
+   expect_true(is.factor(filtered_factor$Claim_id))
+})
+
+
+test_that("attach_future_annuities deckt Reihenfolge, Warnung, leere Faelle und Fallback ab", {
+   pred <- data.frame(Claim_id = c("B","A","A","A","B"),
+                      Entering_year = c(2010L, 2011L, 2009L, 2011L, 2009L),
+                      Annuity_id = c("a","b","c","d","e"),
+                      stringsAsFactors = FALSE)
+   xa <- data.frame(Claim_id = c("B","A","A","B","A"),
+                    Origin_year = c(2010L, 2009L, 2009L, 2010L, 2009L),
+                    Calendar_year = c(2010L, 2009L, 2010L, 2011L, 2011L),
+                    stringsAsFactors = FALSE)
+   rownames(xa) <- c("r1","r2","r3","r4","r5")
+   attr(xa, "foo") <- "bar"
+   attached_int <- attach_future_annuities(xa, pred)
+   expect_identical(golden_hash(attached_int), "ea26137d77c6938af44431bfb9061ac6")
+   expect_identical(names(attributes(attached_int)),
+                    c("row.names", "names", "class", "foo", "pool_of_annuities"))
+   expect_identical(rownames(attached_int), as.character(seq_len(nrow(xa))))
+   expect_identical(unname(sapply(attached_int[paste0("New_annuity_", 1:5)],
+                                  typeof)),
+                    rep("double", 5))
+   pool_int <- attr(attached_int, "pool_of_annuities")
+   expect_identical(golden_hash(pool_int), "331396bfb72f4684858ca74df88b8672")
+   expect_identical(names(attributes(pool_int)),
+                    c("row.names", "names", "class"))
+   expect_identical(unname(sapply(pool_int, typeof)),
+                    c("character", "integer", rep("integer", 5)))
+   # globaler Zeilenindex in der ungruppierten Pooltabelle (nicht je Gruppe)
+   small_ext <- data.frame(Claim_id = c("A","A","A"),
+                           Calendar_year = c(2009L, 2010L, 2011L),
+                           stringsAsFactors = FALSE)
+   small_pool <- data.frame(Claim_id = c("A","A"),
+                            Entering_year = c(2011L, 2009L),
+                            stringsAsFactors = FALSE)
+   small_attached <- attach_future_annuities(small_ext, small_pool)
+   expect_identical(small_attached$New_annuity_1, c(2, 0, 1))
+
+   p6 <- data.frame(Claim_id = rep("A", 7), Entering_year = rep(2009L, 7),
+                    Annuity_id = letters[1:7], stringsAsFactors = FALSE)
+   warning_messages <- character()
+   attached_more5 <- withCallingHandlers(
+      attach_future_annuities(xa, p6),
+      warning = function(w) {
+         warning_messages <<- c(warning_messages, conditionMessage(w))
+         invokeRestart("muffleWarning")
+      })
+   expect_identical(warning_messages,
+      "pool_of_annuities contains claims with more than five new annuities in one calendar year.\n              Only the first five of them are used, see details of attach_future_annuities function.")
+   expect_identical(golden_hash(attached_more5), "fe72ce902c64da65213b0bee8226127a")
+   expect_identical(golden_hash(attr(attached_more5, "pool_of_annuities")),
+                    "23623d829d61876133ca6293adc7354e")
+
+   pna <- pred
+   pna$Entering_year[1] <- NA_integer_
+   attached_na <- attach_future_annuities(xa, pna)
+   expect_identical(golden_hash(attached_na), "56e5b44e350e35d9da978de97c1602aa")
+
+   pf <- data.frame(Claim_id = factor(c("B","A")),
+                    Entering_year = c(2010L, 2009L))
+   attached_factor <- attach_future_annuities(xa, pf)
+   expect_identical(golden_hash(attached_factor), "b6086761eba414d268e65c1eb0c8d65d")
+
+   attached_null <- attach_future_annuities(xa, NULL)
+   expect_identical(golden_hash(attached_null), "bdeecfddcc987b2f0c68b9a74dada9c4")
+   expect_null(attr(attached_null, "pool_of_annuities"))
+   attached_empty_pool <- attach_future_annuities(xa, pred[0, ])
+   expect_identical(golden_hash(attached_empty_pool),
+                    "bdeecfddcc987b2f0c68b9a74dada9c4")
+
+   empty_ext <- attach_future_annuities(xa[0, ], pred)
+   expect_identical(golden_hash(empty_ext), "74f3ac82efdbeb1feac6f3162fe0041d")
+   expect_identical(unname(sapply(empty_ext[paste0("New_annuity_", 1:5)],
+                                  length)),
+                    rep(0L, 5))
+   expect_null(attr(empty_ext, "pool_of_annuities"))
+})
