@@ -1088,6 +1088,18 @@ sicr_series <- function(n,
       stop("Invalid entry in columns, see sicr function help to find the names of the output matrices")
    }
 
+   # Detailebenen (Schichten 8-15) werden nur erzeugt, wenn sie angefragt
+   # sind; sonst reicht detailed_export = FALSE fuer denselben Ergebnisarray.
+   detailed_column_names <- c("Reserve_class",
+                              "Dev_year",
+                              "Future_annuities_index1",
+                              "Future_annuities_index2",
+                              "Future_annuities_index3",
+                              "Future_annuities_index4",
+                              "Future_annuities_index5",
+                              "Random_sampling_index")
+   needs_detailed_export <- any(columns %in% detailed_column_names)
+
    # Separate sicr() calls in the previous implementation would have used this
    # call as the conditionCall of setup warnings and errors. Build the same
    # language object so conditions stay identical.
@@ -1169,7 +1181,7 @@ sicr_series <- function(n,
                         seed = seed - 1 + realisation,
                         progress = FALSE,
                         summary = FALSE,
-                        detailed_export = TRUE)
+                        detailed_export = needs_detailed_export)
 
       # reduce to known claims if desired and reduce to desired matrices
       max_index <- ifelse(drop_ibnr_claims,
