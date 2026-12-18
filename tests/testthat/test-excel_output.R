@@ -25,10 +25,24 @@ test_that("add_sicr_worksheet still writes the prepared data", {
    rownames(small_payments) <- 2001:2004
    colnames(small_payments) <- 2001:2254
    small_reserved <- matrix(seq_len(16) / 3, nrow = 4, ncol = 4)
+   expected <- sicr:::.sicr_sheet_data(small_payments, small_reserved)
    workbook <- openxlsx2::wb_workbook()
    workbook <- add_sicr_worksheet(workbook = workbook,
                                   sheetname = "sheet",
                                   payments = small_payments,
                                   reserved = small_reserved)
    expect_true("sheet" %in% openxlsx2::wb_get_sheet_names(workbook))
+   sheet <- openxlsx2::wb_to_df(workbook, sheet = "sheet",
+                                rows = 3:8, cols = 4:9,
+                                col_names = FALSE, row_names = FALSE,
+                                keep_attributes = FALSE)
+   # Header row, row names and the first four data columns/cells.
+   expect_identical(unname(unlist(sheet[1, 2:5])),
+                    colnames(expected)[1:4])
+   expect_identical(unname(unlist(sheet[2:6, 1])),
+                    rownames(expected))
+   expect_equal(as.numeric(unlist(sheet[2, 2:5])),
+                as.numeric(expected[1, 1:4]))
+   expect_equal(as.numeric(unlist(sheet[5, 2:5])),
+                as.numeric(expected[4, 1:4]))
 })

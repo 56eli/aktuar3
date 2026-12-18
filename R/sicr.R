@@ -140,7 +140,8 @@ sicr <- function(n,
       active_annuities = active_annuities,
       age_shift = age_shift,
       mortality = mortality,
-      reinsurance = reinsurance
+      reinsurance = reinsurance,
+      condition_call = sys.call()
    )
    .sicr_simulate(
       prepared = prepared,
@@ -163,9 +164,10 @@ sicr <- function(n,
                           active_annuities = NULL,
                           age_shift = NULL,
                           mortality = NULL,
-                          reinsurance = NULL) {
+                          reinsurance = NULL,
+                          condition_call = NULL) {
 
-   warning_messages <- character()
+   warning_conditions <- list()
    result <- withCallingHandlers({
 
 
@@ -244,52 +246,59 @@ sicr <- function(n,
    ##### check data #####
    # active annuities
    if (!active_annuities_ok(active_annuities, last_orig_year)) {
-      stop("Dataframe active_annuities is not valid.")
+      stop(simpleError("Dataframe active_annuities is not valid.",
+                       call = condition_call))
    }
 
 
    # pool of annuities
    if (!pool_of_annuities_ok(pool_of_annuities)) {
-      stop("Dataframe pool_of_annuities is not valid.")
+      stop(simpleError("Dataframe pool_of_annuities is not valid.",
+                       call = condition_call))
    }
 
 
    # mortality
    if (!mortality_ok(mortality)) {
-      stop("Dataframe mortality is not valid.")
+      stop(simpleError("Dataframe mortality is not valid.",
+                       call = condition_call))
    }
 
 
    # age_shift
    if (!age_shift_ok(age_shift)) {
-      stop("Dataframe age_shift is not valid.")
+      stop(simpleError("Dataframe age_shift is not valid.",
+                       call = condition_call))
    }
 
 
    # exposure
    if (!exposure_ok(exposure, first_orig_year, last_orig_year)) {
-      stop("Dataframe exposure is not valid.")
+      stop(simpleError("Dataframe exposure is not valid.",
+                       call = condition_call))
    }
 
 
    # indices
    if (!indices_ok(indices, first_orig_year, last_orig_year)) {
-      stop("Dataframe indices is not valid.")
+      stop(simpleError("Dataframe indices is not valid.",
+                       call = condition_call))
    }
 
 
    # reinsurance
    if (!reinsurance_ok(reinsurance, indices, first_orig_year, last_orig_year)) {
-      stop("Dataframe reinsurance is not valid.")
+      stop(simpleError("Dataframe reinsurance is not valid.",
+                       call = condition_call))
    }
 
 
    # check if pools' attributes correspond to large_claims_list's attributes
    if (!all(attr(pools, "index_year") == attr(large_claims_list, "index_year"),
             attr(pools, "reserve_classes") == attr(large_claims_list, "reserve_classes"))) {
-      warning("One of the attributes index_year or reserve_classes doesn't match between pools and large_claims_list.
+      warning(simpleWarning("One of the attributes index_year or reserve_classes doesn't match between pools and large_claims_list.
               Maybe the pools were generated with different parameters.
-              This may lead to wrong results.")
+              This may lead to wrong results.", call = condition_call))
    }
 
 
@@ -426,9 +435,9 @@ sicr <- function(n,
       quota_share_ibnr = quota_share_ibnr
    )
    }, warning = function(w) {
-      warning_messages <<- c(warning_messages, conditionMessage(w))
+      warning_conditions[[length(warning_conditions) + 1L]] <<- w
    })
-   result$warning_messages <- warning_messages
+   result$warning_conditions <- warning_conditions
    result
 }
 

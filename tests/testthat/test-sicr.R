@@ -401,19 +401,102 @@ test_that("sicr_series keeps setup warning count and results per realisation", {
    )
    expected_warning <-
       "One of the attributes index_year or reserve_classes doesn't match between pools and large_claims_list.\n              Maybe the pools were generated with different parameters.\n              This may lead to wrong results."
-   warnings <- character()
+   warnings <- list()
    set.seed(999)
    result <- withCallingHandlers(
       do.call(sicr_series, c(args, list(n = 3, seed = 42, progress = FALSE))),
       warning = function(w) {
-         warnings <<- c(warnings, conditionMessage(w))
+         warnings[[length(warnings) + 1L]] <<- w
          invokeRestart("muffleWarning")
       })
-   expect_identical(warnings, rep(expected_warning, 3))
+   expect_identical(vapply(warnings, conditionMessage, ""),
+                    rep(expected_warning, 3))
+   # The warning conditions keep the conditionCall of the original sicr()
+   # calls, including the message and call of each realisation.
+   expect_identical(golden_hash(warnings),
+                    "df625b226cb6984a16f62f15afa3fb2d")
+   expected_call <- quote(
+      sicr(n = 1,
+           large_claims_list = large_claims_list,
+           first_orig_year = first_orig_year,
+           last_orig_year = last_orig_year,
+           pools = pools,
+           indices = indices,
+           history = history,
+           exposure = exposure,
+           years_for_ibnr_pools = years_for_ibnr_pools,
+           active_annuities = active_annuities,
+           age_shift = age_shift,
+           mortality = mortality,
+           reinsurance = reinsurance,
+           seed = seed - 1 + realisation,
+           progress = FALSE,
+           summary = FALSE,
+           detailed_export = TRUE)
+   )
+   expect_identical(
+      lapply(warnings, conditionCall),
+      rep(list(expected_call), 3))
    expect_identical(golden_hash(result),
                     "3b78a070fa65b115a3933df88f0c927a")
    expect_identical(golden_hash(.Random.seed),
                     "4d54d90993d84d3104ccf0afee0de64b")
+
+   bad_exposure <- exposure_xmpl[1, , drop = FALSE]
+   args$exposure <- bad_exposure
+   error <- tryCatch(
+      do.call(sicr_series, c(args, list(n = 2, seed = 42, progress = FALSE))),
+      error = function(e) e)
+   expect_identical(golden_hash(error), "eaf9cd84f779194d952b39172675b82c")
+   expect_identical(conditionCall(error), expected_call)
+})
+
+test_that("sicr setup warnings keep the caller conditionCall", {
+   pools_bad <- pools
+   attr(pools_bad, "index_year") <- attr(pools, "index_year") + 1L
+   warnings <- list()
+   set.seed(999)
+   result <- withCallingHandlers(
+      sicr(n = 2,
+           large_claims_list = large_claims_list,
+           first_orig_year = 1989,
+           last_orig_year = 2023,
+           pools = pools_bad,
+           indices = indices_xmpl,
+           history = history,
+           exposure = exposure_xmpl,
+           years_for_ibnr_pools = 2014:2023,
+           active_annuities = active_annuities_xmpl,
+           age_shift = age_shift_xmpl,
+           mortality = mortality_xmpl,
+           reinsurance = reinsurance_xmpl,
+           seed = 42,
+           progress = FALSE,
+           summary = FALSE),
+      warning = function(w) {
+         warnings[[length(warnings) + 1L]] <<- w
+         invokeRestart("muffleWarning")
+      })
+   expect_identical(golden_hash(warnings),
+                    "5f42a3c29662585e73abe654ca3c569d")
+   expect_identical(
+      conditionCall(warnings[[1]]),
+      quote(sicr(n = 2,
+                 large_claims_list = large_claims_list,
+                 first_orig_year = 1989,
+                 last_orig_year = 2023,
+                 pools = pools_bad,
+                 indices = indices_xmpl,
+                 history = history,
+                 exposure = exposure_xmpl,
+                 years_for_ibnr_pools = 2014:2023,
+                 active_annuities = active_annuities_xmpl,
+                 age_shift = age_shift_xmpl,
+                 mortality = mortality_xmpl,
+                 reinsurance = reinsurance_xmpl,
+                 seed = 42,
+                 progress = FALSE,
+                 summary = FALSE)))
 })
 
 test_that("plot_pools_overview data matches the 1.1.1 baseline", {

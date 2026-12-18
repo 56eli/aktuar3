@@ -1088,6 +1088,29 @@ sicr_series <- function(n,
       stop("Invalid entry in columns, see sicr function help to find the names of the output matrices")
    }
 
+   # Separate sicr() calls in the previous implementation would have used this
+   # call as the conditionCall of setup warnings and errors. Build the same
+   # language object so conditions stay identical.
+   series_condition_call <- quote(
+      sicr(n = 1,
+           large_claims_list = large_claims_list,
+           first_orig_year = first_orig_year,
+           last_orig_year = last_orig_year,
+           pools = pools,
+           indices = indices,
+           history = history,
+           exposure = exposure,
+           years_for_ibnr_pools = years_for_ibnr_pools,
+           active_annuities = active_annuities,
+           age_shift = age_shift,
+           mortality = mortality,
+           reinsurance = reinsurance,
+           seed = seed - 1 + realisation,
+           progress = FALSE,
+           summary = FALSE,
+           detailed_export = TRUE)
+   )
+
    # Prepare the deterministic simulation setup once for all realisations.
    # Public signatures stay unchanged; each realisation still sets the seed
    # seed - 1 + realisation before running the sampling core.
@@ -1103,7 +1126,8 @@ sicr_series <- function(n,
       active_annuities = active_annuities,
       age_shift = age_shift,
       mortality = mortality,
-      reinsurance = reinsurance
+      reinsurance = reinsurance,
+      condition_call = series_condition_call
    )
 
    # Initialize A_list to save each sim_result
@@ -1113,11 +1137,12 @@ sicr_series <- function(n,
    iteration <- 0L
    for (realisation in 1:n) {
       iteration <- iteration + 1L
-      if (iteration > 1L && length(prepared$warning_messages) > 0L) {
+      if (iteration > 1L && length(prepared$warning_conditions) > 0L) {
          # Separate sicr() calls would repeat setup warnings for every
-         # realisation; replay them to keep the previous warning sequence.
-         for (warning_message in prepared$warning_messages) {
-            warning(warning_message, call. = FALSE)
+         # realisation; replay the original conditions to keep the previous
+         # warning sequence (including conditionCall).
+         for (warning_condition in prepared$warning_conditions) {
+            warning(warning_condition)
          }
       }
       duration <- Sys.time() - start_time
