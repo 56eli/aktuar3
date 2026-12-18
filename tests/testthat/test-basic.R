@@ -236,6 +236,13 @@ test_that("generate_history_per_claim complete-grid fast path matches xtabs stru
    expect_identical(golden_hash(expect_reference_identical(one_claim)),
                     "f6d66abc43fd1767f96bff7d1c5d3a06")
 
+   # Extra non-standard attributes are dropped identically on the fast path
+   # and the original xtabs path.
+   custom_attr <- standard
+   attr(custom_attr, "custom") <- 1
+   expect_identical(golden_hash(expect_reference_identical(custom_attr)),
+                    "765267089e30ed239fff767e14323f97")
+
    # Fallback cases stay on the original xtabs/merge paths.
    missing_year <- data.frame(
       Claim_id = c("A", "B"), Origin_year = c(2010, 2010),
@@ -269,11 +276,6 @@ test_that("generate_history_per_claim complete-grid fast path matches xtabs stru
    inf_result <- expect_reference_identical(inf_target)
    expect_identical(golden_hash(inf_result),
                     "bb55b4669acf3fbd41e110e2fc7d438c")
-
-   custom_attr <- standard
-   attr(custom_attr, "custom") <- 1
-   expect_identical(golden_hash(expect_reference_identical(custom_attr)),
-                    "765267089e30ed239fff767e14323f97")
 
    nonstandard_id <- standard
    nonstandard_id$Claim_id <- factor(nonstandard_id$Claim_id)

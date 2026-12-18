@@ -50,13 +50,18 @@ and is within noise on this run; the full example adds Candidate C
 
 `Rprof()` findings:
 
-- The baseline profile's top entries include `apply_index` (used per non-zero
-  IBNR cell and per future-annuity event); after the change `apply_index` is
-  not in the top entries and `sample_ibnr` shows only a small self time. The
-  future-annuity scan now uses a 2D blocked index matrix with linear `which()`
-  ordering, precomputed column index ratios and a vectorised `tail_factor()`
-  call instead of the 3D array, `which(..., arr.ind = TRUE)` and per-event
-  `apply_index()`/`tail_factor()`.
+- The committed top-18 self-time excerpts (`interval = 0.01`, shared box) are
+  dominated by shared loop/setup entries (`sample_next_year`,
+  `.xl_cashflow_internal`, `inc2cum`, `pools2matrix()`); neither excerpt shows
+  `apply_index` in the top 18, so a before/after top-entry contrast for
+  `apply_index` is not visible in the available top-18 listing. The code
+  change removes the per-non-zero-IBNR-cell and per-future-event
+  `apply_index()` calls on the regular path: the future-annuity scan now uses
+  a 2D blocked index matrix with linear `which()` ordering, precomputed column
+  index ratios and a vectorised `tail_factor()` call instead of the 3D array,
+  `which(..., arr.ind = TRUE)` and per-event `apply_index()`/`tail_factor()`;
+  `sample_ibnr` appears with 0.02 self time in the after top 18 (absent from
+  the baseline top 18).
 - `pools2matrix()` setup and `inc2cum()`/`.xl_cashflow_internal()` remain the
   dominant non-loop entries; they were not in scope for these candidates.
 - Candidate D (cached `tail_factor` table in `sample_next_year()`) was
