@@ -75,3 +75,23 @@ test_that("claims_data_ok nutzt bei ungewöhnlichen Eingaben den bisherigen Pfad
    expect_false(result)
    expect_identical(output, "Column Calendar_year is not of type integer")
 })
+
+test_that("claims_data_ok lehnt fraktionelle und riesige Kalenderjahre unverändert ab", {
+   # Fraktionelle Kalenderjahre werden bereits von der Strukturprüfung
+   # abgelehnt und erreichen den Schlüssel-Schnellpfad nicht.
+   fractional_year <- minimal_claims_data_xmpl
+   fractional_year$Calendar_year[1] <- fractional_year$Calendar_year[1] + 0.5
+   output <- capture.output(result <- claims_data_ok(fractional_year, 2023))
+   expect_false(result)
+   expect_identical(output, "Column Calendar_year is not of type integer")
+
+   # Sehr große Jahre (> 2^53) behalten das bisherige Verhalten der
+   # Strukturprüfung (as.integer()-Überlauf); der Overflow-Guard im
+   # Schlüssel-Schnellpfad bleibt defensiv und wird öffentlich nicht erreicht.
+   huge_year <- minimal_claims_data_xmpl
+   huge_year$Calendar_year[1] <- 2^53 + 2
+   expect_error(
+      suppressWarnings(claims_data_ok(huge_year, 2^53 + 2)),
+      "missing value where TRUE/FALSE needed",
+      fixed = TRUE)
+})
