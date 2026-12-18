@@ -329,6 +329,202 @@ test_that("sicr restructured simulation loop matches the 1.1.1 baseline", {
                     "6da14ab1466e890ea981a55f3df774e4")
 })
 
+test_that("sicr_series golden outputs and RNG streams match the 1.1.1 baseline", {
+   min_args <- list(
+      large_claims_list = large_claims_list,
+      first_orig_year = 1989,
+      last_orig_year = 2023,
+      pools = pools,
+      indices = indices_xmpl,
+      history = history
+   )
+   full_args <- list(
+      large_claims_list = large_claims_list,
+      first_orig_year = 1989,
+      last_orig_year = 2023,
+      pools = pools,
+      indices = indices_xmpl,
+      history = history,
+      exposure = exposure_xmpl,
+      years_for_ibnr_pools = 2014:2023,
+      active_annuities = active_annuities_xmpl,
+      age_shift = age_shift_xmpl,
+      mortality = mortality_xmpl,
+      reinsurance = reinsurance_xmpl
+   )
+   run_series <- function(args, n, seed = 12345, extra = list()) {
+      set.seed(999)
+      result <- do.call(sicr_series, c(args,
+                                       list(n = n, seed = seed,
+                                            progress = FALSE),
+                                       extra))
+      list(result = golden_hash(result),
+           seed = golden_hash(.Random.seed),
+           matrices = lapply(seq_len(dim(result)[3]),
+                             function(i) golden_hash(result[, , i])))
+   }
+
+   expect_identical(
+      run_series(min_args, 2),
+      list(result = "1276706d34c66a7497c74cd24924bab3",
+           seed = "1fdef74a0ff281b3a359a67bfcb67a89",
+           matrices = list("036a908c2f35c4d3a8be9dcaba80fc16",
+                           "e14e14531c07dc4bc0eba7f66165e177")))
+   expect_identical(
+      run_series(full_args, 2,
+                 extra = list(columns = c("Gross_sum",
+                                          "Reinsurance_sum",
+                                          "Claim_payments"),
+                              drop_ibnr_claims = FALSE)),
+      list(result = "fe0b232a7713b7d4a22cf7cf2e28716f",
+           seed = "095b45d1a3fde0893dc9f43e6ddf6e2e",
+           matrices = list("d7571cb1ed6c06963926dec870314083",
+                           "eede6d0241e7b730912fcd3af867adbd")))
+})
+
+test_that("sicr_series keeps setup warning count and results per realisation", {
+   pools_bad <- pools
+   attr(pools_bad, "index_year") <- attr(pools, "index_year") + 1L
+   args <- list(
+      large_claims_list = large_claims_list,
+      first_orig_year = 1989,
+      last_orig_year = 2023,
+      pools = pools_bad,
+      indices = indices_xmpl,
+      history = history,
+      exposure = exposure_xmpl,
+      years_for_ibnr_pools = 2014:2023,
+      active_annuities = active_annuities_xmpl,
+      age_shift = age_shift_xmpl,
+      mortality = mortality_xmpl,
+      reinsurance = reinsurance_xmpl
+   )
+   expected_warning <-
+      "One of the attributes index_year or reserve_classes doesn't match between pools and large_claims_list.\n              Maybe the pools were generated with different parameters.\n              This may lead to wrong results."
+   warnings <- list()
+   set.seed(999)
+   result <- withCallingHandlers(
+      do.call(sicr_series, c(args, list(n = 3, seed = 42, progress = FALSE))),
+      warning = function(w) {
+         warnings[[length(warnings) + 1L]] <<- w
+         invokeRestart("muffleWarning")
+      })
+   expect_identical(vapply(warnings, conditionMessage, ""),
+                    rep(expected_warning, 3))
+   # The warning conditions keep the conditionCall of the original sicr()
+   # calls, including the message and call of each realisation.
+   expect_identical(golden_hash(warnings),
+                    "df625b226cb6984a16f62f15afa3fb2d")
+   expected_call <- quote(
+      sicr(n = 1,
+           large_claims_list = large_claims_list,
+           first_orig_year = first_orig_year,
+           last_orig_year = last_orig_year,
+           pools = pools,
+           indices = indices,
+           history = history,
+           exposure = exposure,
+           years_for_ibnr_pools = years_for_ibnr_pools,
+           active_annuities = active_annuities,
+           age_shift = age_shift,
+           mortality = mortality,
+           reinsurance = reinsurance,
+           seed = seed - 1 + realisation,
+           progress = FALSE,
+           summary = FALSE,
+           detailed_export = TRUE)
+   )
+   expect_identical(
+      lapply(warnings, conditionCall),
+      rep(list(expected_call), 3))
+   expect_identical(golden_hash(result),
+                    "3b78a070fa65b115a3933df88f0c927a")
+   expect_identical(golden_hash(.Random.seed),
+                    "4d54d90993d84d3104ccf0afee0de64b")
+
+   bad_exposure <- exposure_xmpl[1, , drop = FALSE]
+   args$exposure <- bad_exposure
+   error <- tryCatch(
+      do.call(sicr_series, c(args, list(n = 2, seed = 42, progress = FALSE))),
+      error = function(e) e)
+   expect_identical(golden_hash(error), "eaf9cd84f779194d952b39172675b82c")
+   expect_identical(conditionCall(error), expected_call)
+})
+
+test_that("sicr setup warnings keep the caller conditionCall", {
+   pools_bad <- pools
+   attr(pools_bad, "index_year") <- attr(pools, "index_year") + 1L
+   warnings <- list()
+   set.seed(999)
+   result <- withCallingHandlers(
+      sicr(n = 2,
+           large_claims_list = large_claims_list,
+           first_orig_year = 1989,
+           last_orig_year = 2023,
+           pools = pools_bad,
+           indices = indices_xmpl,
+           history = history,
+           exposure = exposure_xmpl,
+           years_for_ibnr_pools = 2014:2023,
+           active_annuities = active_annuities_xmpl,
+           age_shift = age_shift_xmpl,
+           mortality = mortality_xmpl,
+           reinsurance = reinsurance_xmpl,
+           seed = 42,
+           progress = FALSE,
+           summary = FALSE),
+      warning = function(w) {
+         warnings[[length(warnings) + 1L]] <<- w
+         invokeRestart("muffleWarning")
+      })
+   expect_identical(golden_hash(warnings),
+                    "5f42a3c29662585e73abe654ca3c569d")
+   expect_identical(
+      conditionCall(warnings[[1]]),
+      quote(sicr(n = 2,
+                 large_claims_list = large_claims_list,
+                 first_orig_year = 1989,
+                 last_orig_year = 2023,
+                 pools = pools_bad,
+                 indices = indices_xmpl,
+                 history = history,
+                 exposure = exposure_xmpl,
+                 years_for_ibnr_pools = 2014:2023,
+                 active_annuities = active_annuities_xmpl,
+                 age_shift = age_shift_xmpl,
+                 mortality = mortality_xmpl,
+                 reinsurance = reinsurance_xmpl,
+                 seed = 42,
+                 progress = FALSE,
+                 summary = FALSE)))
+})
+
+test_that("plot_pools_overview data matches the 1.1.1 baseline", {
+   plot_text_hash <- function(x) {
+      path <- tempfile()
+      on.exit(unlink(path), add = TRUE)
+      writeLines(capture.output(dput(x)), path)
+      unname(tools::md5sum(path))
+   }
+   plots <- plot_pools_overview(pools, large_claims_list)
+   expect_identical(
+      names(plots),
+      c("plot_obs_numbers", "plot_stack",
+        "plot_reserves_allocation", "plot_numbers_allocation"))
+   df_sizes <- plots$plot_obs_numbers$data
+   expect_identical(sicr:::.pools_overview_sizes(pools), df_sizes)
+   expect_identical(plot_text_hash(df_sizes),
+                    "d7dcb612c83031af2887b32a40582c4c")
+   expect_identical(names(attributes(df_sizes)),
+                    c("names", "row.names", "class"))
+   expect_identical(dim(df_sizes), c(75L, 3L))
+   expect_identical(levels(df_sizes$Reserve_class),
+                    c("5", "4", "3", "2", "1"))
+   expect_identical(levels(df_sizes$Development_year),
+                    as.character(2:16))
+   expect_identical(typeof(df_sizes$Observations), "integer")
+})
+
 test_that("data path golden outputs match the 1.1.1 baseline", {
    expect_identical(golden_hash(extended_claims_data), "7f4c05004d4c7d2b08ffaa311c4763e3")
    expect_identical(golden_hash(pools), "c4013cc0288dc2e3ae6a078ed71c93bd")

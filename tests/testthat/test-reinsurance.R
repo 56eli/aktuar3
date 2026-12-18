@@ -283,6 +283,24 @@ test_that("xl_cashflow fast path matches the 1.1.1 baseline for all output modes
 })
 
 
+test_that("generate_xl_indices_per_claim matches the 1.1.1 baseline", {
+   idx <- generate_xl_indices_per_claim(large_claims_list, reinsurance_xmpl,
+                                        indices_xmpl, 1989, 2023)
+   expect_identical(golden_hash(idx),
+                    "1043cd5083fa877fe6681515ab4b0578")
+   expect_identical(
+      idx,
+      sicr:::.generate_xl_indices_per_claim_reference(
+         large_claims_list, reinsurance_xmpl, indices_xmpl, 1989, 2023))
+
+   reinsurance_missing <- reinsurance_xmpl[reinsurance_xmpl$Origin_year != 2000, ]
+   expect_error(
+      generate_xl_indices_per_claim(large_claims_list, reinsurance_missing,
+                                    indices_xmpl, 1989, 2023),
+      "No row in dataframe reinsurance for origin year 2000",
+      fixed = TRUE)
+})
+
 test_that("xl_cashflow fast path preserves NULL colnames and dimnames", {
    history_nc <- matrix(c(0, 0, 100, 0), nrow = 2, ncol = 2)
    future_nc <- matrix(c(100, 50, 0, 0), nrow = 2, ncol = 2)

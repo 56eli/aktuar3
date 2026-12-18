@@ -731,18 +731,7 @@ plot_pools_overview <- function(pools,
    # pool sizes
    n_rc <- length(reserve_classes)
    n_dy <- start_of_tail - 2
-   #pool_sizes <- matrix(nrow = n_dy, ncol = n_rc)
-   df_pool_sizes <- data.frame(Reserve_class = factor(),
-                               Development_year = factor(),
-                               Observations = numeric())
-   for (rc in n_rc:1) {
-      for (dy in 1:n_dy) {
-         df_pool_sizes <- rbind(df_pool_sizes,
-                                data.frame(Reserve_class = factor(rc),
-                                           Development_year = factor(dy + 1),
-                                           Observations = NROW(pools[[1]][[rc + 1]][[dy]])))
-      }
-   }
+   df_pool_sizes <- .pools_overview_sizes(pools)
 
    # numbers of observations overview
    plot_obs_numbers <-
@@ -943,6 +932,45 @@ plot_pools_overview <- function(pools,
 }
 
 
+# Build the pool-size dataframe used by plot_pools_overview() without the
+# repeated rbind() growth in the double loop.
+.pools_overview_sizes <- function(pools) {
+   reserve_classes <- attr(pools, "reserve_classes")
+   start_of_tail <- attr(pools, "start_of_tail")
+   n_rc <- length(reserve_classes)
+   n_dy <- start_of_tail - 2
+
+   n_rows <- n_rc * n_dy
+   reserve_class_values <- rep(seq.int(n_rc, 1L), each = n_dy)
+   development_year_values <- rep(seq_len(n_dy) + 1L, times = n_rc)
+   observations <- integer(n_rows)
+   pos <- 0L
+   for (rc in seq.int(n_rc, 1L)) {
+      for (dy in seq_len(n_dy)) {
+         pos <- pos + 1L
+         observations[pos] <- NROW(pools[[1]][[rc + 1L]][[dy]])
+      }
+   }
+
+   # Keep the compact automatic row names and attribute order
+   # (names, row.names, class) of the previous rbind() loop; values, types,
+   # levels and attributes are identical() to it (raw serialization differs
+   # only in R's internal growable flag left by incremental rbind()).
+   structure(
+      list(
+         Reserve_class = factor(reserve_class_values,
+                                levels = as.character(seq.int(n_rc, 1L))),
+         Development_year = factor(development_year_values,
+                                   levels = as.character(seq_len(n_dy) + 1L)),
+         Observations = observations
+      ),
+      names = c("Reserve_class", "Development_year", "Observations"),
+      row.names = c(NA_integer_, -n_rows),
+      class = "data.frame"
+   )
+}
+
+
 #' Creating series of simulation results
 #'
 #' @description
@@ -1060,11 +1088,63 @@ sicr_series <- function(n,
       stop("Invalid entry in columns, see sicr function help to find the names of the output matrices")
    }
 
+   # Separate sicr() calls in the previous implementation would have used this
+   # call as the conditionCall of setup warnings and errors. Build the same
+   # language object so conditions stay identical.
+   series_condition_call <- quote(
+      sicr(n = 1,
+           large_claims_list = large_claims_list,
+           first_orig_year = first_orig_year,
+           last_orig_year = last_orig_year,
+           pools = pools,
+           indices = indices,
+           history = history,
+           exposure = exposure,
+           years_for_ibnr_pools = years_for_ibnr_pools,
+           active_annuities = active_annuities,
+           age_shift = age_shift,
+           mortality = mortality,
+           reinsurance = reinsurance,
+           seed = seed - 1 + realisation,
+           progress = FALSE,
+           summary = FALSE,
+           detailed_export = TRUE)
+   )
+
+   # Prepare the deterministic simulation setup once for all realisations.
+   # Public signatures stay unchanged; each realisation still sets the seed
+   # seed - 1 + realisation before running the sampling core.
+   prepared <- .sicr_prepare(
+      large_claims_list = large_claims_list,
+      first_orig_year = first_orig_year,
+      last_orig_year = last_orig_year,
+      pools = pools,
+      indices = indices,
+      history = history,
+      exposure = exposure,
+      years_for_ibnr_pools = years_for_ibnr_pools,
+      active_annuities = active_annuities,
+      age_shift = age_shift,
+      mortality = mortality,
+      reinsurance = reinsurance,
+      condition_call = series_condition_call
+   )
+
    # Initialize A_list to save each sim_result
    A_list <- list()
 
    start_time <- Sys.time() # set start time to predict remaining time
+   iteration <- 0L
    for (realisation in 1:n) {
+      iteration <- iteration + 1L
+      if (iteration > 1L && length(prepared$warning_conditions) > 0L) {
+         # Separate sicr() calls would repeat setup warnings for every
+         # realisation; replay the original conditions to keep the previous
+         # warning sequence (including conditionCall).
+         for (warning_condition in prepared$warning_conditions) {
+            warning(warning_condition)
+         }
+      }
       duration <- Sys.time() - start_time
       if (progress) {
          cat("\r", # print progress
@@ -1084,23 +1164,12 @@ sicr_series <- function(n,
 
       # simulate
       sim_result <-
-         sicr(n = 1,
-              large_claims_list = large_claims_list,
-              first_orig_year = first_orig_year,
-              last_orig_year = last_orig_year,
-              pools = pools,
-              indices = indices,
-              history = history,
-              exposure = exposure,
-              years_for_ibnr_pools = years_for_ibnr_pools,
-              active_annuities = active_annuities,
-              age_shift = age_shift,
-              mortality = mortality,
-              reinsurance = reinsurance,
-              seed = seed - 1 + realisation,
-              progress = FALSE,
-              summary = FALSE,
-              detailed_export = TRUE)
+         .sicr_simulate(prepared = prepared,
+                        n = 1,
+                        seed = seed - 1 + realisation,
+                        progress = FALSE,
+                        summary = FALSE,
+                        detailed_export = TRUE)
 
       # reduce to known claims if desired and reduce to desired matrices
       max_index <- ifelse(drop_ibnr_claims,

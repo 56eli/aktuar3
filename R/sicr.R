@@ -128,6 +128,48 @@ sicr <- function(n,
                  summary = TRUE,
                  detailed_export = FALSE) {
 
+   prepared <- .sicr_prepare(
+      large_claims_list = large_claims_list,
+      first_orig_year = first_orig_year,
+      last_orig_year = last_orig_year,
+      pools = pools,
+      indices = indices,
+      history = history,
+      exposure = exposure,
+      years_for_ibnr_pools = years_for_ibnr_pools,
+      active_annuities = active_annuities,
+      age_shift = age_shift,
+      mortality = mortality,
+      reinsurance = reinsurance,
+      condition_call = sys.call()
+   )
+   .sicr_simulate(
+      prepared = prepared,
+      n = n,
+      seed = seed,
+      progress = progress,
+      summary = summary,
+      detailed_export = detailed_export
+   )
+}
+
+.sicr_prepare <- function(large_claims_list,
+                          first_orig_year,
+                          last_orig_year,
+                          pools,
+                          indices,
+                          history,
+                          exposure = NULL,
+                          years_for_ibnr_pools = NULL,
+                          active_annuities = NULL,
+                          age_shift = NULL,
+                          mortality = NULL,
+                          reinsurance = NULL,
+                          condition_call = NULL) {
+
+   warning_conditions <- list()
+   result <- withCallingHandlers({
+
 
    ##### ---------- INITIATE NECESSARY OBJECTS - Part 1 ---------- #####
    # ----- Number of known claims and dev years -----
@@ -185,6 +227,258 @@ sicr <- function(n,
                             output = "sample_size")
       }
    }
+
+   ##### check for extra calculations #####
+   include_active_annuities <- !any(is.null(active_annuities),
+                                    is.null(age_shift),
+                                    is.null(mortality))
+
+   include_future_annuities <- !any(is.null(pool_of_annuities),
+                                    is.null(age_shift),
+                                    is.null(mortality))
+
+   include_ibnr <- NROW(ibnr_list) != 0
+
+   include_reinsurance <- !any(is.null(reinsurance),
+                               is.null(history))
+
+
+   ##### check data #####
+   # active annuities
+   if (!active_annuities_ok(active_annuities, last_orig_year)) {
+      stop(simpleError("Dataframe active_annuities is not valid.",
+                       call = condition_call))
+   }
+
+
+   # pool of annuities
+   if (!pool_of_annuities_ok(pool_of_annuities)) {
+      stop(simpleError("Dataframe pool_of_annuities is not valid.",
+                       call = condition_call))
+   }
+
+
+   # mortality
+   if (!mortality_ok(mortality)) {
+      stop(simpleError("Dataframe mortality is not valid.",
+                       call = condition_call))
+   }
+
+
+   # age_shift
+   if (!age_shift_ok(age_shift)) {
+      stop(simpleError("Dataframe age_shift is not valid.",
+                       call = condition_call))
+   }
+
+
+   # exposure
+   if (!exposure_ok(exposure, first_orig_year, last_orig_year)) {
+      stop(simpleError("Dataframe exposure is not valid.",
+                       call = condition_call))
+   }
+
+
+   # indices
+   if (!indices_ok(indices, first_orig_year, last_orig_year)) {
+      stop(simpleError("Dataframe indices is not valid.",
+                       call = condition_call))
+   }
+
+
+   # reinsurance
+   if (!reinsurance_ok(reinsurance, indices, first_orig_year, last_orig_year)) {
+      stop(simpleError("Dataframe reinsurance is not valid.",
+                       call = condition_call))
+   }
+
+
+   # check if pools' attributes correspond to large_claims_list's attributes
+   if (!all(attr(pools, "index_year") == attr(large_claims_list, "index_year"),
+            attr(pools, "reserve_classes") == attr(large_claims_list, "reserve_classes"))) {
+      warning(simpleWarning("One of the attributes index_year or reserve_classes doesn't match between pools and large_claims_list.
+              Maybe the pools were generated with different parameters.
+              This may lead to wrong results.", call = condition_call))
+   }
+
+
+   active_annuities_payments <- NULL
+   active_annuities_probabilities <- NULL
+   future_annuities_payments <- NULL
+   future_annuities_probabilities <- NULL
+   xl_indices_per_claim <- NULL
+   ibnr_xl_indices_per_claim <- NULL
+   xl_state <- NULL
+   quota_share_known <- NULL
+   quota_share_ibnr <- NULL
+
+
+   # ----- objects for active annuities -----
+   if (include_active_annuities) {
+      # filter active annuities to those belonging to large claims
+      active_annuities <- active_annuities[active_annuities$Claim_id %in% large_claims_list$Claim_id,]
+
+      # if no annuity is left, active annuities are excluded from this procedure
+      if (NROW(active_annuities) == 0) {include_active_annuities <- FALSE} else {
+         # generate the necessary objects
+         active_annuities_payments <- generate_annuity_payments(annuities = active_annuities,
+                                                                last_orig_year = last_orig_year)
+         active_annuities_probabilities <- generate_annuity_probabilities(annuities = active_annuities,
+                                                                          age_shift = age_shift,
+                                                                          mortality = mortality)
+      }
+   }
+
+   # ----- objects for future annuities -----
+   if (include_future_annuities) {
+      # generate objects for the calculation of future annuities
+      future_annuities_payments <- generate_annuity_payments(annuities = pool_of_annuities,
+                                                             last_orig_year = last_orig_year,
+                                                             indices = indices,
+                                                             future_annuities = TRUE)
+      future_annuities_probabilities <- generate_annuity_probabilities(annuities = pool_of_annuities,
+                                                                       age_shift = age_shift,
+                                                                       mortality = mortality)
+   }
+
+
+   # ----- objects for reinsurance -----
+   xl_state <- NULL
+   if (include_reinsurance) {
+      xl_indices_per_claim <- generate_xl_indices_per_claim(claims_list = large_claims_list,
+                                                            reinsurance = reinsurance,
+                                                            indices = indices,
+                                                            first_orig_year = first_orig_year,
+                                                            last_orig_year = last_orig_year)
+      xl_state <- .xl_prepare_state(history = history,
+                                    claims_list = large_claims_list,
+                                    reinsurance = reinsurance,
+                                    xl_indices_per_claim = xl_indices_per_claim)
+      if (include_ibnr) {
+         ibnr_xl_indices_per_claim <- generate_xl_indices_per_claim(
+            claims_list = data.frame(Origin_year = ibnr_list$Origin_year,
+                                     Claim_id = paste0("IBNR", 1:NROW(ibnr_list))),
+            reinsurance = reinsurance,
+            indices = indices,
+            first_orig_year = first_orig_year,
+            last_orig_year = last_orig_year)
+      }
+   }
+
+   # ----- constant transition factors for future calendar years -----
+   future_transition_factors <- tail(indices$Transition_factor, 250)
+
+
+   if (include_reinsurance) {
+      quota_share_known <-
+         reinsurance$Quota_share[match(large_claims_list$Origin_year,
+                                       reinsurance$Origin_year)]
+      if (include_ibnr) {
+         quota_share_ibnr <-
+            reinsurance$Quota_share[match(ibnr_list$Origin_year,
+                                          reinsurance$Origin_year)]
+      }
+   }
+   if (include_ibnr) {
+      ibnr_count <- NROW(ibnr_list)
+   }
+
+   # ----- work matrices and accumulators for the simulation -----
+   # Only the layers that are actually returned are kept. The 12-layer state
+   # array is replaced by per-year vectors and 2D matrices; detailed layers are
+   # accumulated only when detailed_export is requested.
+   used_columns <- min(250L,
+                       max(as.integer(end_of_tail),
+                           if (include_active_annuities) 130L else 0L,
+                           if (include_future_annuities)
+                              as.integer(end_of_tail) + 129L else 0L))
+   used_col_seq <- seq_len(used_columns)
+   initial_reserve_class <- as.numeric(large_claims_list$Exit_reserve_class)
+   initial_dev_year <- as.numeric(large_claims_list$Dev_year_since_large)
+   list(
+      claims_count = claims_count,
+      ibnr_count = ibnr_count,
+      hist_dev_years_count = hist_dev_years_count,
+      dev_years_count = dev_years_count,
+      history = history,
+      start_of_tail = start_of_tail,
+      end_of_tail = end_of_tail,
+      number_of_reserve_classes = number_of_reserve_classes,
+      pools_as_matrix = pools_as_matrix,
+      pool_lookup_start = pool_lookup_start,
+      pool_lookup_size = pool_lookup_size,
+      ibnr_list = ibnr_list,
+      ibnr_pools = ibnr_pools,
+      large_claims_list = large_claims_list,
+      first_orig_year = first_orig_year,
+      last_orig_year = last_orig_year,
+      indices = indices,
+      reinsurance = reinsurance,
+      include_active_annuities = include_active_annuities,
+      include_future_annuities = include_future_annuities,
+      include_ibnr = include_ibnr,
+      include_reinsurance = include_reinsurance,
+      active_annuities = active_annuities,
+      active_annuities_payments = active_annuities_payments,
+      active_annuities_probabilities = active_annuities_probabilities,
+      future_annuities_payments = future_annuities_payments,
+      future_annuities_probabilities = future_annuities_probabilities,
+      xl_indices_per_claim = xl_indices_per_claim,
+      ibnr_xl_indices_per_claim = ibnr_xl_indices_per_claim,
+      xl_state = xl_state,
+      future_transition_factors = future_transition_factors,
+      used_columns = used_columns,
+      used_col_seq = used_col_seq,
+      initial_reserve_class = initial_reserve_class,
+      initial_dev_year = initial_dev_year,
+      quota_share_known = quota_share_known,
+      quota_share_ibnr = quota_share_ibnr
+   )
+   }, warning = function(w) {
+      warning_conditions[[length(warning_conditions) + 1L]] <<- w
+   })
+   result$warning_conditions <- warning_conditions
+   result
+}
+
+.sicr_simulate <- function(prepared, n, seed, progress, summary, detailed_export) {
+   claims_count <- prepared$claims_count
+   ibnr_count <- prepared$ibnr_count
+   hist_dev_years_count <- prepared$hist_dev_years_count
+   dev_years_count <- prepared$dev_years_count
+   history <- prepared$history
+   start_of_tail <- prepared$start_of_tail
+   end_of_tail <- prepared$end_of_tail
+   number_of_reserve_classes <- prepared$number_of_reserve_classes
+   pools_as_matrix <- prepared$pools_as_matrix
+   pool_lookup_start <- prepared$pool_lookup_start
+   pool_lookup_size <- prepared$pool_lookup_size
+   ibnr_list <- prepared$ibnr_list
+   ibnr_pools <- prepared$ibnr_pools
+   large_claims_list <- prepared$large_claims_list
+   first_orig_year <- prepared$first_orig_year
+   last_orig_year <- prepared$last_orig_year
+   indices <- prepared$indices
+   reinsurance <- prepared$reinsurance
+   include_active_annuities <- prepared$include_active_annuities
+   include_future_annuities <- prepared$include_future_annuities
+   include_ibnr <- prepared$include_ibnr
+   include_reinsurance <- prepared$include_reinsurance
+   active_annuities <- prepared$active_annuities
+   active_annuities_payments <- prepared$active_annuities_payments
+   active_annuities_probabilities <- prepared$active_annuities_probabilities
+   future_annuities_payments <- prepared$future_annuities_payments
+   future_annuities_probabilities <- prepared$future_annuities_probabilities
+   xl_indices_per_claim <- prepared$xl_indices_per_claim
+   ibnr_xl_indices_per_claim <- prepared$ibnr_xl_indices_per_claim
+   xl_state <- prepared$xl_state
+   future_transition_factors <- prepared$future_transition_factors
+   used_columns <- prepared$used_columns
+   used_col_seq <- prepared$used_col_seq
+   initial_reserve_class <- prepared$initial_reserve_class
+   initial_dev_year <- prepared$initial_dev_year
+   quota_share_known <- prepared$quota_share_known
+   quota_share_ibnr <- prepared$quota_share_ibnr
 
    ##### ---------- INITIATE ADDITIONAL FUNCTIONS ---------- #####
    sample_next_year <- function(classes_vector_before, dev_year_vector_before) {
@@ -298,75 +592,6 @@ sicr <- function(n,
    }
 
 
-   ##### check for extra calculations #####
-   include_active_annuities <- !any(is.null(active_annuities),
-                                    is.null(age_shift),
-                                    is.null(mortality))
-
-   include_future_annuities <- !any(is.null(pool_of_annuities),
-                                    is.null(age_shift),
-                                    is.null(mortality))
-
-   include_ibnr <- NROW(ibnr_list) != 0
-
-   include_reinsurance <- !any(is.null(reinsurance),
-                               is.null(history))
-
-
-   ##### check data #####
-   # active annuities
-   if (!active_annuities_ok(active_annuities, last_orig_year)) {
-      stop("Dataframe active_annuities is not valid.")
-   }
-
-
-   # pool of annuities
-   if (!pool_of_annuities_ok(pool_of_annuities)) {
-      stop("Dataframe pool_of_annuities is not valid.")
-   }
-
-
-   # mortality
-   if (!mortality_ok(mortality)) {
-      stop("Dataframe mortality is not valid.")
-   }
-
-
-   # age_shift
-   if (!age_shift_ok(age_shift)) {
-      stop("Dataframe age_shift is not valid.")
-   }
-
-
-   # exposure
-   if (!exposure_ok(exposure, first_orig_year, last_orig_year)) {
-      stop("Dataframe exposure is not valid.")
-   }
-
-
-   # indices
-   if (!indices_ok(indices, first_orig_year, last_orig_year)) {
-      stop("Dataframe indices is not valid.")
-   }
-
-
-   # reinsurance
-   if (!reinsurance_ok(reinsurance, indices, first_orig_year, last_orig_year)) {
-      stop("Dataframe reinsurance is not valid.")
-   }
-
-
-   # check if pools' attributes correspond to large_claims_list's attributes
-   if (!all(attr(pools, "index_year") == attr(large_claims_list, "index_year"),
-            attr(pools, "reserve_classes") == attr(large_claims_list, "reserve_classes"))) {
-      warning("One of the attributes index_year or reserve_classes doesn't match between pools and large_claims_list.
-              Maybe the pools were generated with different parameters.
-              This may lead to wrong results.")
-   }
-
-   set.seed(seed)
-
-
    ##### ---------- INITIATE NECESSARY OBJECTS ---------- #####
 
    # ----- Objects to save sums over realisations -----
@@ -374,7 +599,6 @@ sicr <- function(n,
                                  dim = c(claims_count, 250))
 
    if (include_ibnr) {
-      ibnr_count <- NROW(ibnr_list)
       ibnr_array <- ibnr_reinsurance_xl_array <- array(data = 0,
                                                        dim = c(ibnr_count, 250))}
 
@@ -382,74 +606,6 @@ sicr <- function(n,
    # ----- results vector to calculate standard error and confidence interval -----
    gross_results <- numeric(n)
    reinsurance_results <- numeric(n)
-
-   # ----- objects for active annuities -----
-   if (include_active_annuities) {
-      # filter active annuities to those belonging to large claims
-      active_annuities <- active_annuities[active_annuities$Claim_id %in% large_claims_list$Claim_id,]
-
-      # if no annuity is left, active annuities are excluded from this procedure
-      if (NROW(active_annuities) == 0) {include_active_annuities <- FALSE} else {
-         # generate the necessary objects
-         active_annuities_payments <- generate_annuity_payments(annuities = active_annuities,
-                                                                last_orig_year = last_orig_year)
-         active_annuities_probabilities <- generate_annuity_probabilities(annuities = active_annuities,
-                                                                          age_shift = age_shift,
-                                                                          mortality = mortality)
-      }
-   }
-
-   # ----- objects for future annuities -----
-   if (include_future_annuities) {
-      # generate objects for the calculation of future annuities
-      future_annuities_payments <- generate_annuity_payments(annuities = pool_of_annuities,
-                                                             last_orig_year = last_orig_year,
-                                                             indices = indices,
-                                                             future_annuities = TRUE)
-      future_annuities_probabilities <- generate_annuity_probabilities(annuities = pool_of_annuities,
-                                                                       age_shift = age_shift,
-                                                                       mortality = mortality)
-   }
-
-
-   # ----- objects for reinsurance -----
-   xl_state <- NULL
-   if (include_reinsurance) {
-      xl_indices_per_claim <- generate_xl_indices_per_claim(claims_list = large_claims_list,
-                                                            reinsurance = reinsurance,
-                                                            indices = indices,
-                                                            first_orig_year = first_orig_year,
-                                                            last_orig_year = last_orig_year)
-      xl_state <- .xl_prepare_state(history = history,
-                                    claims_list = large_claims_list,
-                                    reinsurance = reinsurance,
-                                    xl_indices_per_claim = xl_indices_per_claim)
-      if (include_ibnr) {
-         ibnr_xl_indices_per_claim <- generate_xl_indices_per_claim(
-            claims_list = data.frame(Origin_year = ibnr_list$Origin_year,
-                                     Claim_id = paste0("IBNR", 1:NROW(ibnr_list))),
-            reinsurance = reinsurance,
-            indices = indices,
-            first_orig_year = first_orig_year,
-            last_orig_year = last_orig_year)
-      }
-   }
-
-   # ----- constant transition factors for future calendar years -----
-   future_transition_factors <- tail(indices$Transition_factor, 250)
-
-   # ----- work matrices and accumulators for the simulation -----
-   # Only the layers that are actually returned are kept. The 12-layer state
-   # array is replaced by per-year vectors and 2D matrices; detailed layers are
-   # accumulated only when detailed_export is requested.
-   used_columns <- min(250L,
-                       max(as.integer(end_of_tail),
-                           if (include_active_annuities) 130L else 0L,
-                           if (include_future_annuities)
-                              as.integer(end_of_tail) + 129L else 0L))
-   used_col_seq <- seq_len(used_columns)
-   initial_reserve_class <- as.numeric(large_claims_list$Exit_reserve_class)
-   initial_dev_year <- as.numeric(large_claims_list$Dev_year_since_large)
 
    claim_realisation <- matrix(0, nrow = claims_count, ncol = used_columns)
    active_realisation <- matrix(0, nrow = claims_count, ncol = used_columns)
@@ -473,6 +629,8 @@ sicr <- function(n,
       random_sampling_index_accum <-
          matrix(0, nrow = claims_count, ncol = 250)
    }
+
+   set.seed(seed)
 
 
    # ----- progress bar and time stop -----
@@ -712,13 +870,13 @@ sicr <- function(n,
       if (include_reinsurance) {
          output[ibnr_rows, , 6] <- ibnr_reinsurance_xl_array
          output[ibnr_rows, , 7] <- output[ibnr_rows, , 1] *
-            reinsurance$Quota_share[match(ibnr_list$Origin_year, reinsurance$Origin_year)]
+            quota_share_ibnr
       }
    }
    output[1:claims_count, , 6] <- reinsurance_xl_array
    if (include_reinsurance) {
       output[1:claims_count, , 7] <- output[1:claims_count, , 1] *
-         reinsurance$Quota_share[match(large_claims_list$Origin_year, reinsurance$Origin_year)]
+         quota_share_known
    }
    output[, , 2] <- output[, , 6] + output[, , 7]
 
@@ -774,6 +932,7 @@ sicr <- function(n,
    return(output)
 
 }
+
 
 
 #' Simplified version of sicr
