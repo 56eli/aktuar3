@@ -966,6 +966,11 @@ attach_future_annuities <- function(extended_claims_data, pool_of_annuities = NU
             setdiff(names(attributes(extended_claims_data)),
                     c("row.names", "names"))]
          result <- extended_claims_data
+         # dplyr left_join gleicht die Schluesseltypen an: ganzzahlige
+         # Calendar_year wird bei double Entering_year auf double gehoben.
+         if (is.integer(ext_year) && is.double(pool_year)) {
+            result$Calendar_year <- as.double(result$Calendar_year)
+         }
          hit <- !is.na(matched)
          for (i in 1:5) {
             values <- numeric(length(ext_claim))

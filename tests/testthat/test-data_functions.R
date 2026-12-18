@@ -325,6 +325,33 @@ test_that("attach_future_annuities deckt Reihenfolge, Warnung, leere Faelle und 
    small_attached <- attach_future_annuities(small_ext, small_pool)
    expect_identical(small_attached$New_annuity_1, c(2, 0, 1))
 
+   # gemischte Jahrestypen: dplyr left_join hebt integer Calendar_year bei
+   # double Entering_year auf double (und laesst double double bleiben)
+   mixed_ext <- data.frame(Claim_id = c("A","A","B"),
+                           Calendar_year = c(2009L, 2010L, 2011L),
+                           stringsAsFactors = FALSE)
+   mixed_pool <- data.frame(Claim_id = c("A","A"),
+                            Entering_year = c(2009, 2010),
+                            stringsAsFactors = FALSE)
+   attached_mixed <- attach_future_annuities(mixed_ext, mixed_pool)
+   expect_identical(golden_hash(attached_mixed),
+                    "a646cd9ad383456e7920e555cda9224c")
+   expect_identical(typeof(attached_mixed$Calendar_year), "double")
+   expect_identical(typeof(attr(attached_mixed, "pool_of_annuities")$Entering_year),
+                    "double")
+
+   mixed_ext_dbl <- mixed_ext
+   mixed_ext_dbl$Calendar_year <- as.double(mixed_ext_dbl$Calendar_year)
+   mixed_pool_int <- data.frame(Claim_id = c("A","A"),
+                                Entering_year = c(2009L, 2010L),
+                                stringsAsFactors = FALSE)
+   attached_mixed_rev <- attach_future_annuities(mixed_ext_dbl, mixed_pool_int)
+   expect_identical(golden_hash(attached_mixed_rev),
+                    "2cbc27a17e0e1a5dce878deb702f5d57")
+   expect_identical(typeof(attached_mixed_rev$Calendar_year), "double")
+   expect_identical(typeof(attr(attached_mixed_rev, "pool_of_annuities")$Entering_year),
+                    "integer")
+
    p6 <- data.frame(Claim_id = rep("A", 7), Entering_year = rep(2009L, 7),
                     Annuity_id = letters[1:7], stringsAsFactors = FALSE)
    warning_messages <- character()
