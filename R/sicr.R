@@ -511,19 +511,78 @@ sicr <- function(n,
    }
 
 
+   ibnr_sample_cache <- new.env(parent = emptyenv())
+
    sample_ibnr <- function(gross_result_known_claims) {
-      ### initialize functions
-      # this function returns the payments vector of a chosen historic ibnr claim (history and sampled future)
-      non_vec_history <- function(shift, index) {
-         return(c(rep(0, shift),
-                  history[index,],
-                  gross_result_known_claims[index,])[seq(dev_years_count)])
+      cache <- ibnr_sample_cache
+      # Cache metadata derived from the prepared objects; identical() guards
+      # invalidate it exactly when an input changes.
+      if (!exists("meta_ready", envir = cache, inherits = FALSE) ||
+          !identical(cache$ibnr_list, ibnr_list) ||
+          !identical(cache$first_orig_year, first_orig_year) ||
+          !identical(cache$last_orig_year, last_orig_year) ||
+          !identical(cache$hist_dev_years_count, hist_dev_years_count) ||
+          !identical(cache$dev_years_count, dev_years_count)) {
+         dev_years <- ibnr_list$Dev_year_of_growing_large
+         cache$ibnr_list <- ibnr_list
+         cache$first_orig_year <- first_orig_year
+         cache$last_orig_year <- last_orig_year
+         cache$hist_dev_years_count <- hist_dev_years_count
+         cache$dev_years_count <- dev_years_count
+         cache$n_ibnr <- NROW(ibnr_list)
+         cache$orig_year_ibnr <- ibnr_list$Origin_year
+         cache$leading_zeros <- ibnr_list$Origin_year - first_orig_year +
+            dev_years - 1
+         cache$future_cols <- (dev_years_count - 249L):dev_years_count
+         cache$future_contig <- identical(
+            cache$future_cols,
+            seq.int(hist_dev_years_count + 1L, dev_years_count)
+         )
+         n_future <- length(cache$future_cols)
+         leading_zeros <- cache$leading_zeros
+         cache$leading_zeros_ok <- is.numeric(leading_zeros) &&
+            length(leading_zeros) == cache$n_ibnr &&
+            !anyNA(leading_zeros) && all(leading_zeros >= 1) &&
+            all(leading_zeros == floor(leading_zeros)) &&
+            all(leading_zeros <= dev_years_count)
+         cache$lzf_mask <- NULL
+         if (isTRUE(cache$leading_zeros_ok)) {
+            lzf <- as.integer(pmin(pmax(leading_zeros -
+                                           hist_dev_years_count, 0),
+                                   n_future))
+            if (any(lzf > 0L)) {
+               rr <- rep(seq_len(cache$n_ibnr), times = lzf)
+               cc <- sequence(lzf)
+               cache$lzf_mask <- cbind(rr, cc)
+            }
+         }
+         cache$history_cols <- seq(hist_dev_years_count)
+         cache$row_names <- paste0("IBNR", 1:cache$n_ibnr)
+         cache$col_names <- first_orig_year:(last_orig_year + 250)
+         cache$claims_ready <- FALSE
+         cache$meta_ready <- TRUE
       }
-
-      # Vectorized version
-      vec_history <- Vectorize(non_vec_history,
-                               vectorize.args = c("shift", "index"))
-
+      if (!exists("factor_ready", envir = cache, inherits = FALSE) ||
+          !identical(cache$indices, indices)) {
+         cache$factor_lookup <- FALSE
+         ind <- indices
+         cy <- ind$Calendar_year
+         if (is.numeric(cy) && length(cy) > 0L && !anyNA(cy) &&
+             all(is.finite(cy)) && all(cy == floor(cy)) &&
+             !anyDuplicated(cy) &&
+             is.numeric(ind$Transition_factor) &&
+             length(ind$Transition_factor) == length(cy) &&
+             is.null(names(ind$Transition_factor))) {
+            rng <- range(cy)
+            if (length(cy) == rng[2] - rng[1] + 1L) {
+               cache$factor_offset <- as.numeric(rng[1])
+               cache$factors <- ind$Transition_factor[order(cy)]
+               cache$factor_lookup <- TRUE
+            }
+         }
+         cache$indices <- indices
+         cache$factor_ready <- TRUE
+      }
 
       # sample indices of historic claims which became large at the same development year as in ibnr_list
       ibnr_indices <- sapply(ibnr_list$Dev_year_of_growing_large,
@@ -532,41 +591,124 @@ sicr <- function(n,
 
 
       # generating ibnr payments
-      shift <- ibnr_list$Origin_year - large_claims_list$Origin_year[ibnr_indices]
-      ibnr_payments <- t(vec_history(shift = shift,
-                                     index = ibnr_indices))
-      rownames(ibnr_payments) <- paste0("IBNR", 1:NROW(ibnr_list))
-      colnames(ibnr_payments) <- first_orig_year:(last_orig_year + 250)
+      shift <- cache$orig_year_ibnr -
+         large_claims_list$Origin_year[ibnr_indices]
+      ungueltig <- !is.numeric(shift) ||
+         length(shift) != NROW(ibnr_list) || anyNA(shift) ||
+         any(!is.finite(shift)) || any(shift < 0) ||
+         any(shift != floor(shift))
+      if (ungueltig) {
+         # this function returns the payments vector of a chosen historic ibnr claim (history and sampled future)
+         non_vec_history <- function(shift, index) {
+            return(c(rep(0, shift),
+                     history[index,],
+                     gross_result_known_claims[index,])[seq(dev_years_count)])
+         }
+         vec_history <- Vectorize(non_vec_history,
+                                  vectorize.args = c("shift", "index"))
+         ibnr_payments <- t(vec_history(shift = shift,
+                                        index = ibnr_indices))
+      } else {
+         n_ibnr <- length(shift)
+         ibnr_payments <- matrix(0, nrow = n_ibnr,
+                                 ncol = dev_years_count)
+         for (i in seq_len(n_ibnr)) {
+            s <- shift[[i]]
+            idx <- ibnr_indices[[i]]
+            if (s < dev_years_count) {
+               h_end <- min(dev_years_count, s + hist_dev_years_count)
+               if (s + 1L <= h_end) {
+                  ibnr_payments[i, (s + 1L):h_end] <-
+                     history[idx, seq_len(h_end - s)]
+               }
+               g_start <- s + hist_dev_years_count + 1L
+               if (g_start <= dev_years_count) {
+                  ibnr_payments[i, g_start:dev_years_count] <-
+                     gross_result_known_claims[idx,
+                        seq_len(dev_years_count - g_start + 1L)]
+               }
+            }
+         }
+      }
+      rownames(ibnr_payments) <- cache$row_names
+      colnames(ibnr_payments) <- cache$col_names
 
 
       # indexating nonzero matrix cells
-      nonzero <- which(ibnr_payments != 0, arr.ind = TRUE)
-      new_cal_years <- first_orig_year - 1 + nonzero[,2]
-      original_cal_years <- new_cal_years - shift[nonzero[,1]]
-      ibnr_payments[nonzero] <- apply_index(payments = ibnr_payments[nonzero],
-                                            original_cal_years = original_cal_years,
-                                            new_cal_years = new_cal_years,
-                                            indices = indices)
+      nonzero <- which(ibnr_payments != 0)
+      if (length(nonzero) > 0L) {
+         ip_nrow <- nrow(ibnr_payments)
+         nonzero_col <- (nonzero - 1L) %/% ip_nrow + 1L
+         nonzero_row <- (nonzero - 1L) %% ip_nrow + 1L
+         new_cal_years <- first_orig_year - 1 + nonzero_col
+         original_cal_years <- new_cal_years - shift[nonzero_row]
+         use_direct <- isTRUE(cache$factor_lookup) && !ungueltig &&
+            is.numeric(first_orig_year) && length(first_orig_year) == 1L &&
+            is.finite(first_orig_year) &&
+            first_orig_year == floor(first_orig_year)
+         if (use_direct) {
+            offset <- cache$factor_offset
+            factors <- cache$factors
+            nf <- length(factors)
+            idx_new <- new_cal_years - offset + 1
+            idx_old <- original_cal_years - offset + 1
+            if (anyNA(idx_new) || anyNA(idx_old) ||
+                any(idx_new < 1 | idx_new > nf |
+                    idx_old < 1 | idx_old > nf)) {
+               use_direct <- FALSE
+            } else {
+               index_ratio <- factors[idx_new] / factors[idx_old]
+            }
+         }
+         if (use_direct) {
+            ibnr_payments[nonzero] <-
+               ibnr_payments[nonzero] * index_ratio
+         } else {
+            ibnr_payments[nonzero] <- apply_index(
+               payments = ibnr_payments[nonzero],
+               original_cal_years = original_cal_years,
+               new_cal_years = new_cal_years,
+               indices = indices)
+         }
+      }
 
       # setting all payments as small claim to 0
-      leading_zeros <- ibnr_list$Origin_year - first_orig_year + ibnr_list$Dev_year_of_growing_large - 1
-      ibnr_large_claim_payments <- ibnr_payments
-      for (current_row in seq(nrow(ibnr_large_claim_payments))) {
-         ibnr_large_claim_payments[current_row, seq(leading_zeros[current_row])] <- 0
+      leading_zeros <- cache$leading_zeros
+      future_cols <- cache$future_cols
+      ibnr_future_payments <- ibnr_payments[, future_cols, drop = FALSE]
+      if (isTRUE(cache$future_contig) && isTRUE(cache$leading_zeros_ok)) {
+         ibnr_large_claim_payments <- ibnr_future_payments
+         if (!is.null(cache$lzf_mask)) {
+            ibnr_large_claim_payments[cache$lzf_mask] <- 0
+         }
+      } else {
+         ibnr_large_claim_payments <- ibnr_payments
+         for (current_row in seq(nrow(ibnr_large_claim_payments))) {
+            ibnr_large_claim_payments[current_row,
+               seq(leading_zeros[current_row])] <- 0
+         }
+         ibnr_large_claim_payments <-
+            ibnr_large_claim_payments[, future_cols, drop = FALSE]
       }
-      ibnr_large_claim_payments <- t(tail(t(ibnr_large_claim_payments), 250))
 
 
       # generating xl reinsurance share
       if (include_reinsurance) {
-         ibnr_reinsurance <- xl_cashflow(future_payments = t(tail(t(ibnr_payments), 250)),
-                                         # instead of a claims_list, only Origin_year and Claim_id is needed
-                                         claims_list = data.frame(Origin_year = ibnr_list$Origin_year,
-                                                                  Claim_id = rownames(ibnr_payments)),
-                                         history = ibnr_payments[, seq(hist_dev_years_count), drop = FALSE],
-                                         reinsurance = reinsurance,
-                                         indices = indices,
-                                         xl_indices_per_claim = ibnr_xl_indices_per_claim)
+         if (!isTRUE(cache$claims_ready)) {
+            cache$claims_list <- data.frame(
+               Origin_year = cache$orig_year_ibnr,
+               Claim_id = cache$row_names
+            )
+            cache$claims_ready <- TRUE
+         }
+         ibnr_reinsurance <- xl_cashflow(
+            future_payments = ibnr_future_payments,
+            # instead of a claims_list, only Origin_year and Claim_id is needed
+            claims_list = cache$claims_list,
+            history = ibnr_payments[, cache$history_cols, drop = FALSE],
+            reinsurance = reinsurance,
+            indices = indices,
+            xl_indices_per_claim = ibnr_xl_indices_per_claim)
       } else ibnr_reinsurance <- matrix(0, nrow(ibnr_list), 250)
 
       return(list("ibnr_large_claim_payments" = ibnr_large_claim_payments,
@@ -617,15 +759,16 @@ sicr <- function(n,
    active_accum <- matrix(0, nrow = claims_count, ncol = 250)
    future_accum <- matrix(0, nrow = claims_count, ncol = 250)
 
+   tail_years_count <- as.integer(end_of_tail)
    if (include_future_annuities || detailed_export) {
       future_annuities_indices <-
-         array(0, dim = c(claims_count, end_of_tail, 5))
+         matrix(0, nrow = claims_count, ncol = 5L * tail_years_count)
    }
    if (detailed_export) {
       reserve_class_accum <- matrix(0, nrow = claims_count, ncol = 250)
       dev_year_accum <- matrix(0, nrow = claims_count, ncol = 250)
       future_annuities_indices_accum <-
-         array(0, dim = c(claims_count, end_of_tail, 5))
+         matrix(0, nrow = claims_count, ncol = 5L * tail_years_count)
       random_sampling_index_accum <-
          matrix(0, nrow = claims_count, ncol = 250)
    }
@@ -668,16 +811,18 @@ sicr <- function(n,
          claim_realisation[, year] <-
             known_claims_one_year[, 1] * future_transition_factors[year]
          if (include_future_annuities || detailed_export) {
-            future_annuities_indices[, year, ] <- known_claims_one_year[, 3:7]
+            future_annuities_indices[, tail_years_count * 0:4 + year] <-
+               known_claims_one_year[, 3:7, drop = FALSE]
          }
          if (detailed_export) {
             reserve_class_accum[, year] <-
                reserve_class_accum[, year] + current_reserve_class
             dev_year_accum[, year] <-
                dev_year_accum[, year] + current_dev_year
-            future_annuities_indices_accum[, year, ] <-
-               future_annuities_indices_accum[, year, ] +
-               known_claims_one_year[, 3:7]
+            future_annuities_indices_accum[, tail_years_count * 0:4 + year] <-
+               future_annuities_indices_accum[, tail_years_count * 0:4 + year,
+                                              drop = FALSE] +
+               known_claims_one_year[, 3:7, drop = FALSE]
             random_sampling_index_accum[, year] <-
                random_sampling_index_accum[, year] + known_claims_one_year[, 8]
          }
@@ -707,26 +852,81 @@ sicr <- function(n,
 
       # roll out future annuities
       if (include_future_annuities) {
-         positive_indices <- which(future_annuities_indices > 0, arr.ind = TRUE)
-         if (NROW(positive_indices) > 0) {
-            for (i in 1:NROW(positive_indices)) {
-               current_row <- positive_indices[i,1]
-               current_column <- positive_indices[i,2]
-               current_matrix <- positive_indices[i,3]
-               index <- future_annuities_indices[current_row, current_column, current_matrix]
-               future_realisation[current_row, current_column:(current_column + 129)] <-
-                  future_realisation[current_row, current_column:(current_column + 129)] +
-                  # the future_annuity_payments have been indexed to last_orig_year and must now be
-                  # indexed to the future year when the annuity is built
-                  apply_index(roll_out_annuity(future_annuities_payments[index,],
-                                               future_annuities_probabilities[index,]),
-                              last_orig_year,
-                              last_orig_year + current_column,
-                              indices) *
-                  # in case of a new annuity during tail, the payments have to be reduced...
-                  tail_factor(dev_year = large_claims_list$Dev_year_since_large[current_row] + current_column,
-                              start_of_tail,
-                              end_of_tail)
+         positive_indices <- which(future_annuities_indices > 0)
+         if (length(positive_indices) > 0L) {
+            matrix_nrow <- nrow(future_annuities_indices)
+            pos_rows <- as.integer((positive_indices - 1L) %% matrix_nrow + 1L)
+            pos_cols <- as.integer(
+               (((positive_indices - 1L) %/% matrix_nrow + 1L) - 1L) %%
+                  tail_years_count + 1L)
+            pos_values <- future_annuities_indices[positive_indices]
+
+            use_fast <- is.numeric(last_orig_year) &&
+               length(last_orig_year) == 1L && !is.na(last_orig_year) &&
+               is.finite(last_orig_year) &&
+               is.numeric(start_of_tail) && length(start_of_tail) == 1L &&
+               !is.na(start_of_tail) && is.finite(start_of_tail) &&
+               is.numeric(end_of_tail) && length(end_of_tail) == 1L &&
+               !is.na(end_of_tail) && is.finite(end_of_tail) &&
+               is.numeric(indices$Calendar_year) &&
+               is.numeric(indices$Transition_factor) &&
+               length(indices$Transition_factor) ==
+                  length(indices$Calendar_year) &&
+               is.null(names(indices$Transition_factor)) &&
+               is.numeric(large_claims_list$Dev_year_since_large)
+            if (use_fast) {
+               cal_years <- indices$Calendar_year
+               orig_match <- match(last_orig_year, cal_years)
+               needed_cols <- sort(unique(pos_cols))
+               new_match <- match(last_orig_year + needed_cols, cal_years)
+               if (!anyNA(orig_match) && !anyNA(new_match)) {
+                  factors <- indices$Transition_factor
+                  ratio <- rep(NA_real_, max(needed_cols))
+                  ratio[needed_cols] <-
+                     factors[new_match] / factors[orig_match]
+                  dev_years <-
+                     large_claims_list$Dev_year_since_large[pos_rows] +
+                     pos_cols
+                  tf <- tail_factor(dev_year = dev_years,
+                                    start_of_tail = start_of_tail,
+                                    end_of_tail = end_of_tail)
+                  for (i in seq_along(pos_rows)) {
+                     current_row <- pos_rows[i]
+                     current_column <- pos_cols[i]
+                     index <- pos_values[i]
+                     future_realisation[current_row, current_column:(current_column + 129)] <-
+                        future_realisation[current_row, current_column:(current_column + 129)] +
+                        # the future_annuity_payments have been indexed to last_orig_year and must now be
+                        # indexed to the future year when the annuity is built
+                        roll_out_annuity(future_annuities_payments[index,],
+                                         future_annuities_probabilities[index,]) *
+                        ratio[current_column] *
+                        # in case of a new annuity during tail, the payments have to be reduced...
+                        tf[i]
+                  }
+               } else {
+                  use_fast <- FALSE
+               }
+            }
+            if (!use_fast) {
+               for (i in seq_along(pos_rows)) {
+                  current_row <- pos_rows[i]
+                  current_column <- pos_cols[i]
+                  index <- pos_values[i]
+                  future_realisation[current_row, current_column:(current_column + 129)] <-
+                     future_realisation[current_row, current_column:(current_column + 129)] +
+                     # the future_annuity_payments have been indexed to last_orig_year and must now be
+                     # indexed to the future year when the annuity is built
+                     apply_index(roll_out_annuity(future_annuities_payments[index,],
+                                                  future_annuities_probabilities[index,]),
+                                 last_orig_year,
+                                 last_orig_year + current_column,
+                                 indices) *
+                     # in case of a new annuity during tail, the payments have to be reduced...
+                     tail_factor(dev_year = large_claims_list$Dev_year_since_large[current_row] + current_column,
+                                 start_of_tail,
+                                 end_of_tail)
+               }
             }
          }
       }
@@ -860,8 +1060,15 @@ sicr <- function(n,
    if (detailed_export) {
       output[1:claims_count, , 8] <- reserve_class_accum
       output[1:claims_count, , 9] <- dev_year_accum
-      output[1:claims_count, seq_len(end_of_tail), 10:14] <-
-         future_annuities_indices_accum
+      if (tail_years_count > 0L) {
+         tail_cols <- seq_len(tail_years_count)
+         for (layer in 1:5) {
+            output[1:claims_count, tail_cols, 9L + layer] <-
+               future_annuities_indices_accum[
+                  , (layer - 1L) * tail_years_count + tail_cols,
+                  drop = FALSE]
+         }
+      }
       output[1:claims_count, , 15] <- random_sampling_index_accum
    }
    if (include_ibnr) {

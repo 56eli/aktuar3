@@ -535,3 +535,150 @@ test_that("data path golden outputs match the 1.1.1 baseline", {
       golden_hash(generate_triangle(extended_claims_data, "Cl_payment_cal", 1989, 2023)),
       "54c567cc16acc7fad2adda4359e0cb99")
 })
+
+test_that("aktuar2-derived fast paths and fallbacks match the 1.1.1 baseline", {
+   prep_full <- sicr:::.sicr_prepare(
+      large_claims_list = large_claims_list,
+      first_orig_year = 1989,
+      last_orig_year = 2023,
+      pools = pools,
+      indices = indices_xmpl,
+      history = history,
+      exposure = exposure_xmpl,
+      years_for_ibnr_pools = 2014:2023,
+      active_annuities = active_annuities_xmpl,
+      age_shift = age_shift_xmpl,
+      mortality = mortality_xmpl,
+      reinsurance = reinsurance_xmpl)
+   run_prep <- function(prep, n = 1, seed = 12345, detailed = FALSE) {
+      set.seed(999)
+      sicr:::.sicr_simulate(prepared = prep, n = n, seed = seed,
+                            progress = FALSE, summary = FALSE,
+                            detailed_export = detailed)
+   }
+
+   # Candidate A: unsorted Calendar_year rows use the direct lookup sorted by year.
+   pa <- prep_full
+   pa$indices <- pa$indices[rev(seq_len(nrow(pa$indices))), , drop = FALSE]
+   result_a_unsorted <- run_prep(pa)
+   expect_identical(golden_hash(result_a_unsorted),
+                    "662416d64b9bb7c95d3acfe166d8c5c3")
+   expect_identical(golden_hash(.Random.seed),
+                    "a511dd5df188a5c124ff634d09ec1c83")
+
+   # Candidate A: duplicate index year falls back to apply_index().
+   pa <- prep_full
+   dup_row <- pa$indices[match(2020, pa$indices$Calendar_year), , drop = FALSE]
+   dup_row$Transition_factor <- dup_row$Transition_factor * 1.5
+   pa$indices <- rbind(dup_row, pa$indices)
+   result_a_dup <- run_prep(pa)
+   expect_identical(golden_hash(result_a_dup),
+                    "d808a20bd963e0bcf5be70e3ad47b021")
+   expect_identical(golden_hash(.Random.seed),
+                    "a511dd5df188a5c124ff634d09ec1c83")
+
+   # Candidate A: shift = 0 fill path.
+   pa <- prep_full
+   pa$ibnr_list$Origin_year <- rep(2000, nrow(pa$ibnr_list))
+   pa$large_claims_list$Origin_year <-
+      rep(2000, nrow(pa$large_claims_list))
+   result_a_zero_shift <- run_prep(pa)
+   expect_identical(golden_hash(result_a_zero_shift),
+                    "bdc2bd764771f1dbca62f4630f0e325c")
+
+   # Candidate A: leading zeros = 0 keeps the historical seq(0) fallback.
+   pa <- prep_full
+   pa$large_claims_list$Origin_year <-
+      rep(1980, nrow(pa$large_claims_list))
+   pa$ibnr_list$Dev_year_of_growing_large <- rep(2L, nrow(pa$ibnr_list))
+   pa$ibnr_list$Origin_year <- rep(1988, nrow(pa$ibnr_list))
+   result_a_lz0 <- run_prep(pa, n = 2)
+   expect_identical(golden_hash(result_a_lz0),
+                    "8acdfafebbd2f50b11b423428d99331d")
+   expect_identical(golden_hash(.Random.seed),
+                    "6995508510299c15ee1687ab1ce142c7")
+
+   # Candidate A: negative leading zeros keep the historical seq() error.
+   pa <- prep_full
+   pa$large_claims_list$Origin_year <-
+      rep(1980, nrow(pa$large_claims_list))
+   pa$ibnr_list$Dev_year_of_growing_large <- rep(2L, nrow(pa$ibnr_list))
+   pa$ibnr_list$Origin_year <- rep(1985, nrow(pa$ibnr_list))
+   err_lz <- tryCatch(run_prep(pa), error = function(e) e)
+   expect_true(inherits(err_lz, "error"))
+   expect_identical(conditionMessage(err_lz),
+                    "only 0's may be mixed with negative subscripts")
+   expect_identical(as.character(conditionCall(err_lz)[[1]]), "[<-")
+
+   # Candidate A: missing used year preserves apply_index() error path/call.
+   pa <- prep_full
+   pa$indices <- pa$indices[pa$indices$Calendar_year != 1990, , drop = FALSE]
+   err_a <- tryCatch(run_prep(pa), error = function(e) e)
+   expect_true(inherits(err_a, "error"))
+   expect_identical(conditionMessage(err_a),
+                    "Each year of original_cal_years and new_cal_years must appear in indices")
+   expect_identical(as.character(conditionCall(err_a)[[1]]), "apply_index")
+
+   # Candidate A: non-integer shift falls back to Vectorize(); negative shift
+   # keeps the original rep() error.
+   pa <- prep_full
+   pa$ibnr_list$Origin_year[1] <- pa$ibnr_list$Origin_year[1] + 0.5
+   err_shift <- tryCatch(run_prep(pa), error = function(e) e)
+   expect_true(inherits(err_shift, "error"))
+   expect_identical(as.character(conditionCall(err_shift)[[1]]), "apply_index")
+   pa <- prep_full
+   pa$ibnr_list$Origin_year[1] <- 1900
+   err_rep <- tryCatch(run_prep(pa), error = function(e) e)
+   expect_true(inherits(err_rep, "error"))
+   expect_identical(conditionMessage(err_rep), "invalid 'times' argument")
+   expect_identical(as.character(conditionCall(err_rep)[[1]]), "rep")
+
+   # Candidate C: prepared without IBNR isolates future-annuity scan.
+   no_ibnr_idx <- which(large_claims_list$Dev_year_of_growing_large == 1)
+   prep_no_ibnr <- sicr:::.sicr_prepare(
+      large_claims_list = large_claims_list[no_ibnr_idx, , drop = FALSE],
+      first_orig_year = 1989,
+      last_orig_year = 2023,
+      pools = pools,
+      indices = indices_xmpl,
+      history = history[no_ibnr_idx, , drop = FALSE],
+      exposure = exposure_xmpl,
+      years_for_ibnr_pools = NULL,
+      active_annuities = active_annuities_xmpl,
+      age_shift = age_shift_xmpl,
+      mortality = mortality_xmpl,
+      reinsurance = reinsurance_xmpl)
+   result_c_det <- run_prep(prep_no_ibnr, n = 2, detailed = TRUE)
+   expect_identical(golden_hash(result_c_det),
+                    "e5fd9876d2d4dfd0ef996c29a47b577c")
+   expect_identical(golden_hash(.Random.seed),
+                    "d4dfda56d0f11e498b8944c0b2b74661")
+
+   # Candidate C: named Transition_factor forces dynamic apply_index() path.
+   pc <- prep_full
+   names(pc$indices$Transition_factor) <-
+      paste0("f", seq_len(nrow(pc$indices)))
+   result_c_named <- run_prep(pc)
+   expect_identical(golden_hash(result_c_named),
+                    "662416d64b9bb7c95d3acfe166d8c5c3")
+   expect_identical(golden_hash(.Random.seed),
+                    "a511dd5df188a5c124ff634d09ec1c83")
+
+   # Candidate C: NA factor in fast path and missing future year fallback.
+   pc <- prep_no_ibnr
+   pc$indices$Transition_factor[pc$indices$Calendar_year == 2024] <- NA_real_
+   result_c_na <- run_prep(pc, detailed = TRUE)
+   expect_identical(golden_hash(result_c_na),
+                    "ad227e2aadafeb8c50fc52a1d331e681")
+   expect_identical(golden_hash(.Random.seed),
+                    "9037fa9ada5b4812404ad52c6ff7d4dc")
+
+   pc <- prep_no_ibnr
+   pc$indices <- pc$indices[!(pc$indices$Calendar_year %in% 2024:2073),
+                             , drop = FALSE]
+   err_c <- tryCatch(run_prep(pc), error = function(e) e)
+   expect_true(inherits(err_c, "error"))
+   expect_identical(conditionMessage(err_c),
+                    "Each year of original_cal_years and new_cal_years must appear in indices")
+   expect_identical(as.character(conditionCall(err_c)[[1]]), "apply_index")
+})

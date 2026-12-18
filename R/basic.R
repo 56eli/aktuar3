@@ -240,6 +240,88 @@ convert_single2dev_year_prediction <- function(cashflow,
 }
 
 
+# Class kept by `[.table` when subsetting an xtabs/table object depends on the
+# R version (R 4.4 returns "table", R 4.6 c("xtabs", "table")). Determine it
+# once from the actual dispatch so the fast path matches the package class.
+.sicr_history_table_class <- local({
+   probe <- structure(
+      matrix(0, nrow = 2L, ncol = 2L,
+             dimnames = list(Claim_id = c("a", "b"),
+                             Calendar_year = c("1", "2"))),
+      class = c("xtabs", "table")
+   )
+   class(probe[seq_len(2L), , drop = FALSE])
+})
+
+# Complete-grid fast path for generate_history_per_claim(). Returns NULL for
+# any irregular input so the original xtabs()/merge paths handle it unchanged.
+.generate_history_per_claim_fast <- function(data, column,
+                                             first_orig_year,
+                                             last_orig_year) {
+   if (!is.data.frame(data) ||
+       !identical(class(data), "data.frame") ||
+       !all(c("class", "names", "row.names") %in%
+               names(attributes(data))) ||
+       !is.character(column) || length(column) != 1L || is.na(column) ||
+       !column %in% names(data) ||
+       !all(c("Claim_id", "Origin_year", "Calendar_year") %in%
+               names(data))) {
+      return(NULL)
+   }
+   if (!is.character(data$Claim_id) || anyNA(data$Claim_id) ||
+       !is.numeric(data$Origin_year) || anyNA(data$Origin_year) ||
+       any(!is.finite(data$Origin_year)) ||
+       any(data$Origin_year != floor(data$Origin_year)) ||
+       !is.numeric(data$Calendar_year) || anyNA(data$Calendar_year) ||
+       any(!is.finite(data$Calendar_year)) ||
+       any(data$Calendar_year != floor(data$Calendar_year)) ||
+       !is.double(data[[column]]) || anyNA(data[[column]]) ||
+       any(!is.finite(data[[column]])) ||
+       !is.numeric(first_orig_year) || length(first_orig_year) != 1L ||
+       is.na(first_orig_year) || !is.finite(first_orig_year) ||
+       first_orig_year != floor(first_orig_year) ||
+       !is.numeric(last_orig_year) || length(last_orig_year) != 1L ||
+       is.na(last_orig_year) || !is.finite(last_orig_year) ||
+       last_orig_year != floor(last_orig_year) ||
+       first_orig_year > last_orig_year) {
+      return(NULL)
+   }
+   span <- last_orig_year - first_orig_year + 1
+   if (!is.finite(span) || span < 1 ||
+       span > .Machine$integer.max) {
+      return(NULL)
+   }
+   cal_years <- seq(first_orig_year, last_orig_year)
+   d <- data[data$Origin_year >= first_orig_year, , drop = FALSE]
+   if (NROW(d) < 2L ||
+       !all(cal_years %in% d$Calendar_year) ||
+       !all(d$Calendar_year %in% cal_years)) {
+      return(NULL)
+   }
+   claims_ids <- unique(d$Claim_id)
+   if (length(claims_ids) < 1L) return(NULL)
+   nr <- length(claims_ids)
+   nc <- length(cal_years)
+   row_code <- match(d$Claim_id, claims_ids)
+   col_code <- match(d$Calendar_year, cal_years)
+   if (anyNA(row_code) || anyNA(col_code)) return(NULL)
+   key <- (col_code - 1L) * nr + row_code
+   mat <- matrix(0, nrow = nr, ncol = nc)
+   if (!anyDuplicated(key)) {
+      mat[key] <- d[[column]]
+   } else {
+      sums <- rowsum(d[[column]], key, reorder = FALSE)
+      first <- which(!duplicated(key))
+      mat[key[first]] <- sums[, 1L]
+   }
+   dimnames(mat) <- list(
+      Claim_id = claims_ids,
+      Calendar_year = as.character(cal_years)
+   )
+   class(mat) <- .sicr_history_table_class
+   mat
+}
+
 #' Generating claims history from dataframe
 #'
 #' @description
@@ -266,6 +348,14 @@ generate_history_per_claim <- function(data,
                                        column,
                                        first_orig_year,
                                        last_orig_year) {
+   fast_result <- .generate_history_per_claim_fast(
+      data = data,
+      column = column,
+      first_orig_year = first_orig_year,
+      last_orig_year = last_orig_year
+   )
+   if (!is.null(fast_result)) return(fast_result)
+
    cal_years <- seq(first_orig_year, last_orig_year)
    data <- data[data$Origin_year >= first_orig_year,]
    claims_ids <- unique(data$Claim_id)
