@@ -682,3 +682,191 @@ test_that("aktuar2-derived fast paths and fallbacks match the 1.1.1 baseline", {
                     "Each year of original_cal_years and new_cal_years must appear in indices")
    expect_identical(as.character(conditionCall(err_c)[[1]]), "apply_index")
 })
+
+test_that("sicr Schritt-2-Schnellpfade: Golden- und RNG-Nachweise fuer n=5 und Schichtvarianten", {
+   full_args <- list(
+      large_claims_list = large_claims_list,
+      first_orig_year = 1989,
+      last_orig_year = 2023,
+      pools = pools,
+      indices = indices_xmpl,
+      history = history,
+      exposure = exposure_xmpl,
+      years_for_ibnr_pools = 2014:2023,
+      active_annuities = active_annuities_xmpl,
+      age_shift = age_shift_xmpl,
+      mortality = mortality_xmpl,
+      reinsurance = reinsurance_xmpl
+   )
+   min_args <- list(
+      large_claims_list = large_claims_list,
+      first_orig_year = 1989,
+      last_orig_year = 2023,
+      pools = pools,
+      indices = indices_xmpl,
+      history = history
+   )
+   noann_args <- full_args
+   noann_args$active_annuities <- NULL
+   noann_args$age_shift <- NULL
+   noann_args$mortality <- NULL
+   active_off_args <- full_args
+   active_off_args$active_annuities <- NULL
+   pools_no_future <- pools
+   pools_no_future[3] <- list(NULL)
+   future_off_args <- full_args
+   future_off_args$pools <- pools_no_future
+
+   run_step2 <- function(args, n, detailed = FALSE) {
+      set.seed(999)
+      result <- do.call(sicr, c(args, list(
+         n = n, seed = 12345, progress = FALSE, summary = FALSE,
+         detailed_export = detailed)))
+      list(result = golden_hash(result), seed = golden_hash(.Random.seed),
+           output = result)
+   }
+
+   r_full_5 <- run_step2(full_args, 5)
+   expect_identical(r_full_5$result, "4c0b170b014db34ce8e86b05780a3870")
+   expect_identical(r_full_5$seed, "74dd81c447898d42e489543fa33352ca")
+
+   r_full_5_det <- run_step2(full_args, 5, detailed = TRUE)
+   expect_identical(r_full_5_det$result,
+                    "7812daf82f100c27d05bbc089339a158")
+   expect_identical(r_full_5_det$seed, "74dd81c447898d42e489543fa33352ca")
+
+   r_minimal_5 <- run_step2(min_args, 5)
+   expect_identical(r_minimal_5$result,
+                    "1a6aabe475778cfb2a1928c521c83f65")
+   expect_identical(r_minimal_5$seed, "fd269453c337e01913829d1019e0e14f")
+   r_minimal_5_det <- run_step2(min_args, 5, detailed = TRUE)
+   expect_identical(r_minimal_5_det$result,
+                    "fa950c39e9bff6c8d78710533f76bf16")
+   expect_identical(r_minimal_5_det$seed, "fd269453c337e01913829d1019e0e14f")
+
+   r_noann_5 <- run_step2(noann_args, 5)
+   expect_identical(r_noann_5$result,
+                    "8c06458f5d3230ed0cec0f81a0eed78c")
+   expect_identical(r_noann_5$seed, "b75bcac8104eb1f9fffc4cd89a67d4f0")
+   r_noann_5_det <- run_step2(noann_args, 5, detailed = TRUE)
+   expect_identical(r_noann_5_det$result,
+                    "8b6faa9b1bada748cd70711bd095df79")
+   expect_identical(r_noann_5_det$seed, "b75bcac8104eb1f9fffc4cd89a67d4f0")
+
+   # Ausgabeebenen 4/5 bleiben exakt null, wenn die jeweilige Rentenschicht
+   # nicht aktiv ist; einzelne Schichten aus muessen bitgleich bleiben.
+   expect_true(all(r_noann_5$output[, , 4] == 0))
+   expect_true(all(r_noann_5$output[, , 5] == 0))
+   r_active_off <- run_step2(active_off_args, 2, detailed = TRUE)
+   expect_identical(r_active_off$result,
+                    "b4289732857f25bbe0ec4ce905991521")
+   expect_identical(r_active_off$seed, "6fe92546506a5d8ae041c4021396d8e8")
+   expect_true(all(r_active_off$output[, , 4] == 0))
+   expect_true(any(r_active_off$output[, , 5] != 0))
+   r_future_off <- run_step2(future_off_args, 2, detailed = TRUE)
+   expect_identical(r_future_off$result,
+                    "8b497c64a1846314f37a55918ded7e0a")
+   expect_identical(r_future_off$seed, "92fca1a31bd2df5277a67f5bd4b1e53d")
+   expect_true(any(r_future_off$output[, , 4] != 0))
+   expect_true(all(r_future_off$output[, , 5] == 0))
+})
+
+test_that("sicr Schritt-2-Fallback: NA-Transition_factor fuellt Schicht 6/2 voll", {
+   no_ibnr_idx <- which(large_claims_list$Dev_year_of_growing_large == 1)
+   prep_na <- sicr:::.sicr_prepare(
+      large_claims_list = large_claims_list[no_ibnr_idx, , drop = FALSE],
+      first_orig_year = 1989,
+      last_orig_year = 2023,
+      pools = pools,
+      indices = indices_xmpl,
+      history = history[no_ibnr_idx, , drop = FALSE],
+      exposure = exposure_xmpl,
+      years_for_ibnr_pools = NULL,
+      reinsurance = reinsurance_xmpl)
+   prep_na$indices$Transition_factor[prep_na$indices$Calendar_year == 2024] <-
+      NA_real_
+   prep_na$future_transition_factors[1] <- NA_real_
+   set.seed(999)
+   result <- sicr:::.sicr_simulate(prepared = prep_na, n = 1, seed = 12345,
+                                   progress = FALSE, summary = FALSE,
+                                   detailed_export = TRUE)
+   expect_identical(golden_hash(result), "577c42784517a9f9e3418ca30cf6a0a8")
+   expect_identical(golden_hash(.Random.seed),
+                    "dad72b4d2f17e346dd7054331c228ea2")
+   expect_equal(prep_na$used_columns, 50)
+   # Der XL-Referenzpfad traegt NA ueber die gesamten 250 Spalten weiter,
+   # also auch ausserhalb used_col_seq; Schicht 2 folgt Schicht 6 + 7.
+   expect_true(all(is.na(result[1:prep_na$claims_count, 51:250, 6])))
+   expect_true(all(is.na(result[1:prep_na$claims_count, 51:250, 2])))
+})
+
+test_that("sicr Schritt-2-Fallback: nicht-finite/negative Quota_share exakt", {
+   prep_full <- sicr:::.sicr_prepare(
+      large_claims_list = large_claims_list,
+      first_orig_year = 1989,
+      last_orig_year = 2023,
+      pools = pools,
+      indices = indices_xmpl,
+      history = history,
+      exposure = exposure_xmpl,
+      years_for_ibnr_pools = 2014:2023,
+      active_annuities = active_annuities_xmpl,
+      age_shift = age_shift_xmpl,
+      mortality = mortality_xmpl,
+      reinsurance = reinsurance_xmpl)
+   run_quota <- function(prep) {
+      set.seed(999)
+      result <- sicr:::.sicr_simulate(prepared = prep, n = 1, seed = 12345,
+                                      progress = FALSE, summary = FALSE,
+                                      detailed_export = TRUE)
+      list(hash = golden_hash(result), seed = golden_hash(.Random.seed),
+           result = result)
+   }
+   used <- prep_full$used_columns
+   outside_col <- used + 1L
+
+   prep_na <- prep_full
+   prep_na$quota_share_known[1] <- NA_real_
+   r_na <- run_quota(prep_na)
+   expect_identical(r_na$hash, "9a473f842b9804ff4325162785aa19dd")
+   expect_identical(r_na$seed, "a511dd5df188a5c124ff634d09ec1c83")
+   expect_true(is.na(r_na$result[1, outside_col, 7]))
+   expect_true(is.na(r_na$result[1, outside_col, 2]))
+
+   prep_nan <- prep_full
+   prep_nan$quota_share_known[1] <- NaN
+   r_nan <- run_quota(prep_nan)
+   expect_identical(r_nan$hash, "148b2cc49533146ed8c6c12f3e6869ea")
+   expect_true(is.nan(r_nan$result[1, outside_col, 7]))
+   expect_true(is.nan(r_nan$result[1, outside_col, 2]))
+
+   prep_inf <- prep_full
+   prep_inf$quota_share_known[1] <- Inf
+   r_inf <- run_quota(prep_inf)
+   expect_identical(r_inf$hash, "eabfac0103103b56b13cfcfecd9c15d9")
+   expect_true(is.nan(r_inf$result[1, outside_col, 7]))
+   expect_true(is.nan(r_inf$result[1, outside_col, 2]))
+
+   prep_neg <- prep_full
+   prep_neg$quota_share_known[1] <- -0.2
+   r_neg <- run_quota(prep_neg)
+   expect_identical(r_neg$hash, "a929d62caab2cddd6dc03f5460aa1caa")
+   # 0 * negative Quota_share ergibt negative Null ausserhalb used_col_seq;
+   # Schicht 2 bleibt exakt (+0 + -0 = +0).
+   expect_true(1 / r_neg$result[1, outside_col, 7] == -Inf)
+   expect_true(r_neg$result[1, outside_col, 2] == 0)
+
+   prep_negzero <- prep_full
+   prep_negzero$quota_share_known[1] <- -0
+   r_negzero <- run_quota(prep_negzero)
+   expect_identical(r_negzero$hash, "0c7509750320d2d2df911485352fcf72")
+   expect_true(1 / r_negzero$result[1, outside_col, 7] == -Inf)
+
+   prep_ibnr <- prep_full
+   prep_ibnr$quota_share_ibnr <- rep(NA_real_, length(prep_ibnr$quota_share_ibnr))
+   r_ibnr <- run_quota(prep_ibnr)
+   expect_identical(r_ibnr$hash, "601a7a2cd7615b0fdc54b186f5b71bb1")
+   ibnr_rows <- seq(prep_full$claims_count + 1L, nrow(r_ibnr$result))
+   expect_true(all(is.na(r_ibnr$result[ibnr_rows, , 7])))
+   expect_true(all(is.na(r_ibnr$result[ibnr_rows, , 2])))
+})

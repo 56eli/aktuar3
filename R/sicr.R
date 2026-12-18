@@ -750,14 +750,27 @@ sicr <- function(n,
    reinsurance_results <- numeric(n)
 
    claim_realisation <- matrix(0, nrow = claims_count, ncol = used_columns)
-   active_realisation <- matrix(0, nrow = claims_count, ncol = used_columns)
-   future_realisation <- matrix(0, nrow = claims_count, ncol = used_columns)
-   gross_realisation <- matrix(0, nrow = claims_count, ncol = 250)
+   active_realisation <- if (include_active_annuities) {
+      matrix(0, nrow = claims_count, ncol = used_columns)
+   } else NULL
+   future_realisation <- if (include_future_annuities) {
+      matrix(0, nrow = claims_count, ncol = used_columns)
+   } else NULL
+   # XL- und IBNR-Pfade erwarten die volle 250-Spalten-Breite (auch Spalten
+   # ausserhalb used_col_seq); ohne diese Pfade genuegt die schmale Breite.
+   needs_gross_full <- include_reinsurance || include_ibnr
+   gross_realisation <- if (needs_gross_full) {
+      matrix(0, nrow = claims_count, ncol = 250)
+   } else NULL
 
-   gross_accum <- matrix(0, nrow = claims_count, ncol = 250)
-   claim_accum <- matrix(0, nrow = claims_count, ncol = 250)
-   active_accum <- matrix(0, nrow = claims_count, ncol = 250)
-   future_accum <- matrix(0, nrow = claims_count, ncol = 250)
+   gross_accum <- matrix(0, nrow = claims_count, ncol = used_columns)
+   claim_accum <- matrix(0, nrow = claims_count, ncol = used_columns)
+   active_accum <- if (include_active_annuities) {
+      matrix(0, nrow = claims_count, ncol = used_columns)
+   } else NULL
+   future_accum <- if (include_future_annuities) {
+      matrix(0, nrow = claims_count, ncol = used_columns)
+   } else NULL
 
    tail_years_count <- as.integer(end_of_tail)
    if (include_future_annuities || detailed_export) {
@@ -765,12 +778,13 @@ sicr <- function(n,
          matrix(0, nrow = claims_count, ncol = 5L * tail_years_count)
    }
    if (detailed_export) {
-      reserve_class_accum <- matrix(0, nrow = claims_count, ncol = 250)
-      dev_year_accum <- matrix(0, nrow = claims_count, ncol = 250)
+      detailed_cols <- min(250L, tail_years_count + 1L)
+      reserve_class_accum <- matrix(0, nrow = claims_count, ncol = detailed_cols)
+      dev_year_accum <- matrix(0, nrow = claims_count, ncol = detailed_cols)
       future_annuities_indices_accum <-
          matrix(0, nrow = claims_count, ncol = 5L * tail_years_count)
       random_sampling_index_accum <-
-         matrix(0, nrow = claims_count, ncol = 250)
+         matrix(0, nrow = claims_count, ncol = detailed_cols)
    }
 
    set.seed(seed)
@@ -932,25 +946,25 @@ sicr <- function(n,
       }
 
 
-      # sum up claims' and annuities' payments
-      gross_realisation[, used_col_seq] <-
-         claim_realisation[, used_col_seq, drop = FALSE] +
-         active_realisation[, used_col_seq, drop = FALSE] +
-         future_realisation[, used_col_seq, drop = FALSE]
+      # sum up claims' and annuities' payments (gleiche Additionsreihenfolge;
+      # fehlende Schichten tragen + 0 bei)
+      gross_used <- claim_realisation +
+         (if (include_active_annuities) active_realisation else 0)
+      gross_used <- gross_used +
+         (if (include_future_annuities) future_realisation else 0)
+      if (needs_gross_full) {
+         gross_realisation[, used_col_seq] <- gross_used
+      }
 
       # add result to accumulators
-      gross_accum[, used_col_seq] <-
-         gross_accum[, used_col_seq, drop = FALSE] +
-         gross_realisation[, used_col_seq, drop = FALSE]
-      claim_accum[, used_col_seq] <-
-         claim_accum[, used_col_seq, drop = FALSE] +
-         claim_realisation[, used_col_seq, drop = FALSE]
-      active_accum[, used_col_seq] <-
-         active_accum[, used_col_seq, drop = FALSE] +
-         active_realisation[, used_col_seq, drop = FALSE]
-      future_accum[, used_col_seq] <-
-         future_accum[, used_col_seq, drop = FALSE] +
-         future_realisation[, used_col_seq, drop = FALSE]
+      gross_accum <- gross_accum + gross_used
+      claim_accum <- claim_accum + claim_realisation
+      if (include_active_annuities) {
+         active_accum <- active_accum + active_realisation
+      }
+      if (include_future_annuities) {
+         future_accum <- future_accum + future_realisation
+      }
 
 
       # predict reinsurance xl share
@@ -977,7 +991,7 @@ sicr <- function(n,
 
       ### add results to vectors for confidence intervals
       gross_results[realisation] <-
-         sum(gross_realisation) +
+         sum(gross_used) +
          if (include_ibnr) {sum(ibnr_realisation[[1]])} else {0}
       if (include_reinsurance) {
          reinsurance_results[realisation] <-
@@ -987,14 +1001,14 @@ sicr <- function(n,
 
 
    # calculate mean over all realisations
-   gross_accum[, used_col_seq] <-
-      gross_accum[, used_col_seq, drop = FALSE] / n
-   claim_accum[, used_col_seq] <-
-      claim_accum[, used_col_seq, drop = FALSE] / n
-   active_accum[, used_col_seq] <-
-      active_accum[, used_col_seq, drop = FALSE] / n
-   future_accum[, used_col_seq] <-
-      future_accum[, used_col_seq, drop = FALSE] / n
+   gross_accum <- gross_accum / n
+   claim_accum <- claim_accum / n
+   if (include_active_annuities) {
+      active_accum <- active_accum / n
+   }
+   if (include_future_annuities) {
+      future_accum <- future_accum / n
+   }
    if (detailed_export) {
       reserve_class_accum <- reserve_class_accum / n
       dev_year_accum <- dev_year_accum / n
@@ -1053,13 +1067,18 @@ sicr <- function(n,
 
    #  Each matrix has one row per active claim and below that one row per expected ibnr claim named IBNR1...IBNRn
    #  Each matrix has 250 columns for future years
-   output[1:claims_count, , 1] <- gross_accum
-   output[1:claims_count, , 3] <- claim_accum
-   output[1:claims_count, , 4] <- active_accum
-   output[1:claims_count, , 5] <- future_accum
+   output[1:claims_count, used_col_seq, 1] <- gross_accum
+   output[1:claims_count, used_col_seq, 3] <- claim_accum
+   if (include_active_annuities) {
+      output[1:claims_count, used_col_seq, 4] <- active_accum
+   }
+   if (include_future_annuities) {
+      output[1:claims_count, used_col_seq, 5] <- future_accum
+   }
    if (detailed_export) {
-      output[1:claims_count, , 8] <- reserve_class_accum
-      output[1:claims_count, , 9] <- dev_year_accum
+      detailed_col_seq <- seq_len(detailed_cols)
+      output[1:claims_count, detailed_col_seq, 8] <- reserve_class_accum
+      output[1:claims_count, detailed_col_seq, 9] <- dev_year_accum
       if (tail_years_count > 0L) {
          tail_cols <- seq_len(tail_years_count)
          for (layer in 1:5) {
@@ -1069,23 +1088,45 @@ sicr <- function(n,
                   drop = FALSE]
          }
       }
-      output[1:claims_count, , 15] <- random_sampling_index_accum
+      output[1:claims_count, detailed_col_seq, 15] <-
+         random_sampling_index_accum
    }
    if (include_ibnr) {
       ibnr_rows <- seq(claims_count + 1, claims_count + ibnr_count)
       output[ibnr_rows, , 1] <- ibnr_array
       if (include_reinsurance) {
+         ibnr_quota <- ibnr_array * quota_share_ibnr
          output[ibnr_rows, , 6] <- ibnr_reinsurance_xl_array
-         output[ibnr_rows, , 7] <- output[ibnr_rows, , 1] *
-            quota_share_ibnr
+         output[ibnr_rows, , 7] <- ibnr_quota
+         output[ibnr_rows, , 2] <- ibnr_reinsurance_xl_array + ibnr_quota
       }
    }
-   output[1:claims_count, , 6] <- reinsurance_xl_array
    if (include_reinsurance) {
-      output[1:claims_count, , 7] <- output[1:claims_count, , 1] *
-         quota_share_known
+      # XL-Schicht fuer bekannte Zeilen voll zuweisen, weil der
+      # Referenz-Fallback nicht-finite Werte auch ausserhalb used_col_seq
+      # weiterfuehrt (z. B. NA-Transition_factor).
+      output[1:claims_count, , 6] <- reinsurance_xl_array
+      quota_known_fast <- is.numeric(quota_share_known) &&
+         length(quota_share_known) == claims_count &&
+         !anyNA(quota_share_known) &&
+         all(is.finite(quota_share_known)) &&
+         all(quota_share_known >= 0) &&
+         all(1 / quota_share_known > 0)
+      if (quota_known_fast) {
+         known_quota_used <- gross_accum * quota_share_known
+         output[1:claims_count, used_col_seq, 7] <- known_quota_used
+         known_quota <- matrix(0, nrow = claims_count, ncol = 250)
+         known_quota[, used_col_seq] <- known_quota_used
+      } else {
+         # Exakte volle Rechnung fuer nicht-finite/negative Quota_share
+         # (NA/NaN/-0 ausserhalb used_col_seq).
+         known_gross_full <- matrix(0, nrow = claims_count, ncol = 250)
+         known_gross_full[, used_col_seq] <- gross_accum
+         known_quota <- known_gross_full * quota_share_known
+         output[1:claims_count, , 7] <- known_quota
+      }
+      output[1:claims_count, , 2] <- reinsurance_xl_array + known_quota
    }
-   output[, , 2] <- output[, , 6] + output[, , 7]
 
 
    ##### ---- WRITE SUMMARY TO CONSOLE ----- #####
