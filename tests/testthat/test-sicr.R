@@ -380,6 +380,158 @@ test_that("sicr_series golden outputs and RNG streams match the 1.1.1 baseline",
            seed = "095b45d1a3fde0893dc9f43e6ddf6e2e",
            matrices = list("d7571cb1ed6c06963926dec870314083",
                            "eede6d0241e7b730912fcd3af867adbd")))
+
+   detail_columns <- c("Reserve_class",
+                       "Dev_year",
+                       "Future_annuities_index1",
+                       "Future_annuities_index2",
+                       "Future_annuities_index3",
+                       "Future_annuities_index4",
+                       "Future_annuities_index5",
+                       "Random_sampling_index")
+   expect_identical(
+      run_series(full_args, 2,
+                 extra = list(columns = c("Claim_payments", detail_columns))),
+      list(result = "2eebfbef98fc897fc7c250c00ce75841",
+           seed = "095b45d1a3fde0893dc9f43e6ddf6e2e",
+           matrices = list("bb5090aa09f1739b1fd14f39333ae5e3",
+                           "5f92b295b73bd6a8b2c166e83e1cd6ef")))
+   expect_identical(
+      run_series(full_args, 2,
+                 extra = list(columns = c("Claim_payments", detail_columns),
+                              drop_ibnr_claims = FALSE)),
+      list(result = "b9319a458dcc09ce2a66693fbee0c134",
+           seed = "095b45d1a3fde0893dc9f43e6ddf6e2e",
+           matrices = list("f0c3067eeb86457939197cd907f4f194",
+                           "af349ef0876b3e1724f7c99beff38a66")))
+   expect_identical(
+      run_series(full_args, 1,
+                 extra = list(columns = "Reserve_class")),
+      list(result = "58f5465442b798d11a65a696a6df3d56",
+           seed = "a511dd5df188a5c124ff634d09ec1c83",
+           matrices = list("2ef0e310457f0b995531c75dd5155920")))
+})
+
+test_that("sicr_series handles empty, duplicated and unknown columns unchanged", {
+   min_args <- list(
+      large_claims_list = large_claims_list,
+      first_orig_year = 1989,
+      last_orig_year = 2023,
+      pools = pools,
+      indices = indices_xmpl,
+      history = history
+   )
+
+   set.seed(999)
+   empty_result <- do.call(sicr_series,
+                           c(min_args, list(n = 2, seed = 12345,
+                                            progress = FALSE,
+                                            columns = character(0))))
+   empty_seed <- golden_hash(.Random.seed)
+   expect_identical(golden_hash(empty_result),
+                    "01b09d47f92b5f965caef8931669f2e9")
+   expect_identical(empty_seed, "1fdef74a0ff281b3a359a67bfcb67a89")
+   expect_identical(dim(empty_result), c(NROW(large_claims_list), 250L, 2L))
+   expect_identical(attr(empty_result, "columns"), character(0))
+   expect_identical(sum(abs(empty_result)), 0)
+
+   set.seed(999)
+   dup_result <- do.call(sicr_series,
+                         c(min_args, list(n = 2, seed = 12345,
+                                          progress = FALSE,
+                                          columns = c("Claim_payments",
+                                                      "Claim_payments"))))
+   dup_seed <- golden_hash(.Random.seed)
+   expect_identical(golden_hash(dup_result),
+                    "7416d33ca3183f5e03dcb031da6db548")
+   expect_identical(dup_seed, "1fdef74a0ff281b3a359a67bfcb67a89")
+   expect_identical(attr(dup_result, "columns"),
+                    c("Claim_payments", "Claim_payments"))
+   expect_identical(golden_hash(dup_result[, , 1]),
+                    "8d7c2101a01a1eb181688301025fc944")
+   expect_identical(golden_hash(dup_result[, , 2]),
+                    "c6fa12c3ffe81f387dfa571ba39a2770")
+
+   invalid_message <- paste0("Invalid entry in columns, see sicr function help ",
+                             "to find the names of the output matrices")
+   for (bad_columns in list(c("Claim_payments", "No_such_column"),
+                            c("Claim_payments", "Reserve_class",
+                              "No_such_column"))) {
+      err <- tryCatch(
+         do.call(sicr_series, c(min_args, list(n = 1, seed = 12345,
+                                               progress = FALSE,
+                                               columns = bad_columns))),
+         error = function(e) e)
+      expect_true(inherits(err, "error"))
+      expect_identical(conditionMessage(err), invalid_message)
+   }
+})
+
+test_that("sicr_series requests detailed_export only for detail columns", {
+   non_detail_columns <- c("Gross_sum",
+                           "Reinsurance_sum",
+                           "Claim_payments",
+                           "Active_annuities_payments",
+                           "Future_annuities_payments",
+                           "Reinsurance_xl",
+                           "Reinsurance_quota_share")
+   detail_columns <- c("Reserve_class",
+                       "Dev_year",
+                       "Future_annuities_index1",
+                       "Future_annuities_index2",
+                       "Future_annuities_index3",
+                       "Future_annuities_index4",
+                       "Future_annuities_index5",
+                       "Random_sampling_index")
+   min_args <- list(
+      large_claims_list = large_claims_list,
+      first_orig_year = 1989,
+      last_orig_year = 2023,
+      pools = pools,
+      indices = indices_xmpl,
+      history = history
+   )
+
+   seen <- new.env(parent = emptyenv())
+   seen$flags <- logical(0)
+   assign(".sicr_series_detailed_seen", seen, envir = globalenv())
+   on.exit({
+      if (exists(".sicr_series_detailed_seen", envir = globalenv(),
+                 inherits = FALSE)) {
+         rm(".sicr_series_detailed_seen", envir = globalenv())
+      }
+      invisible(capture.output(suppressMessages(
+         try(untrace(sicr:::.sicr_simulate), silent = TRUE))))
+   }, add = TRUE)
+   invisible(capture.output(suppressMessages(
+      trace(sicr:::.sicr_simulate,
+            tracer = quote({
+               target <- get(".sicr_series_detailed_seen",
+                             envir = globalenv())
+               target$flags <- c(target$flags, detailed_export)
+            }),
+            print = FALSE))))
+
+   record <- function(extra) {
+      seen$flags <- logical(0)
+      do.call(sicr_series, c(min_args, list(n = 1, seed = 12345,
+                                            progress = FALSE), extra))
+      seen$flags
+   }
+
+   expect_identical(record(list()), FALSE)
+   expect_identical(record(list(columns = non_detail_columns)), FALSE)
+   expect_identical(record(list(columns = "Claim_payments")), FALSE)
+   expect_identical(record(list(columns = character(0))), FALSE)
+   expect_identical(record(list(columns = c("Claim_payments",
+                                            "Claim_payments"))), FALSE)
+   for (detail_column in detail_columns) {
+      expect_identical(record(list(columns = detail_column)), TRUE)
+   }
+   expect_identical(record(list(columns = c("Claim_payments",
+                                            "Reserve_class"))), TRUE)
+   expect_identical(record(list(columns = c("Reserve_class",
+                                            "Reserve_class"))), TRUE)
 })
 
 test_that("sicr_series keeps setup warning count and results per realisation", {
@@ -442,6 +594,32 @@ test_that("sicr_series keeps setup warning count and results per realisation", {
    expect_identical(golden_hash(.Random.seed),
                     "4d54d90993d84d3104ccf0afee0de64b")
 
+   detail_warnings <- list()
+   set.seed(999)
+   detail_result <- withCallingHandlers(
+      do.call(sicr_series, c(args, list(
+         n = 2, seed = 42, progress = FALSE,
+         columns = c("Claim_payments", "Reserve_class",
+                     "Random_sampling_index")))),
+      warning = function(w) {
+         detail_warnings[[length(detail_warnings) + 1L]] <<- w
+         invokeRestart("muffleWarning")
+      })
+   expect_identical(vapply(detail_warnings, conditionMessage, ""),
+                    rep(expected_warning, 2))
+   expect_identical(lapply(detail_warnings, conditionCall),
+                    rep(list(expected_call), 2))
+   expect_identical(golden_hash(detail_warnings),
+                    "3239fb6af9584a90496f35a0f412d464")
+   expect_identical(golden_hash(detail_result),
+                    "4ad63f7e71c9682fd1a8dfb3631b92ec")
+   expect_identical(golden_hash(.Random.seed),
+                    "6dee919137fa306a0be1788ee6b9118b")
+   expect_identical(golden_hash(detail_result[, , 1]),
+                    "e5839e84415eb85374aa73f25bef8c86")
+   expect_identical(golden_hash(detail_result[, , 2]),
+                    "904eb2708e4a73e7dbf75565a176ef01")
+
    bad_exposure <- exposure_xmpl[1, , drop = FALSE]
    args$exposure <- bad_exposure
    error <- tryCatch(
@@ -449,6 +627,13 @@ test_that("sicr_series keeps setup warning count and results per realisation", {
       error = function(e) e)
    expect_identical(golden_hash(error), "eaf9cd84f779194d952b39172675b82c")
    expect_identical(conditionCall(error), expected_call)
+   detail_error <- tryCatch(
+      do.call(sicr_series, c(args, list(n = 2, seed = 42, progress = FALSE,
+                                        columns = c("Claim_payments",
+                                                    "Reserve_class")))),
+      error = function(e) e)
+   expect_identical(conditionMessage(detail_error), conditionMessage(error))
+   expect_identical(conditionCall(detail_error), expected_call)
 })
 
 test_that("sicr setup warnings keep the caller conditionCall", {
