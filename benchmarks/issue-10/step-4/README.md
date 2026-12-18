@@ -44,26 +44,26 @@ Verifikationswerkzeug und kein Paketcode.
 - **Umgebung:** R 4.3.3 (aarch64, Shared Box), `sicr` 1.1.1,
   Abhängigkeiten aus `/tmp/opencode/Rlib`. Die Shared Box ist lastabhängig;
   einzelne Ausreißer stehen in den Rohdaten (z. B. `prepare_data_full`
-  Baseline 0.276 s, After 0.259 s), daher sind Median und Minimum
+  Baseline 0.210 s, After 0.196 s), daher sind Median und Minimum
   gemeinsam ausgewiesen.
 
 ## Ergebnisse (Sekunden je Aufruf; 9 gepaarte Runden)
 
 | Szenario | Baseline Median | After Median | Änderung Median | Baseline Min | After Min | Änderung Min |
 |---|---:|---:|---:|---:|---:|---:|
-| `prepare_data()` voll | 0.177000 | 0.115000 | −35.0 % | 0.170000 | 0.109000 | −35.9 % |
-| `prepare_data()` minimal | 0.057400 | 0.018700 | −67.4 % | 0.056500 | 0.018000 | −68.1 % |
-| `filter_large_claims()` voll | 0.059200 | 0.008800 | −85.1 % | 0.055200 | 0.008800 | −84.1 % |
-| `filter_large_claims()` minimal | 0.017950 | 0.000700 | −96.1 % | 0.017100 | 0.000700 | −95.9 % |
-| `attach_future_annuities()` voll | 0.036000 | 0.007200 | −80.0 % | 0.034800 | 0.007100 | −79.6 % |
-| `attach_future_annuities()` minimal | 0.022550 | 0.000950 | −95.8 % | 0.021750 | 0.000900 | −95.9 % |
+| `prepare_data()` voll | 0.183000 | 0.115000 | −37.2 % | 0.176000 | 0.107000 | −39.2 % |
+| `prepare_data()` minimal | 0.060600 | 0.019600 | −67.7 % | 0.059400 | 0.018200 | −69.4 % |
+| `filter_large_claims()` voll | 0.060200 | 0.009000 | −85.0 % | 0.058000 | 0.008800 | −84.8 % |
+| `filter_large_claims()` minimal | 0.019450 | 0.000750 | −96.1 % | 0.017950 | 0.000650 | −96.4 % |
+| `attach_future_annuities()` voll | 0.041300 | 0.007800 | −81.1 % | 0.037300 | 0.007200 | −80.7 % |
+| `attach_future_annuities()` minimal | 0.025350 | 0.001000 | −96.1 % | 0.022600 | 0.000900 | −96.0 % |
 
 Das Hauptszenario `prepare_data()` voll sinkt in Median und Minimum um
-35.0 % bzw. 35.9 %; im Minimalbeispiel sind es 67.4 % bzw. 68.1 %. Das
+37.2 % bzw. 39.2 %; im Minimalbeispiel sind es 67.7 % bzw. 69.4 %. Das
 übertrifft das Ziel eines messbaren `prepare_data()`-Gewinns deutlich, weil
 die beiden isolierten Hotspots `filter_large_claims()` und
 `attach_future_annuities()` im Standardfall fast vollständig entfallen
-(Median −85 % / −96 % bzw. −80 % / −96 %). Die absoluten Audit-Prototypwerte
+(Median −85 % / −96 % bzw. −81 % / −96 %). Die absoluten Audit-Prototypwerte
 aus dem Issue werden nicht als eigene Messung beansprucht; hier zählen nur
 die eigenen gepaarten Messwerte.
 
