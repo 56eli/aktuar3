@@ -2,13 +2,15 @@
 # Reference hashes in the tests were captured from sicr 1.1.1 (commit 07870997)
 # on R 4.3.3 with serialize(..., version = 2L).
 #
-# Tolerance for changes that only round differently (issue 18): results may
-# move by up to 1e-4 relative. For each golden such a change has moved,
-# golden-fingerprints.rds holds a compact fingerprint of the 1.1.1 object
-# (written by benchmarks/issue-18/golden-fingerprints.R). When the exact hash
-# is unknown, golden_hash() returns the 1.1.1 hash whose fingerprint matches
-# within golden_tolerance, so the expectations keep naming 1.1.1 hashes.
-# Everything else, including every .Random.seed, stays bit-exact.
+# Tolerance for changes that only round differently (issue 18) and for
+# platforms that differ in the last bits (sum() and cumsum() accumulate in long
+# double: 80-bit on x86, 128-bit on aarch64) or in NaN sign bits: for each
+# golden whose bits differ, golden-fingerprints.rds holds a compact fingerprint
+# of the 1.1.1 object (written by benchmarks/issue-18/golden-fingerprints.R).
+# When the exact hash is unknown, golden_hash() returns the 1.1.1 hash whose
+# fingerprint matches within golden_tolerance, so the expectations keep naming
+# 1.1.1 hashes. Fingerprints cover double arrays and lists of columns (data
+# frames); everything else, including every .Random.seed, stays bit-exact.
 golden_tolerance <- 1e-8
 
 .golden_md5 <- function(x) {
@@ -18,18 +20,40 @@ golden_tolerance <- 1e-8
    unname(tools::md5sum(path))
 }
 
-# Structure (class, dims, names, attributes, positions and values of NA, NaN
-# and Inf) exactly, finite values as
-# 16 fixed weighted sums plus sum(abs(x)): a value change of relative size d
-# moves the sums by about d * sum(abs(x)), as sensitive as all.equal().
+# Structure (class, dims, names, attributes, every non-double column, and the
+# positions of NA, NaN and +-Inf) exactly, finite values as 16 fixed weighted
+# sums plus sum(abs(x)): a value change of relative size d moves the sums by
+# about d * sum(abs(x)), as sensitive as all.equal(). NA and NaN are coded as 1
+# and 2, so their platform-specific bit patterns do not enter the hash.
+.golden_blank <- function(v) {
+   if (!is.double(v)) return(v)
+   nan <- is.nan(v)
+   na <- is.na(v) & !nan
+   v[is.finite(v)] <- 0
+   v[na] <- 1
+   v[nan] <- 2
+   v
+}
+
+.golden_doubles <- function(x) {
+   if (is.double(x)) return(as.vector(x))
+   if (!is.list(x)) return(numeric(0))
+   # Top-level double columns only, matching golden_skeleton().
+   c(numeric(0), unlist(lapply(unname(x), function(v) if (is.double(v)) as.vector(v)),
+                        use.names = FALSE))
+}
+
 golden_skeleton <- function(x) {
-   skeleton <- x
-   skeleton[is.finite(skeleton)] <- 0
+   skeleton <- if (is.list(x)) {
+      out <- lapply(x, .golden_blank)
+      attributes(out) <- attributes(x)
+      out
+   } else .golden_blank(x)
    .golden_md5(skeleton)
 }
 
 golden_fingerprint <- function(x, skeleton = golden_skeleton(x)) {
-   v <- as.vector(x)
+   v <- .golden_doubles(x)
    v[!is.finite(v)] <- 0
    i <- seq_along(v)
    weights <- sqrt(c(2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53))
@@ -52,7 +76,8 @@ golden_fingerprint <- function(x, skeleton = golden_skeleton(x)) {
 golden_hash <- function(x) {
    h <- .golden_md5(x)
    refs <- .golden_fingerprints()
-   if (length(refs) == 0L || h %in% names(refs) || !is.double(x)) return(h)
+   if (length(refs) == 0L || h %in% names(refs) ||
+       !(is.double(x) || is.list(x))) return(h)
    # The skeleton is cheap; the sums are only worth computing on a match.
    skeleton <- golden_skeleton(x)
    candidates <- Filter(function(ref) identical(ref$skeleton, skeleton), refs)
