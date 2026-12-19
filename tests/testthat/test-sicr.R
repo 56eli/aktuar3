@@ -1089,3 +1089,56 @@ test_that("precomputed year steps match the per-year fallback (issue 18 item 3)"
       expect_identical(run_prep(prep, detailed), run_prep(fallback, detailed))
    }
 })
+
+test_that("narrow XL realisations accumulate bit-identically (issue 18 items 11/12)", {
+   prep <- sicr:::.sicr_prepare(
+      large_claims_list = large_claims_list, first_orig_year = 1989,
+      last_orig_year = 2023, pools = pools, indices = indices_xmpl,
+      history = history, exposure = exposure_xmpl,
+      years_for_ibnr_pools = 2014:2023, reinsurance = reinsurance_xmpl)
+   expect_lt(prep$used_columns, 250L)
+   real <- sicr:::.xl_cashflow_internal
+   run <- function(full_calls) {
+      calls <- 0L
+      widths <- integer(0)
+      testthat::local_mocked_bindings(
+         .xl_cashflow_internal = function(..., narrow = FALSE) {
+            if (!narrow) return(real(...))  # IBNR's calls
+            calls <<- calls + 1L
+            out <- real(..., narrow = narrow && !(calls %in% full_calls))
+            widths <<- c(widths, ncol(out))
+            out
+         }, .package = "sicr")
+      set.seed(7)
+      result <- sicr:::.sicr_simulate(prepared = prep, n = 6, seed = 321,
+                                      progress = FALSE, summary = FALSE,
+                                      detailed_export = FALSE)
+      list(result = result, seed = .Random.seed, widths = widths)
+   }
+   narrow <- run(integer(0))
+   expect_true(all(narrow$widths == prep$used_columns))
+   # Every realisation full width: the accumulation as before this change.
+   full <- run(1:6)
+   expect_true(all(full$widths == 250L))
+   expect_identical(narrow$result, full$result)
+   expect_identical(narrow$seed, full$seed)
+   # A fallback in mid-run widens the accumulator once; later narrow
+   # realisations are added onto its prefix.
+   mixed <- run(c(3L, 5L))
+   expect_identical(mixed$widths[c(2, 3, 4)], c(prep$used_columns, 250L, prep$used_columns))
+   expect_identical(mixed$result, full$result)
+
+   fp <- real(future_payments = matrix(c(1e6, rep(0, 249)), nrow = nrow(history), ncol = 250, byrow = TRUE),
+              claims_list = large_claims_list, history = history,
+              reinsurance = reinsurance_xmpl,
+              xl_indices_per_claim = prep$xl_indices_per_claim, output = "future",
+              xl_state = prep$xl_state, used_columns = 20L)
+   fn <- real(future_payments = matrix(c(1e6, rep(0, 249)), nrow = nrow(history), ncol = 250, byrow = TRUE),
+              claims_list = large_claims_list, history = history,
+              reinsurance = reinsurance_xmpl,
+              xl_indices_per_claim = prep$xl_indices_per_claim, output = "future",
+              xl_state = prep$xl_state, used_columns = 20L, narrow = TRUE)
+   expect_identical(dim(fn), c(nrow(history), 20L))
+   expect_identical(fn, fp[, 1:20, drop = FALSE])
+   expect_true(all(fp[, -(1:20)] == 0))
+})

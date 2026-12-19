@@ -793,8 +793,9 @@ sicr <- function(n,
    ##### ---------- INITIATE NECESSARY OBJECTS ---------- #####
 
    # ----- Objects to save sums over realisations -----
+   # XL-Summe zunaechst schmal (used_columns), siehe Akkumulation unten.
    reinsurance_xl_array <- array(data = 0,
-                                 dim = c(claims_count, 250))
+                                 dim = c(claims_count, min(used_columns, 250L)))
 
    if (include_ibnr) {
       ibnr_array <- ibnr_reinsurance_xl_array <- array(data = 0,
@@ -1046,11 +1047,13 @@ sicr <- function(n,
 
 
       # sum up claims' and annuities' payments (gleiche Additionsreihenfolge;
-      # fehlende Schichten tragen + 0 bei)
-      gross_used <- claim_realisation +
-         (if (include_active_annuities) active_realisation else 0)
-      gross_used <- gross_used +
-         (if (include_future_annuities) future_realisation else 0)
+      # fehlende Schichten werden uebersprungen statt + 0 zu kopieren)
+      gross_used <- if (include_active_annuities) {
+         claim_realisation + active_realisation
+      } else claim_realisation
+      if (include_future_annuities) {
+         gross_used <- gross_used + future_realisation
+      }
       if (needs_gross_full) {
          gross_realisation[, used_col_seq] <- gross_used
       }
@@ -1076,8 +1079,24 @@ sicr <- function(n,
                                   xl_indices_per_claim = xl_indices_per_claim,
                                   output = "future",
                                   xl_state = xl_state,
-                                  used_columns = used_columns)
-         reinsurance_xl_array <- reinsurance_xl_array + reinsurance_xl_realisation
+                                  used_columns = used_columns,
+                                  narrow = TRUE)
+         # Schmal (nur used_columns, dahinter exakt 0): nur der genutzte Teil
+         # wird aufaddiert. Liefert ein Rueckfallpfad die volle Breite, wird
+         # ab da voll akkumuliert; die bis dahin uebersprungenen Spalten sind
+         # exakt 0, das Ergebnis bleibt bitgleich.
+         xl_width <- ncol(reinsurance_xl_realisation)
+         if (xl_width > ncol(reinsurance_xl_array)) {
+            reinsurance_xl_array <- cbind(
+               reinsurance_xl_array,
+               matrix(0, nrow = claims_count, ncol = 250L - ncol(reinsurance_xl_array)))
+         }
+         if (xl_width == ncol(reinsurance_xl_array)) {
+            reinsurance_xl_array <- reinsurance_xl_array + reinsurance_xl_realisation
+         } else {
+            reinsurance_xl_array[, seq_len(xl_width)] <-
+               reinsurance_xl_array[, seq_len(xl_width)] + reinsurance_xl_realisation
+         }
       }
 
 
@@ -1114,6 +1133,11 @@ sicr <- function(n,
       dev_year_accum <- dev_year_accum / n
       future_annuities_indices_accum <- future_annuities_indices_accum / n
       random_sampling_index_accum <- random_sampling_index_accum / n
+   }
+   if (ncol(reinsurance_xl_array) < 250L) {
+      reinsurance_xl_array <- cbind(
+         reinsurance_xl_array,
+         matrix(0, nrow = claims_count, ncol = 250L - ncol(reinsurance_xl_array)))
    }
    if (include_reinsurance) {reinsurance_xl_array <- reinsurance_xl_array / n}
    if (include_ibnr) {
