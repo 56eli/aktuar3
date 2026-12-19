@@ -16,7 +16,7 @@ Libraries bauen: `R CMD INSTALL --library=<lib> .` je Stand.
 
 ## Punkt 3: Jahresschritte vorberechnen (bitgleich)
 
-Gemessen am 2026-12-19, R 4.3.3, aarch64, Basis `main` f7b5c16, 5 Runden.
+Gemessen am 2026-12-19 (UTC), R 4.3.3, aarch64, Basis `main` f7b5c16, 5 Runden.
 
 `check.R --compare`: alle 8 Szenarien `identical=TRUE`, Seed gleich, größte Abweichung 0.
 
@@ -26,3 +26,6 @@ Gemessen am 2026-12-19, R 4.3.3, aarch64, Basis `main` f7b5c16, 5 Runden.
 | sicr_noann_n200 | 6,164 | 4,926 | +20,1 % |
 | sicr_minimal_n200 | 2,299 | 1,283 | +44,2 % |
 | sicr_series_full_n50 | 3,856 | 3,664 | +5,0 % |
+
+Rohausgaben: `results/item3-compare.txt` (`check.R --compare`) und `results/item3-measure.txt`
+(`measure.R`, alle Runden), Umgebung in `results/environment.txt`.
