@@ -400,7 +400,7 @@ Reproduzierbare gepaarte Alternativmessung über 9 Runden mit drei Bezugsstände
 | `prepare_data_full` | 0.342000 s | 0.210000 s | 0.104000 s | −69,6 % | −50,5 % | −69,8 % | −52,0 % |
 | `prepare_data_minimal` | 0.104800 s | 0.062400 s | 0.020400 s | −80,5 % | −67,3 % | −80,6 % | −67,9 % |
 
-Alle 39 Szenarien (inkl. Annuitäten- und XL-Helfer), PR-übergreifende Übersicht und Rohdaten stehen in [`benchmarks/issue-10/final/README.md`](https://github.com/56eli/aktuar3/blob/main/benchmarks/issue-10/final/README.md) sowie `legacy.txt`, `baseline.txt`, `after.txt`. Die deutsche Zusammenfassung ist mit PR #15 in [`README.md`](https://github.com/56eli/aktuar3/blob/main/README.md#geschwindigkeitsgewinne-issue-10-abschluss) ergänzt. Transparenz zu `xl_cashflow`: gegenüber Legacy gemessen langsamer (`future` Median +12,3 % / Minimum +11,8 %, `total` +3,3 % / +9,0 %), aber gegenüber `45ac75f` praktisch unverändert; die Abweichung besteht bereits am Ausgangsstand `45ac75f` und stammt nicht aus den Schritten 1–4.
+Alle 39 Szenarien (inkl. Annuitäten- und XL-Helfer), PR-übergreifende Übersicht und Rohdaten stehen in [`benchmarks/issue-10/final/README.md`](https://github.com/56eli/aktuar3/blob/main/benchmarks/issue-10/final/README.md) sowie `legacy.txt`, `baseline.txt`, `after.txt`. Die deutsche Zusammenfassung steht oben in diesem Dokument, Abschnitt „Abschluss Issue #10“. Transparenz zu `xl_cashflow`: gegenüber Legacy gemessen langsamer (`future` Median +12,3 % / Minimum +11,8 %, `total` +3,3 % / +9,0 %), aber gegenüber `45ac75f` praktisch unverändert; die Abweichung besteht bereits am Ausgangsstand `45ac75f` und stammt nicht aus den Schritten 1–4.
 
 ###### Verlustfreiheit und Tests
 
