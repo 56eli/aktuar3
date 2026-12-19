@@ -21,7 +21,8 @@ sicr_series(
   mortality = NULL,
   reinsurance = NULL,
   seed = 12345,
-  progress = TRUE
+  progress = TRUE,
+  cores = getOption("sicr.cores", 1L)
 )
 }
 \arguments{
@@ -70,6 +71,14 @@ Only necessary if reinsurance shall be considered.}
 \item{seed}{Default: 12345. Setting a seed makes the simulation reproducible.}
 
 \item{progress}{Default: TRUE. Set to FALSE if no progress bar shall be shown during simulation.}
+
+\item{cores}{Number of R processes that simulate realisations at the same time.
+Default: \code{getOption("sicr.cores", 1L)}, i.e. 1 (no parallelisation) unless the option
+\code{sicr.cores} is set. With \code{cores > 1}, realisations 1 to n-1 run on a local PSOCK cluster
+of \code{cores} worker processes (see \code{\link[parallel:makeCluster]{parallel::makePSOCKcluster()}}) and the last one in the
+calling process. Every realisation sets its own seed, so the result, the warnings and
+the RNG state after the call are the same as with \code{cores = 1}. Starting the workers
+costs a few seconds, so this pays off only for larger n.}
 }
 \value{
 Numeric three-dimensional array with \cr
