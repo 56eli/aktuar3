@@ -1,4 +1,4 @@
-# README small-n rows, 2026-12-19 UTC. Script: run.R setup + repeated rounds; warm-up n=2; elapsed per call; all stamps UTC.
+# README small-n rows, 2026-12-19 UTC. Script: /srv/cl1/aktuar4-runs/run.R setup (outside the repo) + repeated rounds; warm-up n=2; elapsed per call; all stamps UTC.
 # Versions: legacy = sicr 1.1.1 lib, ak3old = f5a48ed, ak3new = 8375cdf, ak4 = aktuar4 lib (all from /srv/cl1/aktuar4-runs except ak3new).
 # Process order: legacy ak3old ak3new ak4 ak4 ak3new ak3old legacy; rounds per process n=1:9, n=10:5, n=100:3.
 # start utc=2026-12-19T17:19:30Z load=3.22 2.34 2.36
