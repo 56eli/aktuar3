@@ -14,7 +14,7 @@ out_path <- file.path("tests", "testthat", "golden-fingerprints.rds")
 fps <- if (file.exists(out_path)) readRDS(out_path) else list()
 for (h in unique(base[base != cand])) {
    x <- readRDS(file.path(args[1], paste0(h, ".rds")))
-   if (is.double(x)) fps[[h]] <- golden_fingerprint(x)
+   if (is.double(x) || is.list(x)) fps[[h]] <- golden_fingerprint(x)
 }
 saveRDS(fps[order(names(fps))], out_path, compress = "xz")
 cat(length(fps), "Fingerabdruecke in", out_path, "\n")
