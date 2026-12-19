@@ -1,3 +1,6 @@
+# Zusammenfassung, nicht die volle Ausgabe: nur die letzten 15 Zeilen von
+# Rscript benchmarks/issue-18/measure.R --base=<lib main 40a405c> --cand=<lib 7f7bc4b> --rounds=5
+# (RAW-Zeilen je Runde und die ersten Wanduhr-Zeilen wurden beim Lauf abgeschnitten).
 sicr_noann_n200                  base med 6.577 min 4.071 | cand med 3.930 min 3.109 | Gewinn med +40.2 % min +23.6 %
 sicr_minimal_n200                base med 1.871 min 1.380 | cand med 1.875 min 1.386 | Gewinn med -0.2 % min -0.4 %
 sicr_minimaldata_n200            base med 0.173 min 0.104 | cand med 0.129 min 0.104 | Gewinn med +25.4 % min +0.0 %
