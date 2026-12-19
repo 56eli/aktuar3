@@ -476,7 +476,7 @@ sicr <- function(n,
 }
 
 .sicr_simulate <- function(prepared, n, seed, progress, summary, detailed_export,
-                           skip_ibnr = FALSE) {
+                           skip_ibnr = FALSE, series_layers = NULL) {
    claims_count <- prepared$claims_count
    ibnr_count <- prepared$ibnr_count
    hist_dev_years_count <- prepared$hist_dev_years_count
@@ -1138,14 +1138,23 @@ sicr <- function(n,
                     "Future_annuities_index5",
                     "Random_sampling_index")
    output_dim <- if (detailed_export) 15L else 7L
+   # series_layers (internal, sicr_series): build only these layers, because
+   # the caller sums them and discards the rest. slot[k] is layer k's place in
+   # output, NA when it is not built; without series_layers slot[k] == k.
+   output_layers <- if (is.null(series_layers)) {
+      layer_names[seq_len(output_dim)]
+   } else {
+      unique(series_layers)
+   }
+   slot <- match(layer_names, output_layers)
    output <- array(data = 0,
                    dim = c(claims_count + ibnr_count,
                            250,
-                           output_dim),
+                           length(output_layers)),
                    dimnames = list(c(large_claims_list$Claim_id,
                                      if(include_ibnr) {paste0("IBNR", 1:ibnr_count)} else {c()}),
                                    (last_orig_year + 1):(last_orig_year + 250),
-                                   layer_names[seq_len(output_dim)]))
+                                   output_layers))
 
    # Output is an array containing the following matrices:
    #  1. gross sum
@@ -1167,45 +1176,71 @@ sicr <- function(n,
 
    #  Each matrix has one row per active claim and below that one row per expected ibnr claim named IBNR1...IBNRn
    #  Each matrix has 250 columns for future years
-   output[1:claims_count, used_col_seq, 1] <- gross_accum
-   output[1:claims_count, used_col_seq, 3] <- claim_accum
+   if (!is.na(slot[1])) {
+      output[1:claims_count, used_col_seq, slot[1]] <- gross_accum
+   }
+   if (!is.na(slot[3])) {
+      output[1:claims_count, used_col_seq, slot[3]] <- claim_accum
+   }
    if (include_active_annuities) {
-      output[1:claims_count, used_col_seq, 4] <- active_accum
+      if (!is.na(slot[4])) {
+         output[1:claims_count, used_col_seq, slot[4]] <- active_accum
+      }
    }
    if (include_future_annuities) {
-      output[1:claims_count, used_col_seq, 5] <- future_accum
+      if (!is.na(slot[5])) {
+         output[1:claims_count, used_col_seq, slot[5]] <- future_accum
+      }
    }
    if (detailed_export) {
       detailed_col_seq <- seq_len(detailed_cols)
-      output[1:claims_count, detailed_col_seq, 8] <- reserve_class_accum
-      output[1:claims_count, detailed_col_seq, 9] <- dev_year_accum
+      if (!is.na(slot[8])) {
+         output[1:claims_count, detailed_col_seq, slot[8]] <- reserve_class_accum
+      }
+      if (!is.na(slot[9])) {
+         output[1:claims_count, detailed_col_seq, slot[9]] <- dev_year_accum
+      }
       if (tail_years_count > 0L) {
          tail_cols <- seq_len(tail_years_count)
          for (layer in 1:5) {
-            output[1:claims_count, tail_cols, 9L + layer] <-
-               future_annuities_indices_accum[
-                  , (layer - 1L) * tail_years_count + tail_cols,
-                  drop = FALSE]
+            if (!is.na(slot[9L + layer])) {
+               output[1:claims_count, tail_cols, slot[9L + layer]] <-
+                  future_annuities_indices_accum[
+                     , (layer - 1L) * tail_years_count + tail_cols,
+                     drop = FALSE]
+            }
          }
       }
-      output[1:claims_count, detailed_col_seq, 15] <-
-         random_sampling_index_accum
+      if (!is.na(slot[15])) {
+         output[1:claims_count, detailed_col_seq, slot[15]] <-
+            random_sampling_index_accum
+      }
    }
    if (include_ibnr) {
       ibnr_rows <- seq(claims_count + 1, claims_count + ibnr_count)
-      output[ibnr_rows, , 1] <- ibnr_array
+      if (!is.na(slot[1])) {
+         output[ibnr_rows, , slot[1]] <- ibnr_array
+      }
       if (include_reinsurance) {
          ibnr_quota <- ibnr_array * quota_share_ibnr
-         output[ibnr_rows, , 6] <- ibnr_reinsurance_xl_array
-         output[ibnr_rows, , 7] <- ibnr_quota
-         output[ibnr_rows, , 2] <- ibnr_reinsurance_xl_array + ibnr_quota
+         if (!is.na(slot[6])) {
+            output[ibnr_rows, , slot[6]] <- ibnr_reinsurance_xl_array
+         }
+         if (!is.na(slot[7])) {
+            output[ibnr_rows, , slot[7]] <- ibnr_quota
+         }
+         if (!is.na(slot[2])) {
+            output[ibnr_rows, , slot[2]] <- ibnr_reinsurance_xl_array + ibnr_quota
+         }
       }
    }
    if (include_reinsurance) {
       # XL-Schicht fuer bekannte Zeilen voll zuweisen, weil der
       # Referenz-Fallback nicht-finite Werte auch ausserhalb used_col_seq
       # weiterfuehrt (z. B. NA-Transition_factor).
-      output[1:claims_count, , 6] <- reinsurance_xl_array
+      if (!is.na(slot[6])) {
+         output[1:claims_count, , slot[6]] <- reinsurance_xl_array
+      }
       quota_known_fast <- is.numeric(quota_share_known) &&
          length(quota_share_known) == claims_count &&
          !anyNA(quota_share_known) &&
@@ -1214,7 +1249,9 @@ sicr <- function(n,
          all(1 / quota_share_known > 0)
       if (quota_known_fast) {
          known_quota_used <- gross_accum * quota_share_known
-         output[1:claims_count, used_col_seq, 7] <- known_quota_used
+         if (!is.na(slot[7])) {
+            output[1:claims_count, used_col_seq, slot[7]] <- known_quota_used
+         }
          known_quota <- matrix(0, nrow = claims_count, ncol = 250)
          known_quota[, used_col_seq] <- known_quota_used
       } else {
@@ -1223,9 +1260,13 @@ sicr <- function(n,
          known_gross_full <- matrix(0, nrow = claims_count, ncol = 250)
          known_gross_full[, used_col_seq] <- gross_accum
          known_quota <- known_gross_full * quota_share_known
-         output[1:claims_count, , 7] <- known_quota
+         if (!is.na(slot[7])) {
+            output[1:claims_count, , slot[7]] <- known_quota
+         }
       }
-      output[1:claims_count, , 2] <- reinsurance_xl_array + known_quota
+      if (!is.na(slot[2])) {
+         output[1:claims_count, , slot[2]] <- reinsurance_xl_array + known_quota
+      }
    }
 
 
