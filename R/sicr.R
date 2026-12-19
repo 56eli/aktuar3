@@ -624,9 +624,18 @@ sicr <- function(n,
       }
 
       # sample indices of historic claims which became large at the same development year as in ibnr_list
-      ibnr_indices <- sapply(ibnr_list$Dev_year_of_growing_large,
-                             function(year) {
-                                sample_1(ibnr_pools[[year - 1]], 1)})
+      # Same draws as sapply(..., sample_1(pool, 1)) without its per-element
+      # sample() overhead: for length(pool) > 1, sample(pool, 1) is
+      # pool[sample.int(length(pool), 1)]; a one-row pool draws nothing.
+      # simplify2array() is the simplification sapply() applies.
+      dev_years_ibnr <- ibnr_list$Dev_year_of_growing_large
+      ibnr_indices <- vector("list", length(dev_years_ibnr))
+      for (i in seq_along(dev_years_ibnr)) {
+         pool <- ibnr_pools[[dev_years_ibnr[[i]] - 1]]
+         ibnr_indices[[i]] <- if (NROW(pool) == 1) rep(pool, 1) else
+            pool[sample.int(length(pool), 1L)]
+      }
+      ibnr_indices <- simplify2array(ibnr_indices)
 
 
       # generating ibnr payments
@@ -651,22 +660,22 @@ sicr <- function(n,
          n_ibnr <- length(shift)
          ibnr_payments <- matrix(0, nrow = n_ibnr,
                                  ncol = dev_years_count)
-         for (i in seq_len(n_ibnr)) {
-            s <- shift[[i]]
-            idx <- ibnr_indices[[i]]
-            if (s < dev_years_count) {
-               h_end <- min(dev_years_count, s + hist_dev_years_count)
-               if (s + 1L <= h_end) {
-                  ibnr_payments[i, (s + 1L):h_end] <-
-                     history[idx, seq_len(h_end - s)]
-               }
-               g_start <- s + hist_dev_years_count + 1L
-               if (g_start <= dev_years_count) {
-                  ibnr_payments[i, g_start:dev_years_count] <-
-                     gross_result_known_claims[idx,
-                        seq_len(dev_years_count - g_start + 1L)]
-               }
-            }
+         # Vectorised copy of the history and sampled-future segments; each
+         # cell is a plain copy, so the result is bit-identical to a row loop.
+         h_len <- pmax(pmin(dev_years_count, shift + hist_dev_years_count) -
+                          shift, 0)
+         if (any(h_len > 0)) {
+            rr <- rep.int(seq_len(n_ibnr), h_len)
+            cc <- sequence(h_len)
+            ibnr_payments[cbind(rr, shift[rr] + cc)] <-
+               history[cbind(ibnr_indices[rr], cc)]
+         }
+         g_len <- pmax(dev_years_count - (shift + hist_dev_years_count), 0)
+         if (any(g_len > 0)) {
+            rr <- rep.int(seq_len(n_ibnr), g_len)
+            cc <- sequence(g_len)
+            ibnr_payments[cbind(rr, shift[rr] + hist_dev_years_count + cc)] <-
+               gross_result_known_claims[cbind(ibnr_indices[rr], cc)]
          }
       }
       rownames(ibnr_payments) <- cache$row_names
