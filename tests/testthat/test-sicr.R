@@ -1055,3 +1055,37 @@ test_that("sicr Schritt-2-Fallback: nicht-finite/negative Quota_share exakt", {
    expect_true(all(is.na(r_ibnr$result[ibnr_rows, , 7])))
    expect_true(all(is.na(r_ibnr$result[ibnr_rows, , 2])))
 })
+
+test_that("precomputed year steps match the per-year fallback (issue 18 item 3)", {
+   prep <- sicr:::.sicr_prepare(
+      large_claims_list = large_claims_list,
+      first_orig_year = 1989,
+      last_orig_year = 2023,
+      pools = pools,
+      indices = indices_xmpl,
+      history = history,
+      exposure = exposure_xmpl,
+      years_for_ibnr_pools = 2014:2023,
+      active_annuities = active_annuities_xmpl,
+      age_shift = age_shift_xmpl,
+      mortality = mortality_xmpl,
+      reinsurance = reinsurance_xmpl)
+   # Both loop branches must be exercised: years where every claim is still
+   # open and years where some have passed end_of_tail.
+   all_active <- vapply(prep$year_steps, `[[`, logical(1), "all_active")
+   expect_true(any(all_active))
+   expect_true(any(!all_active))
+
+   fallback <- prep
+   fallback$year_steps <- NULL
+   run_prep <- function(p, detailed) {
+      set.seed(999)
+      res <- sicr:::.sicr_simulate(prepared = p, n = 3, seed = 4711,
+                                   progress = FALSE, summary = FALSE,
+                                   detailed_export = detailed)
+      list(res = res, seed = .Random.seed)
+   }
+   for (detailed in c(FALSE, TRUE)) {
+      expect_identical(run_prep(prep, detailed), run_prep(fallback, detailed))
+   }
+})
