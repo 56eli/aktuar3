@@ -1058,7 +1058,8 @@ sicr <- function(n,
                                   reinsurance = reinsurance,
                                   xl_indices_per_claim = xl_indices_per_claim,
                                   output = "future",
-                                  xl_state = xl_state)
+                                  xl_state = xl_state,
+                                  used_columns = used_columns)
          reinsurance_xl_array <- reinsurance_xl_array + reinsurance_xl_realisation
       }
 

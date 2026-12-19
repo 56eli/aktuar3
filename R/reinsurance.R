@@ -528,12 +528,20 @@ generate_xl_indices_per_claim <- function(claims_list,
    }
    xl_history <- cum2inc(y_history)
 
+   # Die Index-Pruefung der Zukunftsspalten haengt nur von der Indexmatrix ab:
+   # einmal je Lauf statt je Realisation.
+   future_index_columns <- setdiff(seq_len(ncol(xl_indices_per_claim)), seq_len(ncol(history)))
+   future_indices <- xl_indices_per_claim[, future_index_columns, drop = FALSE]
+   future_indices_ok <- all(is.finite(future_indices)) && all(future_indices > 0)
+
    # Ungeklemmte kumulierte Summen am Historienende: die Zukunft setzt dort an,
    # statt je Realisation Historie plus Zukunft zeilenweise neu zu kumulieren.
    list(cum_gross_end = cum_gross_raw[, ncol(history)],
         cum_indexed_end = cum_indexed_raw[, ncol(history)],
         xl_history = xl_history,
         y_history_end = y_history[, ncol(history)],
+        indices_ncol = ncol(xl_indices_per_claim),
+        future_indices_ok = future_indices_ok,
         priority = priority,
         limit = limit,
         quota_factor = quota_factor)
@@ -568,7 +576,8 @@ generate_xl_indices_per_claim <- function(claims_list,
                                   reinsurance,
                                   xl_indices_per_claim,
                                   output,
-                                  xl_state = NULL) {
+                                  xl_state = NULL,
+                                  used_columns = NULL) {
    if (!output %in% c("future", "history", "total")) {
       return(.xl_cashflow_reference(future_payments = future_payments,
                                     claims_list = claims_list,
@@ -596,9 +605,15 @@ generate_xl_indices_per_claim <- function(claims_list,
       is.matrix(xl_indices_per_claim) &&
       is.double(xl_indices_per_claim) &&
       ncol(xl_indices_per_claim) == historical_columns + future_columns &&
-      all(is.finite(future_payments)) &&
-      all(is.finite(xl_indices_per_claim[, historical_columns + seq_len(future_columns), drop = FALSE])) &&
-      all(xl_indices_per_claim[, historical_columns + seq_len(future_columns), drop = FALSE] > 0)
+      xl_state$indices_ncol == historical_columns + future_columns &&
+      xl_state$future_indices_ok
+   # used_columns: der Aufrufer garantiert, dass alle Spalten danach 0 sind;
+   # dann genuegt der Endlichkeits- und Nullscan auf dem genutzten Praefix.
+   scan_payments <- future_payments
+   if (fast_path && !is.null(used_columns) && used_columns < future_columns) {
+      scan_payments <- future_payments[, seq_len(used_columns), drop = FALSE]
+   }
+   fast_path <- fast_path && all(is.finite(scan_payments))
 
    if (!fast_path) {
       return(.xl_cashflow_reference(future_payments = future_payments,
@@ -628,7 +643,7 @@ generate_xl_indices_per_claim <- function(claims_list,
       return(.xl_set_dimnames(result, output_rownames, history_output_colnames))
    }
 
-   nonzero_cells <- which(future_payments != 0)
+   nonzero_cells <- which(scan_payments != 0)
    if (length(nonzero_cells) == 0L) {
       active_rows <- integer(0)
       last_used_column <- 0L
