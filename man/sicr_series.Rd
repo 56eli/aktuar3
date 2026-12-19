@@ -22,7 +22,7 @@ sicr_series(
   reinsurance = NULL,
   seed = 12345,
   progress = TRUE,
-  cores = getOption("sicr.cores", 1L)
+  cores = getOption("sicr.cores", NULL)
 )
 }
 \arguments{
@@ -73,12 +73,15 @@ Only necessary if reinsurance shall be considered.}
 \item{progress}{Default: TRUE. Set to FALSE if no progress bar shall be shown during simulation.}
 
 \item{cores}{Number of R processes that simulate realisations at the same time.
-Default: \code{getOption("sicr.cores", 1L)}, i.e. 1 (no parallelisation) unless the option
-\code{sicr.cores} is set. With \code{cores > 1}, realisations 1 to n-1 run on a local PSOCK cluster
-of \code{cores} worker processes (see \code{\link[parallel:makeCluster]{parallel::makePSOCKcluster()}}) and the last one in the
-calling process. Every realisation sets its own seed, so the result, the warnings and
-the RNG state after the call are the same as with \code{cores = 1}. Starting the workers
-costs a few seconds, so this pays off only for larger n.}
+Default: \code{getOption("sicr.cores", NULL)}. \code{NULL} chooses automatically: serial
+for n < 250, otherwise 3 worker processes (fewer if the machine has fewer than 4
+physical cores; serial if fewer than 2 workers are possible). \code{cores = 1} forces
+serial. With \code{cores > 1}, realisations 1 to n-1 run on a local PSOCK cluster
+of \code{cores} worker processes (at most n-1, see \code{\link[parallel:makeCluster]{parallel::makePSOCKcluster()}}) and
+the last one in the calling process. Every realisation sets its own seed, so the
+result, the warnings and the RNG state after the call are the same as with
+\code{cores = 1}. Starting the workers costs a few seconds, so this pays off only for
+larger n; the automatic threshold was measured on one 4-core Linux machine.}
 }
 \value{
 Numeric three-dimensional array with \cr

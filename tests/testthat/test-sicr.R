@@ -685,6 +685,37 @@ test_that("sicr_series validates cores and caps the worker count", {
    }
 })
 
+test_that("sicr_series chooses the worker count automatically for cores = NULL", {
+   min_n <- .sicr_series_auto_min_n
+   # below the measured break-even: serial, whatever the machine
+   for (n in c(1, 5, 10, 50, 200, min_n - 1)) {
+      expect_identical(.sicr_series_auto_cores(n, physical = 4L), 0L)
+      expect_identical(.sicr_series_auto_cores(n, physical = 64L), 0L)
+   }
+   # from the break-even on: 3 workers, at most one per physical core besides
+   # the calling process; serial when fewer than 2 workers are possible
+   expect_identical(.sicr_series_auto_cores(min_n, physical = 4L), 3L)
+   expect_identical(.sicr_series_auto_cores(1000, physical = 64L), 3L)
+   expect_identical(.sicr_series_auto_cores(1000, physical = 3L), 2L)
+   expect_identical(.sicr_series_auto_cores(1000, physical = 2L), 0L)
+   expect_identical(.sicr_series_auto_cores(1000, physical = 1L), 0L)
+   expect_identical(.sicr_series_auto_cores(1000, physical = NA_integer_), 0L)
+   # the default reads the option and falls back to the automatic mode
+   expect_null(eval(formals(sicr_series)$cores))
+   old <- options(sicr.cores = NULL)
+   on.exit(options(old), add = TRUE)
+   args <- list(large_claims_list = large_claims_list, first_orig_year = 1989,
+                last_orig_year = 2023, pools = pools, indices = indices_xmpl,
+                history = history, n = 3, seed = 42, progress = FALSE)
+   set.seed(1)
+   auto <- do.call(sicr_series, args)
+   auto_rng <- .Random.seed
+   set.seed(1)
+   serial <- do.call(sicr_series, c(args, list(cores = 1L)))
+   expect_identical(auto, serial)
+   expect_identical(auto_rng, .Random.seed)
+})
+
 test_that("sicr setup warnings keep the caller conditionCall", {
    pools_bad <- pools
    attr(pools_bad, "index_year") <- attr(pools, "index_year") + 1L

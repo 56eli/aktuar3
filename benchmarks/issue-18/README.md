@@ -52,6 +52,62 @@ Differenz an der Priorität ist.
 
 Rohausgaben: `results/item4-compare.txt`, `results/item4-measure.txt`.
 
+## Punkt 1: `sicr_series` auf mehreren Kernen, automatisch ab Break-even
+
+Gemessen am 2026-12-19 (UTC) auf AMD Ryzen 5 2400G (4 Kerne / 8 Threads, 15,6 GB), Linux 6.8,
+R 4.3.3, Referenz-BLAS; Basis `main` bcc6843 plus cl1s Punkt-1-Commit. Je Lauf ein frischer
+`Rscript`, `sicr_series(full_args, seed = 12345, progress = FALSE)` nach `set.seed(1)`,
+3 Runden, Reihenfolge je Runde und n gewechselt, Median. Spitzen-RSS über den ganzen
+Prozessbaum samt PSOCK-Workern; 1-Minuten-Last vor jedem Lauf. Desktop-Programme liefen
+im Hintergrund (Last vor den Läufen 2,1 bis 2,5).
+
+Gegenüber cl1s Stand: ein zusammenhängender Block von Realisationen je Worker
+(`parallel::splitIndices`, ein `clusterApply`), `makePSOCKcluster(useXDR = FALSE)`,
+`R_GC_MEM_GROW=3` nur beim Start der Worker, Worker überspringen IBNR wie die seriellen
+Realisationen vor der letzten. `identical()` gegen seriell bei gleichem n, Ergebnis und
+`.Random.seed`: 237 von 237 Läufen `TRUE` (grid2 126, n = 500 15, Mitte 36, auto 60).
+
+Wanduhr-Median s (Gewinn gegen seriell), grid2 (Last 4 bis 7) und n = 250 bis 400 (Last 3,3 bis 4,3):
+
+| n | seriell | 2 | 3 | 4 | 6 | 8 |
+|---|---|---|---|---|---|---|
+| 5 | 0,556 | 2,861 (−80,6 %) | 3,273 | 3,066 | 3,106 | 3,138 |
+| 50 | 2,971 | 4,772 (−37,7 %) | 4,982 | 5,474 | 6,303 | 6,791 |
+| 100 | 5,418 | 6,774 (−20,0 %) | 6,181 (−12,3 %) | 6,331 (−14,4 %) | 7,139 | 7,952 |
+| 200 | 8,630 | 9,197 (−6,2 %) | 8,579 (+0,6 %) | 9,463 (−8,8 %) | 9,295 | 10,630 |
+| 250 | 10,695 | 10,184 (+5,0 %) | 9,735 (+9,9 %) | 9,143 (+17,0 %) | | |
+| 300 | 12,266 | 11,414 (+7,5 %) | 10,623 (+15,5 %) | 10,987 (+11,6 %) | | |
+| 400 | 16,956 | 14,552 (+16,5 %) | 13,037 (+30,1 %) | 13,203 (+28,4 %) | | |
+| 500 | 20,773 | 18,100 (+14,8 %) | 16,612 (+25,0 %) | 16,921 (+22,8 %) | 17,501 (+18,7 %) | |
+
+Regel (`cores = NULL`, Standard): seriell für n < 250; sonst 3 Worker, höchstens
+`detectCores(logical = FALSE) - 1` und n − 1, seriell wenn weniger als 2 Worker möglich.
+`cores = k` erzwingt weiter k (höchstens n − 1). Die Schwelle gilt für diese Maschine.
+
+Neu gemessen, auto gegen seriell (Wanduhr-Median s):
+
+| n | seriell | auto | Gewinn |
+|---|---|---|---|
+| 1 | 0,289 | 0,294 | −1,7 % (gleicher Weg, Rauschen) |
+| 5 | 0,553 | 0,543 | +1,8 % (gleicher Weg) |
+| 10 | 0,898 | 0,848 | +5,9 % (gleicher Weg) |
+| 20 | 1,412 | 1,398 | +1,0 % (gleicher Weg) |
+| 50 | 2,815 | 2,744 | +2,6 % (gleicher Weg) |
+| 100 | 4,714 | 4,845 | −2,7 % (gleicher Weg; Runden 4,65–5,24 gegen 4,79–5,04) |
+| 200 | 8,394 | 8,413 | −0,2 % (gleicher Weg) |
+| 250 | 11,310 | 9,809 | +15,3 % |
+| 300 | 13,238 | 11,360 | +16,5 % |
+| 500 | 20,266 | 16,177 | +25,3 % |
+
+Unter 250 ruft auto dieselbe serielle Schleife auf; die Abweichungen dort sind Laufrauschen.
+Spitzen-RSS bei n = 500: seriell 2850 MB, auto 3075 MB.
+
+Skripte: `item1-auto-grid.sh` (mit `BENCH_WORK`, `NS`), `item1-auto-run1.R`,
+`item1-auto-sampler.py`, `item1-auto-analyse.R`. Rohdaten und Auswertungen:
+`results/item1-auto-<grid>.tsv` und `results/item1-auto-<grid>-analyse.txt` für grid1
+(ohne useXDR/GC-Wachstum, überall langsamer), grid2, grid2-n500, grid2-mid, grid-auto,
+grid-auto-hi. Windows (PSOCK über lokale Sockets) ist nicht gemessen.
+
 ## Goldens mit Toleranz (ab Punkt 4)
 
 Die Goldens der Tests sind exakte md5-Hashes der 1.1.1-Ergebnisse. Für Änderungen der

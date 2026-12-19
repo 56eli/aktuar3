@@ -1,0 +1,67 @@
+## Mediane
+   n cores wall_s load1 peak_rss_mb serial gain_pct
+ 250     1 10.695  4.05        1603 10.695      0.0
+ 250     2 10.184  3.89        1776 10.695      5.0
+ 250     3  9.735  3.73        2157 10.695      9.9
+ 250     4  9.143  3.48        2393 10.695     17.0
+ 300     1 12.266  3.30        1868 12.266      0.0
+ 300     2 11.414  3.46        2022 12.266      7.5
+ 300     3 10.623  3.61        2250 12.266     15.5
+ 300     4 10.987  3.32        2679 12.266     11.6
+ 400     1 16.956  3.65        2337 16.956      0.0
+ 400     2 14.552  4.09        2213 16.956     16.5
+ 400     3 13.037  4.27        2779 16.956     30.1
+ 400     4 13.203  3.28        2938 16.956     28.4
+
+## Rohwerte wall_s (Runde 1/2/3)
+   n cores                   wall_s
+ 250     1 10.944 / 10.695 / 10.668
+ 250     2 11.090 / 10.146 / 10.184
+ 250     3    9.517 / 9.764 / 9.735
+ 250     4   10.365 / 8.942 / 9.143
+ 300     1 12.733 / 12.266 / 12.171
+ 300     2 11.965 / 11.257 / 11.414
+ 300     3 10.970 / 10.623 / 10.495
+ 300     4 10.987 / 12.052 / 10.268
+ 400     1 16.594 / 16.956 / 17.266
+ 400     2 14.552 / 14.233 / 15.506
+ 400     3 12.839 / 13.037 / 13.739
+ 400     4 13.203 / 13.152 / 13.305
+
+## identical() gegen seriell, gleiche n (Ergebnis, .Random.seed)
+n250_c1_r1.rds result TRUE seed TRUE 
+n250_c1_r2.rds result TRUE seed TRUE 
+n250_c1_r3.rds result TRUE seed TRUE 
+n250_c2_r1.rds result TRUE seed TRUE 
+n250_c2_r2.rds result TRUE seed TRUE 
+n250_c2_r3.rds result TRUE seed TRUE 
+n250_c3_r1.rds result TRUE seed TRUE 
+n250_c3_r2.rds result TRUE seed TRUE 
+n250_c3_r3.rds result TRUE seed TRUE 
+n250_c4_r1.rds result TRUE seed TRUE 
+n250_c4_r2.rds result TRUE seed TRUE 
+n250_c4_r3.rds result TRUE seed TRUE 
+n300_c1_r1.rds result TRUE seed TRUE 
+n300_c1_r2.rds result TRUE seed TRUE 
+n300_c1_r3.rds result TRUE seed TRUE 
+n300_c2_r1.rds result TRUE seed TRUE 
+n300_c2_r2.rds result TRUE seed TRUE 
+n300_c2_r3.rds result TRUE seed TRUE 
+n300_c3_r1.rds result TRUE seed TRUE 
+n300_c3_r2.rds result TRUE seed TRUE 
+n300_c3_r3.rds result TRUE seed TRUE 
+n300_c4_r1.rds result TRUE seed TRUE 
+n300_c4_r2.rds result TRUE seed TRUE 
+n300_c4_r3.rds result TRUE seed TRUE 
+n400_c1_r1.rds result TRUE seed TRUE 
+n400_c1_r2.rds result TRUE seed TRUE 
+n400_c1_r3.rds result TRUE seed TRUE 
+n400_c2_r1.rds result TRUE seed TRUE 
+n400_c2_r2.rds result TRUE seed TRUE 
+n400_c2_r3.rds result TRUE seed TRUE 
+n400_c3_r1.rds result TRUE seed TRUE 
+n400_c3_r2.rds result TRUE seed TRUE 
+n400_c3_r3.rds result TRUE seed TRUE 
+n400_c4_r1.rds result TRUE seed TRUE 
+n400_c4_r2.rds result TRUE seed TRUE 
+n400_c4_r3.rds result TRUE seed TRUE 

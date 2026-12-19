@@ -1006,12 +1006,15 @@ plot_pools_overview <- function(pools,
 #' @param seed Default: 12345. Setting a seed makes the simulation reproducible.
 #' @param progress Default: TRUE. Set to FALSE if no progress bar shall be shown during simulation.
 #' @param cores Number of R processes that simulate realisations at the same time.
-#' Default: `getOption("sicr.cores", 1L)`, i.e. 1 (no parallelisation) unless the option
-#' `sicr.cores` is set. With `cores > 1`, realisations 1 to n-1 run on a local PSOCK cluster
-#' of `cores` worker processes (see [parallel::makePSOCKcluster()]) and the last one in the
-#' calling process. Every realisation sets its own seed, so the result, the warnings and
-#' the RNG state after the call are the same as with `cores = 1`. Starting the workers
-#' costs a few seconds, so this pays off only for larger n.
+#' Default: `getOption("sicr.cores", NULL)`. `NULL` chooses automatically: serial
+#' for n < 250, otherwise 3 worker processes (fewer if the machine has fewer than 4
+#' physical cores; serial if fewer than 2 workers are possible). `cores = 1` forces
+#' serial. With `cores > 1`, realisations 1 to n-1 run on a local PSOCK cluster
+#' of `cores` worker processes (at most n-1, see [parallel::makePSOCKcluster()]) and
+#' the last one in the calling process. Every realisation sets its own seed, so the
+#' result, the warnings and the RNG state after the call are the same as with
+#' `cores = 1`. Starting the workers costs a few seconds, so this pays off only for
+#' larger n; the automatic threshold was measured on one 4-core Linux machine.
 #'
 #' @returns
 #' Numeric three-dimensional array with \cr
@@ -1074,7 +1077,7 @@ sicr_series <- function(n,
                         reinsurance = NULL,
                         seed = 12345,
                         progress = TRUE,
-                        cores = getOption("sicr.cores", 1L)) {
+                        cores = getOption("sicr.cores", NULL)) {
 
    # check if columns contains only valid names
    valid_column_names <- c("Gross_sum",
@@ -1154,7 +1157,7 @@ sicr_series <- function(n,
    A_list <- list()
 
    start_time <- Sys.time() # set start time to predict remaining time
-   cores <- .sicr_series_cores(cores, n)
+   cores <- if (is.null(cores)) .sicr_series_auto_cores(n) else .sicr_series_cores(cores, n)
    if (cores > 1L) {
       # Realisations 1..n-1 run on worker processes; each sets its own seed,
       # so the values do not depend on the number of cores.
@@ -1259,6 +1262,31 @@ sicr_series <- function(n,
    as.integer(min(cores, n - 1))
 }
 
+# Smallest n at which the automatic mode starts workers. Measured on a
+# 4-core/8-thread machine (benchmarks/issue-18/README.md, item 1): below this n,
+# starting the workers and sending the results back costs more than it saves.
+.sicr_series_auto_min_n <- 250L
+# Worker count of the automatic mode: 3 was best or near best from n = 250 to 500.
+.sicr_series_auto_workers <- 3L
+
+# Number of worker processes for cores = NULL (automatic); 0 means serial.
+# Serial below .sicr_series_auto_min_n, otherwise up to 3 workers, but at most
+# one per physical core besides the calling process and never more than n - 1.
+# With fewer than 2 possible workers parallel runs cannot pay off, so serial.
+.sicr_series_auto_cores <- function(n, physical = parallel::detectCores(logical = FALSE)) {
+   if (n < .sicr_series_auto_min_n) {
+      return(0L)
+   }
+   if (length(physical) != 1L || is.na(physical)) {
+      physical <- 1L
+   }
+   workers <- min(.sicr_series_auto_workers, physical - 1L, n - 1L)
+   if (workers < 2L) {
+      return(0L)
+   }
+   as.integer(workers)
+}
+
 # Runs realisations 1..n-1 of sicr_series() on a PSOCK cluster and returns
 # their reduced matrices in a list. Warnings and errors are collected on the
 # workers and re-signalled here in realisation order, interleaved with the
@@ -1268,7 +1296,18 @@ sicr_series <- function(n,
                                   drop_ibnr_claims, n_known, detailed_export,
                                   progress, start_time) {
    ns_path <- getNamespaceInfo(asNamespace("sicr"), "path")
-   cl <- parallel::makePSOCKcluster(cores)
+   # Worker erben die Umgebung: R_GC_MEM_GROW = 3 laesst ihren frischen Heap
+   # schneller wachsen (weniger Speicherbereinigungen in den ersten
+   # Realisationen); useXDR = FALSE serialisiert die Ergebnismatrizen in der
+   # nativen Byte-Reihenfolge statt big-endian, beides aendert keine Werte.
+   old_grow <- Sys.getenv("R_GC_MEM_GROW", unset = NA)
+   Sys.setenv(R_GC_MEM_GROW = "3")
+   cl <- tryCatch(parallel::makePSOCKcluster(cores, useXDR = FALSE),
+                  finally = if (is.na(old_grow)) {
+                     Sys.unsetenv("R_GC_MEM_GROW")
+                  } else {
+                     Sys.setenv(R_GC_MEM_GROW = old_grow)
+                  })
    on.exit(parallel::stopCluster(cl), add = TRUE)
 
    # Worker functions live in the global environment: a function whose
@@ -1292,64 +1331,82 @@ sicr_series <- function(n,
       NULL
    }
    environment(store) <- globalenv()
-   task <- function(realisation, seed, columns, drop_ibnr_claims, n_known,
+   # Ein Worker rechnet einen zusammenhaengenden Block von Realisationen und
+   # bricht beim ersten Fehler ab, wie die serielle Schleife.
+   task <- function(block, seed, columns, drop_ibnr_claims, n_known,
                     detailed_export) {
       sicr_ns <- asNamespace("sicr")
-      warnings <- list()
-      value <- tryCatch(
-         withCallingHandlers(
-            sicr_ns$.sicr_simulate(
-               prepared = get(".sicr_series_prepared", envir = globalenv()),
-               n = 1,
-               seed = seed - 1 + realisation,
-               progress = FALSE,
-               summary = FALSE,
-               detailed_export = detailed_export),
-            warning = function(w) {
-               warnings[[length(warnings) + 1L]] <<- w
-               invokeRestart("muffleWarning")
-            }),
-         error = function(e) e)
-      if (!inherits(value, "error")) {
-         value <- sicr_ns$.sicr_series_reduce(value, columns,
-                                              drop_ibnr_claims, n_known)
+      prepared <- get(".sicr_series_prepared", envir = globalenv())
+      outcomes <- vector("list", length(block))
+      for (k in seq_along(block)) {
+         warnings <- list()
+         value <- tryCatch(
+            withCallingHandlers(
+               sicr_ns$.sicr_simulate(
+                  prepared = prepared,
+                  n = 1,
+                  seed = seed - 1 + block[k],
+                  progress = FALSE,
+                  summary = FALSE,
+                  detailed_export = detailed_export,
+                  # Worker rechnen nie die letzte Realisation (siehe Aufrufer)
+                  skip_ibnr = isTRUE(drop_ibnr_claims)),
+               warning = function(w) {
+                  warnings[[length(warnings) + 1L]] <<- w
+                  invokeRestart("muffleWarning")
+               }),
+            error = function(e) e)
+         if (!inherits(value, "error")) {
+            value <- sicr_ns$.sicr_series_reduce(value, columns,
+                                                 drop_ibnr_claims, n_known)
+         }
+         outcomes[[k]] <- list(value = value, warnings = warnings)
+         if (inherits(value, "error")) {
+            length(outcomes) <- k
+            break
+         }
       }
-      list(value = value, warnings = warnings)
+      outcomes
    }
    environment(task) <- globalenv()
 
    parallel::clusterCall(cl, init, .libPaths(), ns_path, RNGkind())
-   # prepared goes out once per worker, after sicr is loaded there
+   # prepared geht einmal je Worker hinaus, nachdem sicr dort geladen ist
    parallel::clusterCall(cl, store, prepared)
 
+   # Ein Block je Worker (gleich grosse, zusammenhaengende Stuecke): ein
+   # einziger Hin- und Rueckweg je Worker statt einer Synchronisation je
+   # Realisation.
+   blocks <- parallel::splitIndices(n - 1L, cores)
+   if (progress) {
+      .sicr_series_progress(1L, n, Sys.time() - start_time)
+   }
+   block_outcomes <- parallel::clusterApply(cl[seq_along(blocks)], blocks, task,
+                                            seed = seed,
+                                            columns = columns,
+                                            drop_ibnr_claims = drop_ibnr_claims,
+                                            n_known = n_known,
+                                            detailed_export = detailed_export)
+
+   # Warnungen und Fehler in Realisationsreihenfolge, verzahnt mit der
+   # Wiederholung der Setup-Warnungen, wie in der seriellen Schleife.
    A_list <- list()
-   remaining <- seq_len(n - 1L)
-   while (length(remaining) > 0L) {
-      chunk <- remaining[seq_len(min(cores, length(remaining)))]
-      remaining <- remaining[-seq_along(chunk)]
-      if (progress) {
-         .sicr_series_progress(chunk[1L], n, Sys.time() - start_time)
-      }
-      outcomes <- parallel::clusterApply(cl[seq_along(chunk)], chunk, task,
-                                         seed = seed,
-                                         columns = columns,
-                                         drop_ibnr_claims = drop_ibnr_claims,
-                                         n_known = n_known,
-                                         detailed_export = detailed_export)
-      for (k in seq_along(chunk)) {
-         realisation <- chunk[k]
+   for (b in seq_along(blocks)) {
+      for (k in seq_along(block_outcomes[[b]])) {
+         realisation <- blocks[[b]][k]
+         outcome <- block_outcomes[[b]][[k]]
          if (realisation > 1L && length(prepared$warning_conditions) > 0L) {
             for (warning_condition in prepared$warning_conditions) {
                warning(warning_condition)
             }
          }
-         for (warning_condition in outcomes[[k]]$warnings) {
+         for (warning_condition in outcome$warnings) {
             warning(warning_condition)
          }
-         if (inherits(outcomes[[k]]$value, "error")) {
-            stop(outcomes[[k]]$value)
+         if (inherits(outcome$value, "error")) {
+            stop(outcome$value)
          }
-         A_list[[realisation]] <- outcomes[[k]]$value
+         A_list[[realisation]] <- outcome$value
       }
    }
    A_list

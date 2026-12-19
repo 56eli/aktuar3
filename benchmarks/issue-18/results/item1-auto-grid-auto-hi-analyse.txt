@@ -1,0 +1,37 @@
+## Mediane
+   n cores wall_s load1 peak_rss_mb serial gain_pct
+ 250     1 11.310  4.89        1599 11.310      0.0
+ 250  auto  9.809  5.26        2148 11.310     15.3
+ 300     1 13.238  6.27        1868 13.238      0.0
+ 300  auto 11.360  4.51        2280 13.238     16.5
+ 500     1 20.266  6.26        2850 20.266      0.0
+ 500  auto 16.177  5.47        3075 20.266     25.3
+
+## Rohwerte wall_s (Runde 1/2/3)
+   n cores                   wall_s
+ 250     1 10.447 / 13.175 / 11.310
+ 250  auto   9.809 / 11.253 / 9.226
+ 300     1 16.018 / 13.238 / 12.610
+ 300  auto 16.333 / 11.360 / 10.924
+ 500     1 23.211 / 20.266 / 20.221
+ 500  auto 17.181 / 15.920 / 16.177
+
+## identical() gegen seriell, gleiche n (Ergebnis, .Random.seed)
+n250_c1_r1.rds result TRUE seed TRUE 
+n250_c1_r2.rds result TRUE seed TRUE 
+n250_c1_r3.rds result TRUE seed TRUE 
+n250_cauto_r1.rds result TRUE seed TRUE 
+n250_cauto_r2.rds result TRUE seed TRUE 
+n250_cauto_r3.rds result TRUE seed TRUE 
+n300_c1_r1.rds result TRUE seed TRUE 
+n300_c1_r2.rds result TRUE seed TRUE 
+n300_c1_r3.rds result TRUE seed TRUE 
+n300_cauto_r1.rds result TRUE seed TRUE 
+n300_cauto_r2.rds result TRUE seed TRUE 
+n300_cauto_r3.rds result TRUE seed TRUE 
+n500_c1_r1.rds result TRUE seed TRUE 
+n500_c1_r2.rds result TRUE seed TRUE 
+n500_c1_r3.rds result TRUE seed TRUE 
+n500_cauto_r1.rds result TRUE seed TRUE 
+n500_cauto_r2.rds result TRUE seed TRUE 
+n500_cauto_r3.rds result TRUE seed TRUE 
