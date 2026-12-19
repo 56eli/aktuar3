@@ -510,9 +510,11 @@ generate_xl_indices_per_claim <- function(claims_list,
       return(NULL)
    }
 
-   cum_gross_history <- pmax(inc2cum(history), 0)
+   cum_gross_raw <- inc2cum(history)
+   cum_gross_history <- pmax(cum_gross_raw, 0)
    indexed_history <- history / xl_indices_history
-   cum_indexed_history <- pmax(inc2cum(indexed_history), 0)
+   cum_indexed_raw <- inc2cum(indexed_history)
+   cum_indexed_history <- pmax(cum_indexed_raw, 0)
    idx_history <- which(cum_gross_history > 0)
    adj_history <- rep(1, nrow(history) * ncol(history))
    adj_history[idx_history] <- cum_gross_history[idx_history] / cum_indexed_history[idx_history]
@@ -526,7 +528,10 @@ generate_xl_indices_per_claim <- function(claims_list,
    }
    xl_history <- cum2inc(y_history)
 
-   list(indexed_history = indexed_history,
+   # Ungeklemmte kumulierte Summen am Historienende: die Zukunft setzt dort an,
+   # statt je Realisation Historie plus Zukunft zeilenweise neu zu kumulieren.
+   list(cum_gross_end = cum_gross_raw[, ncol(history)],
+        cum_indexed_end = cum_indexed_raw[, ncol(history)],
         xl_history = xl_history,
         y_history_end = y_history[, ncol(history)],
         priority = priority,
@@ -542,6 +547,18 @@ generate_xl_indices_per_claim <- function(claims_list,
       dimnames(x) <- list(row_names, col_names)
    }
    x
+}
+
+
+# Kumuliert eine Matrix spaltenweise, beginnend bei start (ein Wert je Zeile).
+.cumulate_from <- function(start, increments) {
+   out <- matrix(0, nrow = nrow(increments), ncol = ncol(increments))
+   acc <- start
+   for (j in seq_len(ncol(increments))) {
+      acc <- acc + increments[, j]
+      out[, j] <- acc
+   }
+   out
 }
 
 
@@ -634,20 +651,20 @@ generate_xl_indices_per_claim <- function(claims_list,
    } else {
       active_count <- length(active_rows)
       used_future <- seq_len(last_used_column)
-      active_history <- history[active_rows, , drop = FALSE]
       active_future <- future_payments[active_rows, used_future, drop = FALSE]
       active_indices_future <-
          xl_indices_per_claim[active_rows, historical_columns + used_future, drop = FALSE]
-      active_indexed_history <- xl_state$indexed_history[active_rows, , drop = FALSE]
 
-      expanded_active <- cbind(active_history, active_future)
-      indexed_active <- cbind(active_indexed_history,
-                              active_future / active_indices_future)
-      future_positions <- historical_columns + used_future
+      # Spaltenweise ab dem Historienende kumulieren. Gleiche Summen wie
+      # inc2cum() ueber Historie plus Zukunft, nur in double statt der
+      # long-double-Akkumulation von cumsum(): die Summen weichen in der
+      # letzten Stelle ab, die XL-Zelle (Differenz an der Prioritaet) bis
+      # etwa 2e-10 relativ, gemessen in benchmarks/issue-18.
       cum_gross_future <-
-         pmax(inc2cum(expanded_active)[, future_positions, drop = FALSE], 0)
+         pmax(.cumulate_from(xl_state$cum_gross_end[active_rows], active_future), 0)
       cum_indexed_future <-
-         pmax(inc2cum(indexed_active)[, future_positions, drop = FALSE], 0)
+         pmax(.cumulate_from(xl_state$cum_indexed_end[active_rows],
+                             active_future / active_indices_future), 0)
 
       idx <- which(cum_gross_future > 0)
       adj_factor <- rep(1, active_count * last_used_column)
