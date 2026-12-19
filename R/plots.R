@@ -1181,7 +1181,13 @@ sicr_series <- function(n,
                         seed = seed - 1 + realisation,
                         progress = FALSE,
                         summary = FALSE,
-                        detailed_export = needs_detailed_export)
+                        detailed_export = needs_detailed_export,
+                        # IBNR rows are dropped below; skip simulating them
+                        # except in the last realisation, whose draws leave
+                        # .Random.seed where 1.1.1 leaves it (every
+                        # realisation reseeds, so only the last one counts).
+                        skip_ibnr = isTRUE(drop_ibnr_claims) &&
+                           realisation < n)
 
       # reduce to known claims if desired and reduce to desired matrices
       max_index <- ifelse(drop_ibnr_claims,
