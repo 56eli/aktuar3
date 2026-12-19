@@ -475,7 +475,8 @@ sicr <- function(n,
    result
 }
 
-.sicr_simulate <- function(prepared, n, seed, progress, summary, detailed_export) {
+.sicr_simulate <- function(prepared, n, seed, progress, summary, detailed_export,
+                           skip_ibnr = FALSE) {
    claims_count <- prepared$claims_count
    ibnr_count <- prepared$ibnr_count
    hist_dev_years_count <- prepared$hist_dev_years_count
@@ -497,6 +498,13 @@ sicr <- function(n,
    include_active_annuities <- prepared$include_active_annuities
    include_future_annuities <- prepared$include_future_annuities
    include_ibnr <- prepared$include_ibnr
+   # skip_ibnr (internal, sicr_series with drop_ibnr_claims = TRUE): the
+   # caller discards the IBNR rows. IBNR draws come last in a realisation, so
+   # the known-claim rows are unchanged; only the RNG state at exit differs.
+   if (isTRUE(skip_ibnr)) {
+      include_ibnr <- FALSE
+      ibnr_count <- 0
+   }
    include_reinsurance <- prepared$include_reinsurance
    active_annuities <- prepared$active_annuities
    active_annuities_payments <- prepared$active_annuities_payments
