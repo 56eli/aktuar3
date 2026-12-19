@@ -1142,8 +1142,8 @@ sicr_series <- function(n,
       condition_call = series_condition_call
    )
 
-   # Initialize A_list to save each sim_result
-   A_list <- list()
+   # result is allocated at the first realisation, once its dims are known
+   result <- NULL
 
    start_time <- Sys.time() # set start time to predict remaining time
    iteration <- 0L
@@ -1187,7 +1187,9 @@ sicr_series <- function(n,
                         # .Random.seed where 1.1.1 leaves it (every
                         # realisation reseeds, so only the last one counts).
                         skip_ibnr = isTRUE(drop_ibnr_claims) &&
-                           realisation < n)
+                           realisation < n,
+                        # only the requested layers are summed below
+                        series_layers = columns)
 
       # reduce to known claims if desired and reduce to desired matrices
       max_index <- ifelse(drop_ibnr_claims,
@@ -1196,11 +1198,17 @@ sicr_series <- function(n,
       sim_result <- sim_result[1:max_index, , columns, drop = FALSE]
       sim_result <- rowSums(sim_result, dims = 2)
 
-      # save to A_list
-      A_list[[realisation]] <- sim_result
+      # Write into a preallocated array: same values and dimnames as
+      # simplify2array() over a list of the n matrices, without the list
+      # and the final copy. Rows and columns are the same in every
+      # realisation (max_index is fixed; skip_ibnr only applies when IBNR
+      # rows are dropped).
+      if (realisation == 1L) {
+         result <- array(0, dim = c(dim(sim_result), n),
+                         dimnames = c(dimnames(sim_result), list(NULL)))
+      }
+      result[, , realisation] <- sim_result
    }
-
-   result <- simplify2array(A_list) # transform to array
 
    # attach attributes for latter usage
    attr(result, "last_orig_year") <- last_orig_year
