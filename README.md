@@ -3,11 +3,14 @@
 **Status: abgeschlossen.** Grundlage von [aktuar4](https://github.com/56eli/aktuar4) (C++-Kern); wie die
 aktuar-Repositories zusammenhängen, steht in der
 [Projektkarte](https://github.com/56eli/aktuar4/blob/main/doku/PROJEKTKARTE.md).
-Abgeglichen am 2026-12-19 mit `main` `f5a48ed`.
+Abgeglichen am 2026-12-19 mit `main` `8375cdf`.
 
 aktuar3 ist das R-Paket [sicr](https://github.com/dskowasch/sicr) 1.1.1 (Commit `c0ad2ad`, stochastische
-Einzelschadenreservierung nach Skowasch/Grabarz), in reinem R beschleunigt. Die Ergebnisse sind **bitgleich**
-zu sicr 1.1.1: gleiche Werte, Attribute, Zufallszahlenströme, Warnungen und Fehlertexte (82 Vergleichsszenarien).
+Einzelschadenreservierung nach Skowasch/Grabarz), in reinem R beschleunigt. Bis Stand
+[`f5a48ed`](https://github.com/56eli/aktuar3/commit/f5a48ed) waren die Ergebnisse **bitgleich** zu sicr 1.1.1:
+gleiche Werte, Attribute, Zufallszahlenströme, Warnungen und Fehlertexte (82 Vergleichsszenarien). Die
+Beschleunigungen aus [Issue #18](https://github.com/56eli/aktuar3/issues/18) dürfen Werte um höchstens 1e-4
+relativ verschieben; gemessen am 19.12.2026 mit `sicr()` auf dem vollen Beispieldatensatz: höchstens 1,9e-10.
 Aufruf und Benutzung wie im Original, siehe die [Vignette](https://dskowasch.github.io/sicr/articles/sicr.html).
 
 ## Installation
@@ -27,6 +30,17 @@ Das Paket heißt wie das Original `sicr` und ersetzt es beim Installieren.
 |---:|---:|---:|---:|
 | 1.000 | 2 Min. 53 s | 53 s | 4,2 s |
 | 10.000 | 28 Min. 30 s | 8 Min. 5 s | 38 s |
+
+Gemessener aktuar3-Stand: [`f5a48ed`](https://github.com/56eli/aktuar3/commit/f5a48ed).
+
+Dieselbe Messung am 19.12.2026 mit aktuar3 nach PR #23
+([`8375cdf`](https://github.com/56eli/aktuar3/commit/8375cdf)), beide Stände in einer Sitzung abwechselnd
+gemessen:
+
+| Simulationen | aktuar3 `f5a48ed` | aktuar3 `8375cdf` | Ersparnis |
+|---:|---:|---:|---:|
+| 1.000 | 50 s | 31 s | 39 % |
+| 10.000 | 8 Min. 11 s | 4 Min. 44 s | 42 % |
 
 ## Weiterlesen
 
