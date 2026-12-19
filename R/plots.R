@@ -1005,6 +1005,13 @@ plot_pools_overview <- function(pools,
 #' Only necessary if reinsurance shall be considered.
 #' @param seed Default: 12345. Setting a seed makes the simulation reproducible.
 #' @param progress Default: TRUE. Set to FALSE if no progress bar shall be shown during simulation.
+#' @param cores Number of R processes that simulate realisations at the same time.
+#' Default: `getOption("sicr.cores", 1L)`, i.e. 1 (no parallelisation) unless the option
+#' `sicr.cores` is set. With `cores > 1`, realisations 1 to n-1 run on a local PSOCK cluster
+#' of `cores` worker processes (see [parallel::makePSOCKcluster()]) and the last one in the
+#' calling process. Every realisation sets its own seed, so the result, the warnings and
+#' the RNG state after the call are the same as with `cores = 1`. Starting the workers
+#' costs a few seconds, so this pays off only for larger n.
 #'
 #' @returns
 #' Numeric three-dimensional array with \cr
@@ -1066,7 +1073,8 @@ sicr_series <- function(n,
                         mortality = NULL,
                         reinsurance = NULL,
                         seed = 12345,
-                        progress = TRUE) {
+                        progress = TRUE,
+                        cores = getOption("sicr.cores", 1L)) {
 
    # check if columns contains only valid names
    valid_column_names <- c("Gross_sum",
@@ -1146,10 +1154,26 @@ sicr_series <- function(n,
    A_list <- list()
 
    start_time <- Sys.time() # set start time to predict remaining time
-   iteration <- 0L
-   for (realisation in 1:n) {
-      iteration <- iteration + 1L
-      if (iteration > 1L && length(prepared$warning_conditions) > 0L) {
+   cores <- .sicr_series_cores(cores, n)
+   if (cores > 1L) {
+      # Realisations 1..n-1 run on worker processes; each sets its own seed,
+      # so the values do not depend on the number of cores.
+      A_list <- .sicr_series_parallel(prepared = prepared,
+                                      n = n,
+                                      seed = seed,
+                                      cores = cores,
+                                      columns = columns,
+                                      drop_ibnr_claims = drop_ibnr_claims,
+                                      n_known = NROW(large_claims_list),
+                                      detailed_export = needs_detailed_export,
+                                      progress = progress,
+                                      start_time = start_time)
+   }
+   # The serial loop runs every realisation, or only the last one after the
+   # workers: then this process ends with the same RNG state as a serial run.
+   first_local <- if (cores > 1L) n else 1L
+   for (realisation in first_local:n) {
+      if (realisation > 1L && length(prepared$warning_conditions) > 0L) {
          # Separate sicr() calls would repeat setup warnings for every
          # realisation; replay the original conditions to keep the previous
          # warning sequence (including conditionCall).
@@ -1159,19 +1183,7 @@ sicr_series <- function(n,
       }
       duration <- Sys.time() - start_time
       if (progress) {
-         cat("\r", # print progress
-             " ",
-            realisation,
-            " of ",
-            n,
-            " (",
-            realisation/n * 100,
-            "%",
-            ")",
-            " --- remaining time approx. ",
-            sicr::nice_format(duration/(realisation - 1) * (n - realisation + 1)),
-            "          ",
-            sep = "")
+         .sicr_series_progress(realisation, n, duration)
       }
 
       # simulate
@@ -1190,14 +1202,10 @@ sicr_series <- function(n,
                            realisation < n)
 
       # reduce to known claims if desired and reduce to desired matrices
-      max_index <- ifelse(drop_ibnr_claims,
-                          NROW(large_claims_list),
-                          NROW(sim_result))
-      sim_result <- sim_result[1:max_index, , columns, drop = FALSE]
-      sim_result <- rowSums(sim_result, dims = 2)
-
-      # save to A_list
-      A_list[[realisation]] <- sim_result
+      A_list[[realisation]] <- .sicr_series_reduce(sim_result,
+                                                   columns,
+                                                   drop_ibnr_claims,
+                                                   NROW(large_claims_list))
    }
 
    result <- simplify2array(A_list) # transform to array
@@ -1209,6 +1217,142 @@ sicr_series <- function(n,
    dimnames(result)[[3]] <- seed:(seed + n - 1)
 
    return(result)
+}
+
+
+# Prints the sicr_series() progress line for the realisation about to start.
+.sicr_series_progress <- function(realisation, n, duration) {
+   cat("\r", # print progress
+       " ",
+       realisation,
+       " of ",
+       n,
+       " (",
+       realisation/n * 100,
+       "%",
+       ")",
+       " --- remaining time approx. ",
+       sicr::nice_format(duration/(realisation - 1) * (n - realisation + 1)),
+       "          ",
+       sep = "")
+}
+
+# Reduces one realisation to the requested rows and layers, summed over layers.
+.sicr_series_reduce <- function(sim_result, columns, drop_ibnr_claims, n_known) {
+   max_index <- ifelse(drop_ibnr_claims,
+                       n_known,
+                       NROW(sim_result))
+   sim_result <- sim_result[1:max_index, , columns, drop = FALSE]
+   rowSums(sim_result, dims = 2)
+}
+
+# Number of worker processes to start; 0 means serial. The calling process
+# computes the last realisation itself, so more than n - 1 workers never help.
+.sicr_series_cores <- function(cores, n) {
+   if (!is.numeric(cores) || length(cores) != 1L || is.na(cores) ||
+       cores < 1 || cores != floor(cores)) {
+      stop("cores must be a single whole number >= 1")
+   }
+   if (cores == 1 || n < 2) {
+      return(0L)
+   }
+   as.integer(min(cores, n - 1))
+}
+
+# Runs realisations 1..n-1 of sicr_series() on a PSOCK cluster and returns
+# their reduced matrices in a list. Warnings and errors are collected on the
+# workers and re-signalled here in realisation order, interleaved with the
+# setup-warning replay, so the caller sees the same condition sequence as in
+# the serial loop.
+.sicr_series_parallel <- function(prepared, n, seed, cores, columns,
+                                  drop_ibnr_claims, n_known, detailed_export,
+                                  progress, start_time) {
+   ns_path <- getNamespaceInfo(asNamespace("sicr"), "path")
+   cl <- parallel::makePSOCKcluster(cores)
+   on.exit(parallel::stopCluster(cl), add = TRUE)
+
+   # Worker functions live in the global environment: a function whose
+   # environment is the sicr namespace would make the worker load sicr while
+   # unserialising, before its library paths are set.
+   init <- function(lib_paths, ns_path, rng_kind) {
+      .libPaths(lib_paths)
+      if (dir.exists(file.path(ns_path, "Meta"))) {
+         # installed package: load exactly the copy the caller uses
+         loadNamespace("sicr", lib.loc = dirname(ns_path))
+      } else {
+         # source tree loaded with pkgload::load_all() (tests, development)
+         pkgload::load_all(ns_path, quiet = TRUE, export_all = FALSE)
+      }
+      suppressWarnings(do.call(RNGkind, as.list(rng_kind)))
+      NULL
+   }
+   environment(init) <- globalenv()
+   store <- function(prepared) {
+      assign(".sicr_series_prepared", prepared, envir = globalenv())
+      NULL
+   }
+   environment(store) <- globalenv()
+   task <- function(realisation, seed, columns, drop_ibnr_claims, n_known,
+                    detailed_export) {
+      sicr_ns <- asNamespace("sicr")
+      warnings <- list()
+      value <- tryCatch(
+         withCallingHandlers(
+            sicr_ns$.sicr_simulate(
+               prepared = get(".sicr_series_prepared", envir = globalenv()),
+               n = 1,
+               seed = seed - 1 + realisation,
+               progress = FALSE,
+               summary = FALSE,
+               detailed_export = detailed_export),
+            warning = function(w) {
+               warnings[[length(warnings) + 1L]] <<- w
+               invokeRestart("muffleWarning")
+            }),
+         error = function(e) e)
+      if (!inherits(value, "error")) {
+         value <- sicr_ns$.sicr_series_reduce(value, columns,
+                                              drop_ibnr_claims, n_known)
+      }
+      list(value = value, warnings = warnings)
+   }
+   environment(task) <- globalenv()
+
+   parallel::clusterCall(cl, init, .libPaths(), ns_path, RNGkind())
+   # prepared goes out once per worker, after sicr is loaded there
+   parallel::clusterCall(cl, store, prepared)
+
+   A_list <- list()
+   remaining <- seq_len(n - 1L)
+   while (length(remaining) > 0L) {
+      chunk <- remaining[seq_len(min(cores, length(remaining)))]
+      remaining <- remaining[-seq_along(chunk)]
+      if (progress) {
+         .sicr_series_progress(chunk[1L], n, Sys.time() - start_time)
+      }
+      outcomes <- parallel::clusterApply(cl[seq_along(chunk)], chunk, task,
+                                         seed = seed,
+                                         columns = columns,
+                                         drop_ibnr_claims = drop_ibnr_claims,
+                                         n_known = n_known,
+                                         detailed_export = detailed_export)
+      for (k in seq_along(chunk)) {
+         realisation <- chunk[k]
+         if (realisation > 1L && length(prepared$warning_conditions) > 0L) {
+            for (warning_condition in prepared$warning_conditions) {
+               warning(warning_condition)
+            }
+         }
+         for (warning_condition in outcomes[[k]]$warnings) {
+            warning(warning_condition)
+         }
+         if (inherits(outcomes[[k]]$value, "error")) {
+            stop(outcomes[[k]]$value)
+         }
+         A_list[[realisation]] <- outcomes[[k]]$value
+      }
+   }
+   A_list
 }
 
 

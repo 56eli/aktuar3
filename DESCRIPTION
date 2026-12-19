@@ -15,7 +15,8 @@ Suggests:
     testthat (>= 3.0.0),
     ggrepel,
     gridExtra,
-    DT
+    DT,
+    pkgload
 Config/testthat/edition: 3
 Depends: 
     R (>= 3.5)
@@ -26,5 +27,6 @@ Imports:
     stats,
     tidyr,
     openxlsx2,
-    ggplot2
+    ggplot2,
+    parallel
 VignetteBuilder: knitr

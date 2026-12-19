@@ -636,6 +636,55 @@ test_that("sicr_series keeps setup warning count and results per realisation", {
    expect_identical(conditionCall(detail_error), expected_call)
 })
 
+test_that("sicr_series with cores > 1 matches the serial run exactly", {
+   skip_on_cran() # starts local R worker processes
+   pools_bad <- pools
+   attr(pools_bad, "index_year") <- attr(pools, "index_year") + 1L
+   args <- list(
+      large_claims_list = large_claims_list,
+      first_orig_year = 1989,
+      last_orig_year = 2023,
+      pools = pools_bad,
+      indices = indices_xmpl,
+      history = history
+   )
+   run <- function(cores, ...) {
+      warnings <- list()
+      set.seed(999)
+      result <- withCallingHandlers(
+         do.call(sicr_series, c(args, list(n = 4, seed = 42, progress = FALSE,
+                                           cores = cores, ...))),
+         warning = function(w) {
+            warnings[[length(warnings) + 1L]] <<- w
+            invokeRestart("muffleWarning")
+         })
+      list(result = result, warnings = warnings, rng = .Random.seed)
+   }
+   for (extra in list(list(),
+                      list(columns = c("Claim_payments", "Reserve_class"),
+                           drop_ibnr_claims = FALSE))) {
+      serial <- do.call(run, c(list(cores = 1L), extra))
+      parallel_run <- do.call(run, c(list(cores = 2L), extra))
+      # values, setup-warning replay (one per realisation) and the RNG state
+      # the caller sees afterwards are all unchanged
+      expect_identical(parallel_run$result, serial$result)
+      expect_identical(length(serial$warnings), 4L)
+      expect_identical(parallel_run$warnings, serial$warnings)
+      expect_identical(parallel_run$rng, serial$rng)
+   }
+})
+
+test_that("sicr_series validates cores and caps the worker count", {
+   expect_identical(.sicr_series_cores(1, 200), 0L)
+   expect_identical(.sicr_series_cores(4L, 1), 0L)
+   expect_identical(.sicr_series_cores(4L, 3), 2L)
+   expect_identical(.sicr_series_cores(2, 200), 2L)
+   for (bad in list(0, 1.5, NA_real_, "2", c(2, 2))) {
+      expect_error(.sicr_series_cores(bad, 10),
+                   "cores must be a single whole number >= 1")
+   }
+})
+
 test_that("sicr setup warnings keep the caller conditionCall", {
    pools_bad <- pools
    attr(pools_bad, "index_year") <- attr(pools, "index_year") + 1L
