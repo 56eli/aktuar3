@@ -255,6 +255,41 @@ test_that("sicr summary output matches the 1.1.1 baseline", {
    expect_identical(golden_hash(output), "28faf95e38a5f26faa881af759cba5a5")
 })
 
+test_that("sicr summary prints the sums of the returned layers", {
+   output <- capture.output({
+      result <- sicr(n = 3, large_claims_list = large_claims_list,
+                     first_orig_year = 1989, last_orig_year = 2023,
+                     pools = pools, indices = indices_xmpl, history = history,
+                     exposure = exposure_xmpl,
+                     years_for_ibnr_pools = 2014:2023,
+                     active_annuities = active_annuities_xmpl,
+                     age_shift = age_shift_xmpl, mortality = mortality_xmpl,
+                     reinsurance = reinsurance_xmpl, seed = 7,
+                     progress = FALSE, summary = TRUE)
+   }, type = "output")
+   known <- !grepl("^IBNR", rownames(result))
+   expect_true(any(!known))
+   s <- function(rows, layer) nice_format(sum(result[rows, , layer]))
+   all_rows <- rep(TRUE, nrow(result))
+   expected <- c(
+      paste("Gross Best Estimate:", s(all_rows, "Gross_sum")),
+      paste("...Known claims", s(known, "Gross_sum")),
+      paste("...Claims", s(known, "Claim_payments")),
+      paste("...Active annuities", s(known, "Active_annuities_payments")),
+      paste("...Future annuities", s(known, "Future_annuities_payments")),
+      paste("...IBNR", s(!known, "Gross_sum")),
+      paste("Reinsurance Best Estimate:", s(all_rows, "Reinsurance_sum")),
+      paste("...Known Claims", s(known, "Reinsurance_sum")),
+      paste("...XL", s(known, "Reinsurance_xl")),
+      paste("...Quota Share", s(known, "Reinsurance_quota_share")),
+      paste("...IBNR", s(!known, "Reinsurance_sum")),
+      paste("...XL", s(!known, "Reinsurance_xl")),
+      paste("...Quota Share", s(!known, "Reinsurance_quota_share")))
+   printed <- trimws(sub("  +\\(standard error.*$", "", output))
+   printed <- printed[nzchar(printed)]
+   expect_identical(printed, expected)
+})
+
 
 
 test_that("sicr restructured simulation loop matches the 1.1.1 baseline", {

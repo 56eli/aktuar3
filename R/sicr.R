@@ -420,11 +420,16 @@ sicr <- function(n,
          dev_year_before <- dev_year_before + 1
       }
    }
+   # The sampling loop reads the pool matrix in place: column 1 (payment) as
+   # pool_matrix[rows], column 2 (new reserve class) as
+   # pool_matrix[rows + pool_rows_count], columns 3:7 (annuity indices) by
+   # pool_matrix[rows, 3:7]. Column extracts would copy the whole matrix for
+   # the call. It is normally double already and has no dimnames, so convert
+   # or strip only when needed, because each step copies it too.
    pool_matrix <- pools_as_matrix[[2]]
-   storage.mode(pool_matrix) <- "double"
-   pool_payment <- as.double(pool_matrix[, 1])
-   pool_class <- as.double(pool_matrix[, 2])
-   pool_annuity_indices <- unname(pool_matrix[, 3:7, drop = FALSE])
+   if (!is.double(pool_matrix)) storage.mode(pool_matrix) <- "double"
+   if (!is.null(dimnames(pool_matrix))) dimnames(pool_matrix) <- NULL
+   pool_rows_count <- nrow(pool_matrix)
    list(
       claims_count = claims_count,
       ibnr_count = ibnr_count,
@@ -462,9 +467,8 @@ sicr <- function(n,
       initial_reserve_class = initial_reserve_class,
       initial_dev_year = initial_dev_year,
       year_steps = year_steps,
-      pool_payment = pool_payment,
-      pool_class = pool_class,
-      pool_annuity_indices = pool_annuity_indices,
+      pool_matrix = pool_matrix,
+      pool_rows_count = pool_rows_count,
       quota_share_known = quota_share_known,
       quota_share_ibnr = quota_share_ibnr
    )
@@ -522,9 +526,9 @@ sicr <- function(n,
    quota_share_known <- prepared$quota_share_known
    quota_share_ibnr <- prepared$quota_share_ibnr
    year_steps <- prepared$year_steps
-   pool_payment <- prepared$pool_payment
-   pool_class <- prepared$pool_class
-   pool_annuity_indices <- prepared$pool_annuity_indices
+   pool_matrix <- prepared$pool_matrix
+   pool_rows_count <- prepared$pool_rows_count
+   annuity_cols <- 3:7
    needs_annuity_indices <- include_future_annuities || detailed_export
 
    ##### ---------- INITIATE ADDITIONAL FUNCTIONS ---------- #####
@@ -893,10 +897,10 @@ sicr <- function(n,
                                       sample_sizes + 1))
             if (step$all_active) {
                pool_rows <- start_of_pool_in_matrix - 1 + random_row
-               payment <- pool_payment[pool_rows] * step$tail_factor
-               next_class <- pool_class[pool_rows]
+               payment <- pool_matrix[pool_rows] * step$tail_factor
+               next_class <- pool_matrix[pool_rows + pool_rows_count]
                if (needs_annuity_indices) {
-                  annuity_indices <- pool_annuity_indices[pool_rows, , drop = FALSE]
+                  annuity_indices <- pool_matrix[pool_rows, annuity_cols, drop = FALSE]
                }
                random_index <- random_row
             } else {
@@ -904,14 +908,14 @@ sicr <- function(n,
                pool_rows <- start_of_pool_in_matrix[active_claims] - 1 +
                   random_row[active_claims]
                payment <- numeric(claims_count)
-               payment[active_claims] <- pool_payment[pool_rows]
+               payment[active_claims] <- pool_matrix[pool_rows]
                payment <- payment * step$tail_factor
                next_class <- numeric(claims_count)
-               next_class[active_claims] <- pool_class[pool_rows]
+               next_class[active_claims] <- pool_matrix[pool_rows + pool_rows_count]
                if (needs_annuity_indices) {
                   annuity_indices <- matrix(0, nrow = claims_count, ncol = 5)
                   annuity_indices[active_claims, ] <-
-                     pool_annuity_indices[pool_rows, , drop = FALSE]
+                     pool_matrix[pool_rows, annuity_cols, drop = FALSE]
                }
                if (detailed_export) {
                   random_index <- numeric(claims_count)
@@ -1198,7 +1202,8 @@ sicr <- function(n,
          ibnr_quota <- ibnr_array * quota_share_ibnr
          output[ibnr_rows, , 6] <- ibnr_reinsurance_xl_array
          output[ibnr_rows, , 7] <- ibnr_quota
-         output[ibnr_rows, , 2] <- ibnr_reinsurance_xl_array + ibnr_quota
+         ibnr_reinsurance <- ibnr_reinsurance_xl_array + ibnr_quota
+         output[ibnr_rows, , 2] <- ibnr_reinsurance
       }
    }
    if (include_reinsurance) {
@@ -1225,51 +1230,59 @@ sicr <- function(n,
          known_quota <- known_gross_full * quota_share_known
          output[1:claims_count, , 7] <- known_quota
       }
-      output[1:claims_count, , 2] <- reinsurance_xl_array + known_quota
+      known_reinsurance <- reinsurance_xl_array + known_quota
+      output[1:claims_count, , 2] <- known_reinsurance
    }
 
 
    ##### ---- WRITE SUMMARY TO CONSOLE ----- #####
    # Simulation time
    if (summary) {
+      # Each printed sum is taken without copying a slice of output: a layer
+      # total is colSums(output, dims = 2), and a row block's sum is the sum
+      # of the matrix written into it, whose elements come in the same order
+      # followed only by zeros, so every sum is bit-identical to
+      # sum(output[rows, , layer]).
+      layer_total <- colSums(output, dims = 2)
+      ibnr_sum <- function(m) if (include_ibnr) sum(m) else 0
       if (progress) {cat(paste0(" \n \n Simulation time: ", nice_format(Sys.time() - start_time)))}
       cat(paste0("\n \n Gross Best Estimate: ",
-                 nice_format(sum(output[,, "Gross_sum"])), se(gross_results),
+                 nice_format(layer_total[["Gross_sum"]]), se(gross_results),
                  "\n           ...Known claims ",
-                 nice_format(sum(output[1:claims_count, , "Gross_sum"]))))
+                 nice_format(sum(gross_accum))))
 
       if (any(include_active_annuities, include_future_annuities)) {
          cat(paste0(
             "\n                     ...Claims ",
-            nice_format(sum(output[1:claims_count, , "Claim_payments"])),
+            nice_format(sum(claim_accum)),
             "\n                     ...Active annuities ",
-            nice_format(sum(output[1:claims_count, , "Active_annuities_payments"])),
+            nice_format(if (include_active_annuities) sum(active_accum) else 0),
             "\n                     ...Future annuities ",
-            nice_format(sum(output[1:claims_count, , "Future_annuities_payments"]))
+            nice_format(if (include_future_annuities) sum(future_accum) else 0)
          ))
       }
 
       cat(paste0(
          "\n           ...IBNR ",
-         nice_format(if (include_ibnr) {sum(output[ibnr_rows, , "Gross_sum"])} else {0})
+         nice_format(ibnr_sum(ibnr_array))
       ))
 
       if (include_reinsurance) {
          cat(paste0(
             "\n \n Reinsurance Best Estimate: ",
-            nice_format(sum(output[,, "Reinsurance_sum"])), se(reinsurance_results, reinsurance = TRUE),
+            nice_format(layer_total[["Reinsurance_sum"]]), se(reinsurance_results, reinsurance = TRUE),
             "\n           ...Known Claims ",
-            nice_format(sum(output[1:claims_count, , "Reinsurance_sum"])),
+            nice_format(sum(known_reinsurance)),
             "\n                     ...XL ",
-            nice_format(sum(output[1:claims_count, , "Reinsurance_xl"])),
+            nice_format(sum(reinsurance_xl_array)),
             "\n                     ...Quota Share ",
-            nice_format(sum(output[1:claims_count, , "Reinsurance_quota_share"])),
+            nice_format(sum(known_quota)),
             "\n           ...IBNR ",
-            nice_format(if (include_ibnr) {sum(output[ibnr_rows, , "Reinsurance_sum"])} else {0}),
+            nice_format(ibnr_sum(ibnr_reinsurance)),
             "\n                     ...XL ",
-            nice_format(if (include_ibnr) {sum(output[ibnr_rows, , "Reinsurance_xl"])} else {0}),
+            nice_format(ibnr_sum(ibnr_reinsurance_xl_array)),
             "\n                     ...Quota Share ",
-            nice_format(if (include_ibnr) {sum(output[ibnr_rows, , "Reinsurance_quota_share"])} else {0})
+            nice_format(ibnr_sum(ibnr_quota))
          ))
       }
    }
