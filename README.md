@@ -24,10 +24,14 @@ Das Paket heißt wie das Original `sicr` und ersetzt es beim Installieren.
 
 ## Geschwindigkeit
 
-`sicr()` auf dem vollen Beispieldatensatz, Seed 12345, gemessen am 18.12.2026 in aktuar4:
+`sicr()` auf dem vollen Beispieldatensatz, Seed 12345, gemessen am 18.12.2026 in aktuar4 (Zeilen 1 bis 100
+am 19.12.2026, Median aus 6 bis 90 Läufen):
 
 | Simulationen | sicr 1.1.1 | aktuar3 | aktuar4 (C++) |
 |---:|---:|---:|---:|
+| 1 | 0,56 s | 0,24 s | 0,23 s |
+| 10 | 1,9 s | 0,76 s | 0,25 s |
+| 100 | 20 s | 5,9 s | 0,57 s |
 | 1.000 | 2 Min. 53 s | 53 s | 4,2 s |
 | 10.000 | 28 Min. 30 s | 8 Min. 5 s | 38 s |
 
@@ -39,8 +43,14 @@ gemessen:
 
 | Simulationen | aktuar3 `f5a48ed` | aktuar3 `8375cdf` | Ersparnis |
 |---:|---:|---:|---:|
+| 1 | 0,24 s | 0,27 s | −10 % |
+| 10 | 0,76 s | 0,49 s | 35 % |
+| 100 | 5,9 s | 4,1 s | 32 % |
 | 1.000 | 50 s | 31 s | 39 % |
 | 10.000 | 8 Min. 11 s | 4 Min. 44 s | 42 % |
+
+Bei einer einzelnen Simulation ist `8375cdf` langsamer, vermutlich weil die Vorberechnungen aus Issue #18 je Aufruf eine
+feste Zeit kosten, die sich erst ab etwa 10 Simulationen auszahlt (Ursache nicht gemessen).
 
 ## Weiterlesen
 
