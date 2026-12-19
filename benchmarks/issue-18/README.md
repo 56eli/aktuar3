@@ -29,3 +29,39 @@ Gemessen am 2026-12-19 (UTC), R 4.3.3, aarch64, Basis `main` f7b5c16, 5 Runden.
 
 Rohausgaben: `results/item3-compare.txt` (`check.R --compare`) und `results/item3-measure.txt`
 (`measure.R`, alle Runden), Umgebung in `results/environment.txt`.
+
+## Punkt 4: XL-Kumulierung ab dem Historienende (Stufe B)
+
+Gemessen am 2026-12-19 (UTC), Basis ist Punkt 3 (`main` 0d8a35a), 5 Runden.
+
+`.xl_prepare_state()` hält die ungeklemmten kumulierten Summen am Historienende; der
+Schnellweg in `.xl_cashflow_internal()` kumuliert nur die Zukunftsspalten spaltenweise ab
+dort, statt je Realisation Historie plus Zukunft mit `inc2cum()` zeilenweise neu zu
+summieren. `inc2cum()` selbst bleibt unverändert.
+
+`check.R --compare` gegen Punkt 3: Seeds gleich, größte relative Zellabweichung 1,61e-10
+(Grenze 1e-4), Summen gleich; ohne Rückversicherung bitgleich. `cumsum()` akkumuliert in
+long double, die neue Schleife in double; die Abweichung sitzt in der XL-Zelle, die eine
+Differenz an der Priorität ist.
+
+| Szenario | CPU Basis (Median s) | CPU Kandidat (Median s) | Gewinn |
+|---|---|---|---|
+| sicr_full_n200 | 8,460 | 6,909 | +18,3 % |
+| sicr_noann_n200 | 5,063 | 4,152 | +18,0 % |
+| sicr_series_full_n50 | 3,566 | 3,702 | −3,8 % (Rauschen, Ergebnisse bitgleich) |
+
+Rohausgaben: `results/item4-compare.txt`, `results/item4-measure.txt`.
+
+## Goldens mit Toleranz (ab Punkt 4)
+
+Die Goldens der Tests sind exakte md5-Hashes der 1.1.1-Ergebnisse. Für Änderungen der
+Stufe B hält `tests/testthat/golden-fingerprints.rds` je verschobenem Golden einen
+Fingerabdruck des 1.1.1-Objekts: Struktur samt NA/NaN/Inf exakt, endliche Werte als
+16 feste gewichtete Summen plus Summe der Beträge. `golden_hash()` gibt bei unbekanntem
+Hash den 1.1.1-Hash zurück, dessen Fingerabdruck innerhalb 1e-8 passt; die Tests selbst
+bleiben unverändert, Seeds bleiben exakt.
+
+Neue Fingerabdrücke für einen weiteren Punkt: die Suite auf `main` und auf dem Kandidaten
+je einmal mit einem `golden_hash()` laufen lassen, das jedes Objekt als `<hash>.rds` und
+die Aufrufreihenfolge in `order.txt` ablegt, dann
+`Rscript benchmarks/issue-18/golden-fingerprints.R <basis-dir> <kandidat-dir>`.
