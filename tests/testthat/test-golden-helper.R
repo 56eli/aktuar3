@@ -26,5 +26,6 @@ test_that("golden fingerprints cover data frames within golden_tolerance", {
    expect_false(all(abs(far$sums - fp$sums) <= limit))
    renamed <- df
    renamed$id[2] <- "x"
+   attributes(renamed) <- attributes(df)
    expect_false(identical(golden_skeleton(renamed), fp$skeleton))
 })
