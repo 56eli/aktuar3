@@ -1,3 +1,4 @@
+# Note: the first and last lines are `uptime` output in box local time (Europe/Berlin, UTC+1 on 2026-12-19): subtract 1 h for UTC.
  16:48:30 up 27 days, 17:12,  2 users,  load average: 1.92, 1.91, 3.87
 RAW
  round label                    scenario seconds   cpu
