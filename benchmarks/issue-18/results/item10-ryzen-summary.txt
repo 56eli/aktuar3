@@ -1,0 +1,31 @@
+Benchmark: Rscript benchmarks/issue-18/ryzen.R --base=1d95502 --cand=092153f --out=../ry-10 --rounds=5
+Run from checkout 92a5038 (ryzen.R identical to main apart from --only); finished 2026-12-20 02:17:16 UTC
+
+== LOAD (cat /proc/loadavg before the run)
+So 20. Dez 01:57:16 UTC 2026
+0.52 1.14 1.79 2/2212 596408
+
+== STDOUT (IDENTICAL + SUMMARY at the end)
+round 1 base done (load 0.90)
+round 1 cand done (load 1.98)
+round 2 cand done (load 4.30)
+round 2 base done (load 4.14)
+round 3 base done (load 2.95)
+round 3 cand done (load 2.72)
+round 4 cand done (load 2.10)
+round 4 base done (load 1.80)
+round 5 base done (load 2.39)
+round 5 cand done (load 1.92)
+
+IDENTICAL: sicr_full_n100=TRUE sicr_noann_n100=TRUE sicr_full_n100_detailed=TRUE sicr_full_n1000=TRUE sicr_noann_n1000=TRUE sicr_series_full_n100=TRUE sicr_series_full_n100_detail=TRUE sicr_series_full_n1000=TRUE sicr_full_n10000=TRUE 
+SUMMARY (median CPU seconds; gain = 1 - cand/base; nonGC = cpu - gc)
+sicr_full_n100                 cpu base    2.246 cand    2.345 gain   -4.4 % | nonGC base    1.646 cand    1.657 gain   -0.7 %
+sicr_noann_n100                cpu base    1.215 cand    1.092 gain  +10.1 % | nonGC base    0.911 cand    0.873 gain   +4.2 %
+sicr_full_n100_detailed        cpu base    2.615 cand    2.778 gain   -6.2 % | nonGC base    1.879 cand    1.936 gain   -3.0 %
+sicr_full_n1000                cpu base   21.094 cand   22.061 gain   -4.6 % | nonGC base   16.027 cand   16.196 gain   -1.1 %
+sicr_noann_n1000               cpu base   11.104 cand   10.754 gain   +3.2 % | nonGC base    9.138 cand    8.906 gain   +2.5 %
+sicr_series_full_n100          cpu base    2.668 cand    2.727 gain   -2.2 % | nonGC base    2.182 cand    2.233 gain   -2.3 %
+sicr_series_full_n100_detail   cpu base    4.623 cand    4.913 gain   -6.3 % | nonGC base    3.976 cand    4.074 gain   -2.5 %
+sicr_series_full_n1000         cpu base   23.301 cand   23.517 gain   -0.9 % | nonGC base   22.447 cand   22.633 gain   -0.8 %
+sicr_full_n10000               cpu base  165.705 cand  175.549 gain   -5.9 % | nonGC base  160.966 cand  170.344 gain   -5.8 %
+Wrote /tmp/claude-1000/s/995183227617/scratchpad/tmp.dYUBQJVG5w/ry-10/result.json 
