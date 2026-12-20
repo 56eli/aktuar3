@@ -1249,5 +1249,12 @@ test_that(".series_layer_sum matches rowSums over the selected layers", {
    z <- x
    dimnames(z) <- NULL
    expect_identical(.series_layer_sum(z, 2L, 2L), ref(z, 2L, 2L))
+   expect_identical(.series_layer_sum(x, 3L, 2L), ref(x, 3L, 2L))
+   expect_identical(.series_layer_sum(x, 3L, 2.5), ref(x, 3L, 2.5))
+   w <- x
+   dimnames(w) <- list(NULL, NULL, c("A", "B", "C"))
+   expect_identical(.series_layer_sum(w, 3L, "B"), ref(w, 3L, "B"))
+   dimnames(w) <- list(paste0("r", 1:6), NULL, c("A", "B", "C"))
+   expect_identical(.series_layer_sum(w, 3L, "B"), ref(w, 3L, "B"))
    expect_error(.series_layer_sum(x, 3L, "D"))
 })

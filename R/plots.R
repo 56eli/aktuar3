@@ -2217,23 +2217,21 @@ backtesting_multiyears <- function(sim_result_series_old,
 
 
 # Sum of the requested layers of one realisation, rows 1:max_index: same values and dimnames as
-# rowSums(x[1:max_index, , columns, drop = FALSE], dims = 2). One layer (the default columns) is a
+# rowSums(x[1:max_index, , columns, drop = FALSE], dims = 2). One named layer (the default columns) is a
 # contiguous block, read without the 3-d subset copy and without rowSums' long double, which is software
 # 128-bit on aarch64 (issue #18 profile, 2026-12-20 UTC); + 0 turns -0 into +0 as rowSums does. Anything
 # else takes the original expression: gathering several layers measured 31 % slower than it.
 .series_layer_sum <- function(x, max_index, columns) {
    d <- dim(x)
    dn <- dimnames(x)
-   layer <- if (is.character(columns)) match(columns, dn[[3]]) else columns
-   if (length(d) != 3L || !is.numeric(layer) || length(layer) != 1L || is.na(layer) ||
-          layer < 1 || layer > d[3] || !is.double(x) || max_index > d[1] || max_index < 1) {
+   layer <- if (is.character(columns) && length(columns) == 1L) match(columns, dn[[3]]) else NA
+   if (length(d) != 3L || is.na(layer) || !is.double(x) || max_index > d[1] || max_index < 1) {
       return(rowSums(x[1:max_index, , columns, drop = FALSE], dims = 2))
    }
    cells <- d[1] * d[2]
    acc <- x[(layer - 1) * cells + seq_len(cells)] + 0
    dim(acc) <- d[1:2]
    if (max_index < d[1]) acc <- acc[seq_len(max_index), , drop = FALSE]
-   dimnames(acc) <- if (is.null(dn) || (is.null(dn[[1]]) && is.null(dn[[2]]))) NULL else
-      list(if (is.null(dn[[1]])) NULL else dn[[1]][seq_len(max_index)], dn[[2]])
+   dimnames(acc) <- if (is.null(dn)) NULL else list(dn[[1]][seq_len(max_index)], dn[[2]])
    acc
 }
