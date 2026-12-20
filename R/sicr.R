@@ -815,6 +815,10 @@ sicr <- function(n,
    active_realisation <- if (include_active_annuities) {
       matrix(0, nrow = claims_count, ncol = used_columns)
    } else NULL
+   active_plan <- if (include_active_annuities) {
+      .active_rollout_plan(active_annuities_payments, active_annuities_probabilities,
+                           active_annuities, large_claims_list)
+   } else NULL
    future_realisation <- if (include_future_annuities) {
       matrix(0, nrow = claims_count, ncol = used_columns)
    } else NULL
@@ -968,12 +972,9 @@ sicr <- function(n,
 
       # roll out active annuities
       if (include_active_annuities) {
-         active_realisation[, seq_len(130L)] <-
-            roll_out_active_annuities(
-               payments_active_annuities = active_annuities_payments,
-               probs_active_annuities = active_annuities_probabilities,
-               active_annuities = active_annuities,
-               large_claims_list = large_claims_list)
+         # rows without an active annuity stay 0 from the initialisation
+         active_realisation[active_plan$rows, seq_len(130L)] <-
+            .active_rollout_draw(active_plan)
       }
 
 

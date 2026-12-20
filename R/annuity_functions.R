@@ -433,24 +433,45 @@ roll_out_active_annuities <- function(payments_active_annuities,
    if (is.null(payments_active_annuities) | is.null(probs_active_annuities)) {
       return(matrix(0, nrow = NROW(large_claims_list), ncol = 130))}
 
-   # roll out annuities
-   cut_payments <- roll_out_annuity(payments = payments_active_annuities,
-                                    probs = probs_active_annuities,
-                                    stop.at = "random_death_year")
-
-   # Sometimes one claim is assigned to more than one annuity. They have to be aggregated in that case.
-   annuity_sum_per_claim <- rowsum(cut_payments, active_annuities$Claim_id)
-
-   # Assigning the annuity sums to the claims
-   result_matrix <- annuity_sum_per_claim[match(large_claims_list$Claim_id, rownames(annuity_sum_per_claim)),]
-
-   # claims without assigned annuity will get NAs that must be set to 0.
-   result_matrix[is.na(result_matrix)] <- 0
+   plan <- .active_rollout_plan(payments_active_annuities, probs_active_annuities,
+                                active_annuities, large_claims_list)
+   result_matrix <- matrix(0, nrow = NROW(large_claims_list), ncol = 130)
+   result_matrix[plan$rows, ] <- .active_rollout_draw(plan)
 
    # add rownames
    rownames(result_matrix) <- large_claims_list$Claim_id
 
    return(result_matrix)
+}
+
+
+# Item 9 (issue #18): sicr() rolls out the same active annuities once per realisation. Everything that
+# does not depend on the random draw is computed here once, so a realisation only draws, cuts and sums.
+.active_rollout_plan <- function(payments, probs, active_annuities, large_claims_list) {
+   if (!is.matrix(probs)) {
+      probs <- matrix(probs, nrow = 1L)
+      payments <- matrix(payments, nrow = 1L)
+   }
+   group <- active_annuities$Claim_id
+   # rowsum(reorder = FALSE) keeps groups in first-appearance order, i.e. unique(group)
+   target <- match(large_claims_list$Claim_id, unique(group))
+   list(payments = payments,
+        probs = probs,
+        n = NROW(probs),
+        columns = col(matrix(0L, nrow = NROW(probs), ncol = 130L)),
+        group = group,
+        rows = which(!is.na(target)),
+        source = target[!is.na(target)])
+}
+
+# One realisation: the summed cut payments for the claims in plan$rows, in that order. Same draws as
+# roll_out_annuity(): one runif per annuity, survival year by max.col(ties "first"). Sums within a
+# claim run in annuity order, as rowsum() did before; NA becomes 0, as before.
+.active_rollout_draw <- function(plan) {
+   survival_years <- max.col(runif(plan$n) <= plan$probs, ties.method = "first")
+   sums <- rowsum((plan$columns < survival_years) * plan$payments, plan$group, reorder = FALSE)
+   if (anyNA(sums)) sums[is.na(sums)] <- 0
+   sums[plan$source, , drop = FALSE]
 }
 
 

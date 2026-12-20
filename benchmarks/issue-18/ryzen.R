@@ -4,6 +4,9 @@
 #   Rscript benchmarks/issue-18/ryzen.R --base=<commit> --cand=<commit> --out=<dir> [--rounds=5]
 #   --scale=0.02 multiplies every n (smoke test only; names keep the nominal n).
 #   --progress runs with progress = TRUE (the default users get) instead of FALSE.
+#   --max-foreign=0.25 (cores) and --retries=3: the load gate in gate.R. Each worker
+#   starts once other processes use less than that, and a scenario during which they
+#   used more is run again in a fresh process, up to --retries times.
 #   --only=<name>[,<name>] runs only these scenarios (a targeted re-run).
 #
 # Run from a clone of 56eli/aktuar3. Both commits are built from git into
@@ -20,6 +23,9 @@ arg <- function(name, default = "") {
 }
 script <- normalizePath(sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)))
 here <- dirname(script)
+source(file.path(here, "gate.R"))
+max_foreign <- as.numeric(arg("max-foreign", "0.25"))
+retries <- as.integer(arg("retries", "3"))
 
 scenario_names <- c("sicr_full_n100", "sicr_noann_n100", "sicr_full_n100_detailed",
                     "sicr_full_n1000", "sicr_noann_n1000",
@@ -52,10 +58,10 @@ if ("--worker" %in% args) {
    for (nm in names_run) {
       gc()
       g0 <- gc.time()[1]
-      t <- system.time(res <- runs[[nm]]())
+      g <- gate_time(res <- runs[[nm]]()); t <- g$time
       # leading newline: a progress line ends without one
       cat("\nTIME\t", nm, "\t", t[["elapsed"]], "\t", t[["user.self"]] + t[["sys.self"]], "\t",
-          gc.time()[1] - g0, "\n", sep = "")
+          gc.time()[1] - g0, "\t", g$foreign, "\n", sep = "")
       if (nzchar(save_dir)) saveRDS(list(res, .Random.seed), file.path(save_dir, paste0(nm, ".rds")))
       rm(res)
    }
@@ -103,9 +109,30 @@ build <- function(ref, label) {
    lib
 }
 libs <- c(base = build(base_ref, "base"), cand = build(cand_ref, "cand"))
+if (gate_on) {
+   b0 <- gate_busy(); Sys.sleep(5)
+   cat(sprintf("Idle check: other processes use %.2f cores (gate limit %.2f)\n", (gate_busy() - b0) / 5, max_foreign))
+}
 
 loadavg <- function() {
    if (file.exists("/proc/loadavg")) as.numeric(strsplit(readLines("/proc/loadavg"), " ")[[1]][1]) else NA
+}
+# One worker process for `label` on scenarios `only`; returns its TIME rows.
+run_worker <- function(label, only, save_dir, r, attempt) {
+   idle <- gate_wait(max_foreign)
+   load_before <- loadavg()
+   res <- system2(file.path(R.home("bin"), "Rscript"),
+                  c(script, "--worker", paste0("--lib=", libs[[label]]), paste0("--deps=", deps), paste0("--scale=", arg("scale", "1")), if ("--progress" %in% args) "--progress",
+                    paste0("--only=", paste(only, collapse = ",")),
+                    if (nzchar(save_dir)) paste0("--save=", save_dir)),
+                  stdout = TRUE)
+   res <- grep("^TIME\t", res, value = TRUE)
+   if (!length(res)) stop("worker produced no timings (", label, ", round ", r, ")")
+   parts <- do.call(rbind, strsplit(res, "\t"))
+   data.frame(round = r, label = label, scenario = parts[, 2],
+              seconds = as.numeric(parts[, 3]), cpu = as.numeric(parts[, 4]),
+              gc = as.numeric(parts[, 5]), foreign = gate_num(parts[, 6]),
+              idle_before = idle, load_before = load_before, attempt = attempt)
 }
 rows <- list()
 for (r in seq_len(rounds)) {
@@ -115,21 +142,18 @@ for (r in seq_len(rounds)) {
    for (label in order) {
       save_dir <- if (r == 1) file.path(out, paste0("res-", label)) else ""
       if (nzchar(save_dir)) dir.create(save_dir, showWarnings = FALSE)
-      load_before <- loadavg()
-      res <- system2(file.path(R.home("bin"), "Rscript"),
-                     c(script, "--worker", paste0("--lib=", libs[[label]]), paste0("--deps=", deps), paste0("--scale=", arg("scale", "1")), if ("--progress" %in% args) "--progress",
-                       paste0("--only=", paste(only, collapse = ",")),
-                       if (nzchar(save_dir)) paste0("--save=", save_dir)),
-                     stdout = TRUE)
-      res <- grep("^TIME\t", res, value = TRUE)
-      if (!length(res)) stop("worker produced no timings (", label, ", round ", r, ")")
-      parts <- do.call(rbind, strsplit(res, "\t"))
-      rows[[length(rows) + 1L]] <- data.frame(round = r, label = label, scenario = parts[, 2],
-                                              seconds = as.numeric(parts[, 3]),
-                                              cpu = as.numeric(parts[, 4]),
-                                              gc = as.numeric(parts[, 5]),
-                                              load_before = load_before)
-      cat(sprintf("round %d %s done (load %.2f)\n", r, label, load_before))
+      got <- run_worker(label, only, save_dir, r, 1L)
+      # disturbed scenarios run again in a fresh process; the last attempt counts
+      for (attempt in seq_len(retries) + 1L) {
+         bad <- got$scenario[!is.na(got$foreign) & got$foreign > max_foreign]
+         if (!length(bad)) break
+         cat(sprintf("round %d %s: re-running %s (other processes used > %.2f cores)\n",
+                     r, label, paste(bad, collapse = ","), max_foreign))
+         got <- rbind(got[!got$scenario %in% bad, ], run_worker(label, bad, save_dir, r, attempt))
+      }
+      rows[[length(rows) + 1L]] <- got
+      cat(sprintf("round %d %s done (load %.2f, other processes max %.2f cores)\n",
+                  r, label, got$load_before[1], gate_max(got$foreign)))
    }
 }
 d <- do.call(rbind, rows)
@@ -153,7 +177,8 @@ json <- paste0(
    ' "rows": [\n',
    paste0("  {", "\"round\": ", d$round, ", \"label\": ", q(d$label), ", \"scenario\": ", q(d$scenario),
           ", \"seconds\": ", num(d$seconds), ", \"cpu\": ", num(d$cpu), ", \"gc\": ", num(d$gc),
-          ", \"load_before\": ", num(d$load_before), "}", collapse = ",\n"),
+          ", \"load_before\": ", num(d$load_before), ", \"foreign\": ", num(d$foreign),
+          ", \"idle_before\": ", num(d$idle_before), ", \"attempt\": ", d$attempt, "}", collapse = ",\n"),
    "\n ]\n}\n")
 writeLines(json, file.path(out, "result.json"))
 
@@ -166,4 +191,8 @@ for (nm in scenario_names) {
    cat(sprintf("%-30s cpu base %8.3f cand %8.3f gain %+6.1f %% | nonGC base %8.3f cand %8.3f gain %+6.1f %%\n",
                nm, b, k, 100 * (1 - k / b), bn, kn, 100 * (1 - kn / bn)))
 }
+disturbed <- d[!is.na(d$foreign) & d$foreign > max_foreign, ]
+cat(sprintf("LOAD GATE: limit %.2f cores; other processes during a timed scenario: median %.3f, max %.3f; re-runs %d; still above the limit after %d re-runs: %d\n",
+            max_foreign, median(d$foreign, na.rm = TRUE), gate_max(d$foreign), sum(d$attempt > 1), retries, nrow(disturbed)))
+if (nrow(disturbed)) print(disturbed[, c("round", "label", "scenario", "foreign")], row.names = FALSE)
 cat("Wrote", file.path(out, "result.json"), "\n")

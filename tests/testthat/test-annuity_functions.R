@@ -245,3 +245,27 @@ test_that("generate_annuity_probabilities matches edge-case golden outputs and w
       "birth_year is greater than every Birth_year in age_shift and is set to the maximum Birth_year"))
    expect_identical(golden_hash(multiple_result), "7dcda26c00751d519b9103a6fcfd02b5")
 })
+
+test_that("roll_out_active_annuities matches the per-call reference (shared claims, unsorted ids, unmatched claims)", {
+   # Item 9 (issue #18) precomputes groups and target rows; this pins it to the old algorithm.
+   annuities <- active_annuities_xmpl[rev(seq_len(NROW(active_annuities_xmpl))), ]
+   expect_true(any(duplicated(annuities$Claim_id)))
+   expect_false(identical(unique(annuities$Claim_id), sort(unique(annuities$Claim_id))))
+   payments <- generate_annuity_payments(annuities = annuities, last_orig_year = 2023)
+   probs <- generate_annuity_probabilities(annuities = annuities, mortality = mortality_xmpl,
+                                           age_shift = age_shift_xmpl)
+   ids <- unique(annuities$Claim_id)
+   claims <- data.frame(Claim_id = c("no-annuity-1", rev(ids), "no-annuity-2"))
+   reference <- function() {
+      cut <- roll_out_annuity(payments = payments, probs = probs, stop.at = "random_death_year")
+      sums <- rowsum(cut, annuities$Claim_id)
+      out <- sums[match(claims$Claim_id, rownames(sums)), ]
+      out[is.na(out)] <- 0
+      rownames(out) <- claims$Claim_id
+      out
+   }
+   set.seed(11); expected <- lapply(1:3, function(i) reference())
+   set.seed(11); actual <- lapply(1:3, function(i) roll_out_active_annuities(payments, probs, annuities, claims))
+   expect_identical(actual, expected)
+   expect_true(all(actual[[1]][c("no-annuity-1", "no-annuity-2"), ] == 0))
+})

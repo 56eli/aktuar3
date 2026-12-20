@@ -14,6 +14,16 @@ thresholding and other methods").
   Läufe in getrennten Prozessen; Median und Minimum für Wanduhr und CPU (user+sys).
   Auf dem geteilten Zwei-Kern-Rechner schwankt die Wanduhr mit fremder Last; die CPU-Zeit
   der einfädigen Schleife ist dort das belastbare Maß.
+- `gate.R`, Lastsperre für `measure.R` und `ryzen.R`: Jeder Worker startet erst, wenn fremde
+  Prozesse 5 s lang weniger als `--max-foreign` Kerne nutzen (`ryzen.R` 0,25, `measure.R`
+  0,5, weil br1 im Ruhezustand 0,3 bis 0,45 Kerne fremd zeigt). Je Szenario wird die fremde
+  CPU-Zeit gemessen: Busy-Zeit aus `/proc/stat` minus die eigene CPU-Zeit, geteilt durch die
+  Wanduhr. Lag sie über der Grenze, läuft das Szenario in einem frischen Prozess erneut,
+  höchstens `--retries=3` Mal. Unter 1 s Laufzeit ist der Wert `NA`, weil `/proc/stat` in
+  Ticks zählt (auf br1 zeigte ein ruhiger 0,06-s-Lauf 1,7 Kerne). Ohne `/proc/stat`
+  (Windows, macOS) ist die Sperre aus. `ryzen.R` schreibt je Zeile die JSON-Felder `foreign`,
+  `idle_before` und `attempt` und fasst in der Zeile `LOAD GATE:` zusammen; `measure.R` hat
+  dieselben Spalten in RAW und fasst in der Zeile `Lastschranke:` zusammen.
 
 Libraries bauen: `R CMD INSTALL --library=<lib> .` je Stand.
 
