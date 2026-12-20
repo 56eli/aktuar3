@@ -8,6 +8,10 @@
 #   starts once other processes use less than that, and a scenario during which they
 #   used more is run again in a fresh process, up to --retries times.
 #   --only=<name>[,<name>] runs only these scenarios (a targeted re-run).
+#   --min-seconds=1.5: a scenario shorter than this repeats in its process until one timing
+#   lasts that long, because the gate gives NA below 1 s. The first worker (base, round 1)
+#   picks the repetitions per scenario and every later worker uses the same; seconds, cpu
+#   and gc are reported per call.
 #
 # Run from a clone of 56eli/aktuar3. Both commits are built from git into
 # <out>/lib-base and <out>/lib-cand; missing CRAN dependencies go into
@@ -27,7 +31,8 @@ source(file.path(here, "gate.R"))
 max_foreign <- as.numeric(arg("max-foreign", "0.25"))
 retries <- as.integer(arg("retries", "3"))
 
-scenario_names <- c("sicr_full_n100", "sicr_noann_n100", "sicr_full_n100_detailed",
+scenario_names <- c("sicr_full_n1", "sicr_full_n10", "sicr_series_full_n10",
+                    "sicr_full_n100", "sicr_noann_n100", "sicr_full_n100_detailed",
                     "sicr_full_n1000", "sicr_noann_n1000",
                     "sicr_series_full_n100", "sicr_series_full_n100_detail",
                     "sicr_series_full_n1000",
@@ -42,6 +47,9 @@ if ("--worker" %in% args) {
    scale <- as.numeric(arg("scale", "1"))
    N <- function(n) max(1L, as.integer(round(n * scale)))
    runs <- list(
+      sicr_full_n1 = function() call_sicr(full_args, N(1), 12345),
+      sicr_full_n10 = function() call_sicr(full_args, N(10), 12345),
+      sicr_series_full_n10 = function() call_series(full_args, N(10), 12345),
       sicr_full_n100 = function() call_sicr(full_args, N(100), 12345),
       sicr_noann_n100 = function() call_sicr(noann_args, N(100), 12345),
       sicr_full_n100_detailed = function() call_sicr(full_args, N(100), 12345, detailed = TRUE),
@@ -54,14 +62,31 @@ if ("--worker" %in% args) {
    )
    names_run <- strsplit(arg("only"), ",")[[1]]
    save_dir <- arg("save")
+   min_seconds <- as.numeric(arg("min-seconds", "1.5"))
+   # --reps=<name>:<k>,... fixes the repetitions; a scenario without one calibrates: its first
+   # call is timed, and counts as the measurement when it lasts min_seconds.
+   given <- strsplit(strsplit(arg("reps"), ",")[[1]], ":")
+   given <- setNames(as.integer(vapply(given, `[`, "", 2)), vapply(given, `[`, "", 1))
    invisible(runs$sicr_full_n100())  # warm-up
    for (nm in names_run) {
+      f <- runs[[nm]]
+      reps <- if (nm %in% names(given)) given[[nm]] else NA_integer_
       gc()
       g0 <- gc.time()[1]
-      g <- gate_time(res <- runs[[nm]]()); t <- g$time
+      g <- gate_time(res <- f())
+      if (is.na(reps)) {
+         reps <- if (g$time[["elapsed"]] >= min_seconds) 1L else
+            min(1000L, as.integer(ceiling(min_seconds / max(g$time[["elapsed"]], 1e-3))))
+      }
+      if (reps > 1L) {
+         gc()
+         g0 <- gc.time()[1]
+         g <- gate_time(for (i in seq_len(reps)) res <- f())
+      }
+      t <- g$time
       # leading newline: a progress line ends without one
-      cat("\nTIME\t", nm, "\t", t[["elapsed"]], "\t", t[["user.self"]] + t[["sys.self"]], "\t",
-          gc.time()[1] - g0, "\t", g$foreign, "\n", sep = "")
+      cat("\nTIME\t", nm, "\t", t[["elapsed"]] / reps, "\t", (t[["user.self"]] + t[["sys.self"]]) / reps, "\t",
+          (gc.time()[1] - g0) / reps, "\t", g$foreign, "\t", reps, "\n", sep = "")
       if (nzchar(save_dir)) saveRDS(list(res, .Random.seed), file.path(save_dir, paste0(nm, ".rds")))
       rm(res)
    }
@@ -117,13 +142,18 @@ if (gate_on) {
 loadavg <- function() {
    if (file.exists("/proc/loadavg")) as.numeric(strsplit(readLines("/proc/loadavg"), " ")[[1]][1]) else NA
 }
+# Repetitions per scenario, fixed by the first worker; NA until then.
+reps <- setNames(rep(NA_integer_, length(scenario_names)), scenario_names)
 # One worker process for `label` on scenarios `only`; returns its TIME rows.
 run_worker <- function(label, only, save_dir, r, attempt) {
+   known <- only[!is.na(reps[only])]
    idle <- gate_wait(max_foreign)
    load_before <- loadavg()
    res <- system2(file.path(R.home("bin"), "Rscript"),
                   c(script, "--worker", paste0("--lib=", libs[[label]]), paste0("--deps=", deps), paste0("--scale=", arg("scale", "1")), if ("--progress" %in% args) "--progress",
                     paste0("--only=", paste(only, collapse = ",")),
+                    paste0("--min-seconds=", arg("min-seconds", "1.5")),
+                    if (length(known)) paste0("--reps=", paste0(known, ":", reps[known], collapse = ",")),
                     if (nzchar(save_dir)) paste0("--save=", save_dir)),
                   stdout = TRUE)
    res <- grep("^TIME\t", res, value = TRUE)
@@ -132,7 +162,8 @@ run_worker <- function(label, only, save_dir, r, attempt) {
    data.frame(round = r, label = label, scenario = parts[, 2],
               seconds = as.numeric(parts[, 3]), cpu = as.numeric(parts[, 4]),
               gc = as.numeric(parts[, 5]), foreign = gate_num(parts[, 6]),
-              idle_before = idle, load_before = load_before, attempt = attempt)
+              idle_before = idle, load_before = load_before, attempt = attempt,
+              reps = as.integer(parts[, 7]))
 }
 rows <- list()
 for (r in seq_len(rounds)) {
@@ -143,6 +174,8 @@ for (r in seq_len(rounds)) {
       save_dir <- if (r == 1) file.path(out, paste0("res-", label)) else ""
       if (nzchar(save_dir)) dir.create(save_dir, showWarnings = FALSE)
       got <- run_worker(label, only, save_dir, r, 1L)
+      fresh <- is.na(reps[got$scenario])
+      reps[got$scenario[fresh]] <- got$reps[fresh]
       # disturbed scenarios run again in a fresh process; the last attempt counts
       for (attempt in seq_len(retries) + 1L) {
          bad <- got$scenario[!is.na(got$foreign) & got$foreign > max_foreign]
@@ -178,19 +211,23 @@ json <- paste0(
    paste0("  {", "\"round\": ", d$round, ", \"label\": ", q(d$label), ", \"scenario\": ", q(d$scenario),
           ", \"seconds\": ", num(d$seconds), ", \"cpu\": ", num(d$cpu), ", \"gc\": ", num(d$gc),
           ", \"load_before\": ", num(d$load_before), ", \"foreign\": ", num(d$foreign),
-          ", \"idle_before\": ", num(d$idle_before), ", \"attempt\": ", d$attempt, "}", collapse = ",\n"),
+          ", \"idle_before\": ", num(d$idle_before), ", \"attempt\": ", d$attempt, ", \"reps\": ", d$reps, "}", collapse = ",\n"),
    "\n ]\n}\n")
 writeLines(json, file.path(out, "result.json"))
 
 cat("\nIDENTICAL:", paste0(names(identity), "=", identity, collapse = " "), "\n")
-cat("SUMMARY (median CPU seconds; gain = 1 - cand/base; nonGC = cpu - gc)\n")
+cat("SUMMARY (median CPU seconds per call; gain = 1 - cand/base; nonGC = cpu - gc; reps = calls per timing)\n")
+tsv <- character()
 for (nm in scenario_names) {
    pick <- function(label, col) d[[col]][d$scenario == nm & d$label == label]
    b <- median(pick("base", "cpu")); k <- median(pick("cand", "cpu"))
    bn <- median(pick("base", "cpu") - pick("base", "gc")); kn <- median(pick("cand", "cpu") - pick("cand", "gc"))
-   cat(sprintf("%-30s cpu base %8.3f cand %8.3f gain %+6.1f %% | nonGC base %8.3f cand %8.3f gain %+6.1f %%\n",
-               nm, b, k, 100 * (1 - k / b), bn, kn, 100 * (1 - kn / bn)))
+   cat(sprintf("%-30s cpu base %8.4f cand %8.4f gain %+6.1f %% | nonGC base %8.4f cand %8.4f gain %+6.1f %% | reps %d\n",
+               nm, b, k, 100 * (1 - k / b), bn, kn, 100 * (1 - kn / bn), reps[[nm]]))
+   tsv <- c(tsv, paste(nm, reps[[nm]], b, k, 100 * (1 - k / b), 100 * (1 - kn / bn), identity[[nm]], sep = "\t"))
 }
+writeLines(c("scenario\treps\tbase_cpu\tcand_cpu\tgain_pct\tnongc_gain_pct\tidentical", tsv),
+           file.path(out, "summary.tsv"))
 disturbed <- d[!is.na(d$foreign) & d$foreign > max_foreign, ]
 cat(sprintf("LOAD GATE: limit %.2f cores; other processes during a timed scenario: median %.3f, max %.3f; re-runs %d; still above the limit after %d re-runs: %d\n",
             max_foreign, median(d$foreign, na.rm = TRUE), gate_max(d$foreign), sum(d$attempt > 1), retries, nrow(disturbed)))

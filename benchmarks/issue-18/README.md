@@ -24,6 +24,16 @@ thresholding and other methods").
   (Windows, macOS) ist die Sperre aus. `ryzen.R` schreibt je Zeile die JSON-Felder `foreign`,
   `idle_before` und `attempt` und fasst in der Zeile `LOAD GATE:` zusammen; `measure.R` hat
   dieselben Spalten in RAW und fasst in der Zeile `Lastschranke:` zusammen.
+- Wiederholung in `ryzen.R`: Ein Szenario unter `--min-seconds=1,5` läuft im selben Prozess so
+  oft, bis eine Messung so lange dauert, damit die Lastsperre einen Wert hat. Der erste Worker
+  (base, Runde 1) legt die Zahl je Szenario fest, alle weiteren übernehmen sie; Sekunden, CPU
+  und GC gelten je Aufruf, das JSON-Feld `reps` nennt die Zahl. Szenarien bei n = 1, 10, 100,
+  1000 und 10.000; `<out>/summary.tsv` fasst je Szenario zusammen.
+- `session.R --out=<dir> [--rounds=7] [--pairs=pr19,...]`: die Ryzen-Sitzung, jeder Speed-Merge
+  gegen `main` direkt davor (#19–#32) und `round` (f7b5c16 → f628890), je Paar ein
+  `ryzen.R`-Lauf in `<out>/<paar>/`. Ein Paar mit `summary.tsv` wird übersprungen, ein
+  abgebrochener Lauf setzt also fort. `<out>/session.tsv` und eine Tabelle auf stdout zeigen
+  alle Gewinne.
 
 Libraries bauen: `R CMD INSTALL --library=<lib> .` je Stand.
 
