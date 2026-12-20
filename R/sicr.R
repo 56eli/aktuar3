@@ -509,7 +509,7 @@ sicr <- function(n,
    ##### ---------- INITIATE ADDITIONAL FUNCTIONS ---------- #####
    # These two steps write into the buffers of this function (<<-) instead of returning a fresh matrix:
    # R changes a matrix in place only in the frame that holds it, and three fresh matrices per
-   # realisation cost about 18 % more garbage collection in sicr_full_n200 (br1, 2026-12-21 UTC).
+   # realisation cost about 18 % more garbage collection in sicr_full_n200 (br1, 2026-12-20 UTC).
 
    # known claims year by year: fills claim_realisation and future_annuities_indices; for
    # detailed_export it adds reserve class, development year, annuity indices and random row to their sums

@@ -2101,7 +2101,7 @@ backtesting_multiyears <- function(sim_result_series_old,
    data <- data.frame(Year = (reserving_year + 1):(reserving_year + n_years),
                       Expected = expected,
                       Median = q50)
-   # Erstellen des ggplot Diagramms
+   # build the ggplot diagram
    ggplot(data,
           aes(
              x = Year,
