@@ -3,7 +3,7 @@
 **Status: abgeschlossen.** Grundlage von [aktuar4](https://github.com/56eli/aktuar4) (C++-Kern); wie die
 aktuar-Repositories zusammenhängen, steht in der
 [Projektkarte](https://github.com/56eli/aktuar4/blob/main/doku/PROJEKTKARTE.md).
-Abgeglichen am 2026-12-20 mit `main` `89fb516`.
+Abgeglichen am 2026-12-20 mit `main` `e23a012`.
 
 aktuar3 ist das R-Paket [sicr](https://github.com/dskowasch/sicr) 1.1.1 (Commit `c0ad2ad`, stochastische
 Einzelschadenreservierung nach Skowasch/Grabarz), in reinem R beschleunigt. Bis Stand
@@ -24,36 +24,43 @@ Das Paket heißt wie das Original `sicr` und ersetzt es beim Installieren.
 
 ## Geschwindigkeit
 
-`sicr()` auf dem vollen Beispieldatensatz, Seed 12345, gemessen am 18.12.2026 in aktuar4 (Zeilen 1 bis 100
-am 19.12.2026, Median aus 6 bis 90 Läufen):
+`sicr()` auf dem vollen Beispieldatensatz, Seed 12345, `summary = TRUE`, auf br1 (aarch64 Neoverse-N1, 2 Kerne),
+ein R-Prozess je Lauf mit Aufwärmlauf (n = 2), Wanduhrzeit:
 
-| Simulationen | sicr 1.1.1 | aktuar3 | aktuar4 (C++) |
-|---:|---:|---:|---:|
-| 1 | 0,56 s | 0,24 s | 0,23 s |
-| 10 | 1,9 s | 0,76 s | 0,25 s |
-| 100 | 20 s | 5,9 s | 0,57 s |
-| 1.000 | 2 Min. 53 s | 53 s | 4,2 s |
-| 10.000 | 28 Min. 30 s | 8 Min. 5 s | 38 s |
+| Simulationen | sicr 1.1.1 | aktuar3 nach PR #15 | aktuar3 nach PR #37/#38 (aktuell) | aktuar4 (C++) |
+|---:|---:|---:|---:|---:|
+| 1 | 0,56 s | 0,30 s | 0,22 s | 0,26 s |
+| 10 | 1,9 s | 0,74 s | 0,49 s | 0,28 s |
+| 100 | 20 s | 5,0 s | 2,7 s | 0,60 s |
+| 1.000 | 2 Min. 53 s | 47 s | 22 s | 3,7 s |
+| 10.000 | 28 Min. 30 s | 7 Min. 41 s | 3 Min. 30 s | 36 s |
 
-Gemessener aktuar3-Stand: [`f5a48ed`](https://github.com/56eli/aktuar3/commit/f5a48ed).
+Die drei rechten Spalten stammen aus einer Sitzung am 20.12.2026 (21:41 bis 22:11 UTC), die Stände abwechselnd,
+Median aus 7 Läufen (1 bis 100 Simulationen) und aus 2 Läufen (1.000 und 10.000). Rohdaten:
+[`readme-br1-2026-12-20-pr38.txt`](benchmarks/issue-18/results/readme-br1-2026-12-20-pr38.txt). Die Spalte
+sicr 1.1.1 ist nicht neu gemessen: 1.000 und 10.000 am 18.12.2026 in aktuar4, 1 bis 100 am 19.12.2026
+([`readme-small-n.txt`](benchmarks/issue-18/results/readme-small-n.txt), dort mehrere Läufe in einem Prozess).
+Bei 10.000 Simulationen ist aktuar3 damit etwa 8-mal so schnell wie sicr 1.1.1.
 
-Dieselbe Messung am 20.12.2026 mit aktuar3 `main`
-([`89fb516`](https://github.com/56eli/aktuar3/commit/89fb516); R-Code seit PR #31 unverändert), vor den
-Mehrkern-Arbeiten aus Issue #18. Gemessen auf br1 wie oben, beide Stände in einer Sitzung abwechselnd, Median aus
-7 Läufen (1 bis 100 Simulationen) und aus 2 Läufen (1.000 und 10.000). Rohdaten:
-[`readme-br1-2026-12-20.txt`](benchmarks/issue-18/results/readme-br1-2026-12-20.txt).
+### Meilensteine
 
-| Simulationen | aktuar3 `f5a48ed` | aktuar3 `89fb516` | Ersparnis |
-|---:|---:|---:|---:|
-| 1 | 0,29 s | 0,29 s | −2 % |
-| 10 | 0,74 s | 0,51 s | 31 % |
-| 100 | 4,9 s | 2,9 s | 41 % |
-| 1.000 | 46 s | 24 s | 48 % |
-| 10.000 | 7 Min. 42 s | 3 Min. 56 s | 49 % |
+Jede Zeile ist der Stand nach dem genannten PR. Die absoluten Zeiten schwanken mit der Auslastung von br1 um einige
+Prozent, deshalb hat jede Sitzung auch den Stand nach PR #15 gemessen; die Zahl in Klammern ist der Faktor gegenüber
+PR #15 in derselben Sitzung (größer als 1 = schneller).
 
-Bei einer einzelnen Simulation sind beide Stände gleich schnell: der Unterschied von 5 ms liegt in der Streuung der
-Läufe (0,23 bis 0,39 s). Die absoluten Zeiten schwanken mit der Auslastung von br1 um einige Prozent; verglichen
-wird deshalb nur innerhalb einer Sitzung.
+| Stand | Sitzung | 1 | 10 | 100 | 1.000 | 10.000 |
+|---|---|---:|---:|---:|---:|---:|
+| sicr 1.1.1 | 18./19.12. | 0,56 s (0,42) | 1,9 s (0,40) | 20 s (0,30) | 2 Min. 53 s (0,31) | 28 Min. 30 s (0,28) |
+| nach PR #15 ([`f5a48ed`](https://github.com/56eli/aktuar3/commit/f5a48ed)) | 18./19.12. | 0,24 s (1) | 0,76 s (1) | 5,9 s (1) | 53 s (1) | 8 Min. 5 s (1) |
+| nach PR #23 ([`8375cdf`](https://github.com/56eli/aktuar3/commit/8375cdf)) | 19.12. | 0,27 s (0,87) | 0,49 s (1,54) | 4,1 s (1,46) | 31 s (1,63) | 4 Min. 44 s (1,73) |
+| nach PR #31 ([`f628890`](https://github.com/56eli/aktuar3/commit/f628890)) | 20.12. | 0,29 s (0,98) | 0,51 s (1,44) | 2,9 s (1,69) | 24 s (1,92) | 3 Min. 56 s (1,96) |
+| nach PR #37/#38 ([`e23a012`](https://github.com/56eli/aktuar3/commit/e23a012)) | 20.12. | 0,22 s (1,38) | 0,49 s (1,52) | 2,7 s (1,85) | 22 s (2,11) | 3 Min. 30 s (2,19) |
+
+Rohdaten: PR #23 in [`readme-tables.txt`](benchmarks/issue-18/results/readme-tables.txt) (1.000 und 10.000, je ein
+Lauf) und [`readme-small-n.txt`](benchmarks/issue-18/results/readme-small-n.txt) (1 bis 100); PR #31 (gemessen an `89fb516`, gleicher R-Code) in
+[`readme-br1-2026-12-20.txt`](benchmarks/issue-18/results/readme-br1-2026-12-20.txt). Zwischen PR #31 und PR #37
+hat sich der R-Code nicht geändert. Bei einer einzelnen Simulation liegen die Unterschiede bis PR #31 in der Streuung
+der Läufe.
 
 ## Weiterlesen
 
