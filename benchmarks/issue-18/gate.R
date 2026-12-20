@@ -14,7 +14,7 @@ gate_busy <- function() {
 
 # Cores' worth of CPU used by other processes while `expr` ran, and its system.time(). NA below
 # one second: /proc/stat counts in ticks and a tickless kernel books idle time late, so on br1 a
-# quiet 0.06 s run read 1.7 cores (2026-12-20); from about 1 s on the error is small.
+# quiet 0.06 s run read 1.7 cores (2026-12-20 UTC); from about 1 s on the error is small.
 gate_min_seconds <- 1
 gate_time <- function(expr) {
    b0 <- gate_busy()
@@ -45,3 +45,7 @@ gate_wait <- function(max_foreign, window = 5, timeout = 600) {
 # A worker prints an NA foreign value as "NA"; read it back without the coercion warning, so any
 # other unparsable value still warns.
 gate_num <- function(x) as.numeric(replace(x, x == "NA", NA_character_))
+
+# Largest foreign value, NA when there is none (all scenarios under 1 s, or no /proc/stat); max()
+# with na.rm = TRUE would give -Inf.
+gate_max <- function(x) if (all(is.na(x))) NA_real_ else max(x, na.rm = TRUE)

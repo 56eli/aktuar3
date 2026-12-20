@@ -143,7 +143,7 @@ for (r in seq_len(rounds)) {
       }
       rows[[length(rows) + 1L]] <- got
       cat(sprintf("round %d %s done (load %.2f, other processes max %.2f cores)\n",
-                  r, label, got$load_before[1], suppressWarnings(max(got$foreign, na.rm = TRUE))))
+                  r, label, got$load_before[1], gate_max(got$foreign)))
    }
 }
 d <- do.call(rbind, rows)
@@ -183,6 +183,6 @@ for (nm in scenario_names) {
 }
 disturbed <- d[!is.na(d$foreign) & d$foreign > max_foreign, ]
 cat(sprintf("LOAD GATE: limit %.2f cores; other processes during a timed scenario: median %.3f, max %.3f; re-runs %d; still above the limit after %d re-runs: %d\n",
-            max_foreign, median(d$foreign, na.rm = TRUE), suppressWarnings(max(d$foreign, na.rm = TRUE)), sum(d$attempt > 1), retries, nrow(disturbed)))
+            max_foreign, median(d$foreign, na.rm = TRUE), gate_max(d$foreign), sum(d$attempt > 1), retries, nrow(disturbed)))
 if (nrow(disturbed)) print(disturbed[, c("round", "label", "scenario", "foreign")], row.names = FALSE)
 cat("Wrote", file.path(out, "result.json"), "\n")

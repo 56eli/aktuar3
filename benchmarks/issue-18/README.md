@@ -18,8 +18,9 @@ Ergebnisse höchstens 1e-4 relativ abweichend und mindestens +2 % schneller.
   Wanduhr. Lag sie über der Grenze, läuft das Szenario in einem frischen Prozess erneut,
   höchstens `--retries=3` Mal. Unter 1 s Laufzeit ist der Wert `NA`, weil `/proc/stat` in
   Ticks zählt (auf br1 zeigte ein ruhiger 0,06-s-Lauf 1,7 Kerne). Ohne `/proc/stat`
-  (Windows, macOS) ist die Sperre aus. JSON-Felder je Zeile: `foreign`, `idle_before`,
-  `attempt`; die Zeile `LOAD GATE:` fasst zusammen.
+  (Windows, macOS) ist die Sperre aus. `ryzen.R` schreibt je Zeile die JSON-Felder `foreign`,
+  `idle_before` und `attempt` und fasst in der Zeile `LOAD GATE:` zusammen; `measure.R` hat
+  dieselben Spalten in RAW und fasst in der Zeile `Lastschranke:` zusammen.
 
 Libraries bauen: `R CMD INSTALL --library=<lib> .` je Stand.
 

@@ -3,7 +3,7 @@
 # Rscript benchmarks/issue-18/measure.R --base=<lib> --cand=<lib> --rounds=5 [--only=a,b]
 # Worker: --worker --lib=<lib> [--only=a,b]  gibt "TIME<TAB>szenario<TAB>sekunden" aus.
 # Lastschranke aus gate.R: --max-foreign=0.5 (Kerne; br1 hat ohne uns 0,3–0,45 Kerne Grundlast,
-# gemessen 2026-12-20), --retries=3; gestörte Szenarien laufen
+# gemessen 2026-12-20 UTC), --retries=3; gestörte Szenarien laufen
 # in einem frischen Prozess erneut.
 args <- commandArgs(trailingOnly = TRUE)
 arg <- function(name, default = "") { h <- grep(paste0("^--", name, "="), args, value = TRUE); if (length(h)) sub("^--[^=]+=", "", h[1]) else default }
@@ -57,7 +57,7 @@ d <- do.call(rbind, rows)
 cat("RAW\n"); print(d, row.names = FALSE)
 cat("\nSUMMARY (Median und Minimum in Sekunden; Gewinn = 1 - cand/base)\n")
 cat(sprintf("Lastschranke: Grenze %.2f Kerne; fremde Prozesse je Szenario Median %.3f, Max %.3f; Wiederholungen %d; danach noch darüber: %d\n",
-            max_foreign, median(d$foreign, na.rm = TRUE), suppressWarnings(max(d$foreign, na.rm = TRUE)), sum(d$attempt > 1),
+            max_foreign, median(d$foreign, na.rm = TRUE), gate_max(d$foreign), sum(d$attempt > 1),
             sum(!is.na(d$foreign) & d$foreign > max_foreign)))
 for (col in c("seconds", "cpu")) {
    cat(if (col == "seconds") "-- Wanduhr\n" else "-- CPU (user+sys)\n")
