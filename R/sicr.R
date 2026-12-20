@@ -794,8 +794,13 @@ sicr <- function(n,
 
    # ----- Objects to save sums over realisations -----
    # XL-Summe zunaechst schmal (used_columns), siehe Akkumulation unten.
+   # Erst ab n > 1: bei n = 1 (sicr_series ruft je Realisation n = 1) kostet
+   # das Auffuellen auf 250 Spalten am Ende mehr, als die schmale Summe spart
+   # (gemessen, PR #30); dann bleibt es beim vollen Pfad wie bisher.
+   narrow_xl <- n > 1
    reinsurance_xl_array <- array(data = 0,
-                                 dim = c(claims_count, min(used_columns, 250L)))
+                                 dim = c(claims_count,
+                                         if (narrow_xl) min(used_columns, 250L) else 250L))
 
    if (include_ibnr) {
       ibnr_array <- ibnr_reinsurance_xl_array <- array(data = 0,
@@ -1080,7 +1085,7 @@ sicr <- function(n,
                                   output = "future",
                                   xl_state = xl_state,
                                   used_columns = used_columns,
-                                  narrow = TRUE)
+                                  narrow = narrow_xl)
          # Schmal (nur used_columns, dahinter exakt 0): nur der genutzte Teil
          # wird aufaddiert. Liefert ein Rueckfallpfad die volle Breite, wird
          # ab da voll akkumuliert; die bis dahin uebersprungenen Spalten sind

@@ -1090,7 +1090,7 @@ test_that("precomputed year steps match the per-year fallback (issue 18 item 3)"
    }
 })
 
-test_that("narrow XL realisations accumulate bit-identically (issue 18 items 11/12)", {
+test_that("narrow XL realisations accumulate bit-identically, n = 1 stays full width (issue 18 item 12; the item-11 + 0 removal is bit-identical and has no behaviour test)", {
    prep <- sicr:::.sicr_prepare(
       large_claims_list = large_claims_list, first_orig_year = 1989,
       last_orig_year = 2023, pools = pools, indices = indices_xmpl,
@@ -1127,6 +1127,20 @@ test_that("narrow XL realisations accumulate bit-identically (issue 18 items 11/
    mixed <- run(c(3L, 5L))
    expect_identical(mixed$widths[c(2, 3, 4)], c(prep$used_columns, 250L, prep$used_columns))
    expect_identical(mixed$result, full$result)
+   # n = 1 (each sicr_series realisation): the full-width path as before,
+   # because padding a narrow sum costs more there than it saves (PR #30).
+   seen <- logical(0)
+   testthat::local_mocked_bindings(
+      .xl_cashflow_internal = function(..., narrow = FALSE) {
+         seen <<- c(seen, narrow)
+         real(..., narrow = narrow)
+      }, .package = "sicr")
+   one <- sicr:::.sicr_simulate(prepared = prep, n = 1, seed = 321,
+                                progress = FALSE, summary = FALSE,
+                                detailed_export = FALSE)
+   expect_gt(length(seen), 0L)
+   expect_false(any(seen))
+   expect_identical(dim(one)[2], 250L)
 
    fp <- real(future_payments = matrix(c(1e6, rep(0, 249)), nrow = nrow(history), ncol = 250, byrow = TRUE),
               claims_list = large_claims_list, history = history,
