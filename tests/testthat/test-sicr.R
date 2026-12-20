@@ -1121,3 +1121,106 @@ test_that("precomputed year steps match the per-year fallback (issue 18 item 3)"
       expect_identical(run_prep(prep, detailed), run_prep(fallback, detailed))
    }
 })
+
+test_that("narrow XL realisations accumulate bit-identically, n = 1 stays full width (issue 18 item 12; the item-11 + 0 removal is bit-identical and has no behaviour test)", {
+   prep <- sicr:::.sicr_prepare(
+      large_claims_list = large_claims_list, first_orig_year = 1989,
+      last_orig_year = 2023, pools = pools, indices = indices_xmpl,
+      history = history, exposure = exposure_xmpl,
+      years_for_ibnr_pools = 2014:2023, reinsurance = reinsurance_xmpl)
+   expect_lt(prep$used_columns, 250L)
+   real <- sicr:::.xl_cashflow_internal
+   run <- function(full_calls) {
+      calls <- 0L
+      widths <- integer(0)
+      testthat::local_mocked_bindings(
+         .xl_cashflow_internal = function(..., narrow = FALSE) {
+            if (!narrow) return(real(...))  # IBNR's calls
+            calls <<- calls + 1L
+            out <- real(..., narrow = narrow && !(calls %in% full_calls))
+            widths <<- c(widths, ncol(out))
+            out
+         }, .package = "sicr")
+      set.seed(7)
+      result <- sicr:::.sicr_simulate(prepared = prep, n = 6, seed = 321,
+                                      progress = FALSE, summary = FALSE,
+                                      detailed_export = FALSE)
+      list(result = result, seed = .Random.seed, widths = widths)
+   }
+   narrow <- run(integer(0))
+   expect_true(all(narrow$widths == prep$used_columns))
+   # Every realisation full width: the accumulation as before this change.
+   full <- run(1:6)
+   expect_true(all(full$widths == 250L))
+   expect_identical(narrow$result, full$result)
+   expect_identical(narrow$seed, full$seed)
+   # A fallback in mid-run widens the accumulator once; later narrow
+   # realisations are added onto its prefix.
+   mixed <- run(c(3L, 5L))
+   expect_identical(mixed$widths[c(2, 3, 4)], c(prep$used_columns, 250L, prep$used_columns))
+   expect_identical(mixed$result, full$result)
+   # n = 1 (each sicr_series realisation): the full-width path as before,
+   # because padding a narrow sum costs more there than it saves (PR #30).
+   seen <- logical(0)
+   testthat::local_mocked_bindings(
+      .xl_cashflow_internal = function(..., narrow = FALSE) {
+         seen <<- c(seen, narrow)
+         real(..., narrow = narrow)
+      }, .package = "sicr")
+   one <- sicr:::.sicr_simulate(prepared = prep, n = 1, seed = 321,
+                                progress = FALSE, summary = FALSE,
+                                detailed_export = FALSE)
+   expect_gt(length(seen), 0L)
+   expect_false(any(seen))
+   expect_identical(dim(one)[2], 250L)
+
+   fp <- real(future_payments = matrix(c(1e6, rep(0, 249)), nrow = nrow(history), ncol = 250, byrow = TRUE),
+              claims_list = large_claims_list, history = history,
+              reinsurance = reinsurance_xmpl,
+              xl_indices_per_claim = prep$xl_indices_per_claim, output = "future",
+              xl_state = prep$xl_state, used_columns = 20L)
+   fn <- real(future_payments = matrix(c(1e6, rep(0, 249)), nrow = nrow(history), ncol = 250, byrow = TRUE),
+              claims_list = large_claims_list, history = history,
+              reinsurance = reinsurance_xmpl,
+              xl_indices_per_claim = prep$xl_indices_per_claim, output = "future",
+              xl_state = prep$xl_state, used_columns = 20L, narrow = TRUE)
+   expect_identical(dim(fn), c(nrow(history), 20L))
+   expect_identical(fn, fp[, 1:20, drop = FALSE])
+   expect_true(all(fp[, -(1:20)] == 0))
+})
+
+test_that("series layers without XL skip the XL roll-out, same result and seed", {
+   prep <- sicr:::.sicr_prepare(
+      large_claims_list = large_claims_list, first_orig_year = 1989,
+      last_orig_year = 2023, pools = pools, indices = indices_xmpl,
+      history = history, exposure = exposure_xmpl,
+      years_for_ibnr_pools = 2014:2023, reinsurance = reinsurance_xmpl)
+   real <- sicr:::.xl_cashflow_internal
+   run <- function(layers) {
+      loop_calls <- 0L
+      testthat::local_mocked_bindings(
+         .xl_cashflow_internal = function(...) {
+            # the realisation loop passes narrow =, IBNR's calls do not
+            if ("narrow" %in% names(list(...))) loop_calls <<- loop_calls + 1L
+            real(...)
+         }, .package = "sicr")
+      set.seed(7)
+      result <- sicr:::.sicr_simulate(prepared = prep, n = 3, seed = 321,
+                                      progress = FALSE, summary = FALSE,
+                                      detailed_export = FALSE,
+                                      series_layers = layers)
+      list(result = result, seed = .Random.seed, calls = loop_calls)
+   }
+   claims_only <- run("Claim_payments")
+   with_xl <- run(c("Claim_payments", "Reinsurance_xl"))
+   all_layers <- run(NULL)
+   expect_identical(claims_only$calls, 0L)
+   expect_identical(with_xl$calls, 3L)
+   expect_identical(run("Reinsurance_sum")$calls, 3L)
+   expect_identical(all_layers$calls, 3L)
+   expect_identical(claims_only$result[, , "Claim_payments"],
+                    all_layers$result[, , "Claim_payments"])
+   expect_identical(with_xl$result[, , "Reinsurance_xl"],
+                    all_layers$result[, , "Reinsurance_xl"])
+   expect_identical(claims_only$seed, all_layers$seed)
+})

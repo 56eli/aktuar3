@@ -577,7 +577,8 @@ generate_xl_indices_per_claim <- function(claims_list,
                                   xl_indices_per_claim,
                                   output,
                                   xl_state = NULL,
-                                  used_columns = NULL) {
+                                  used_columns = NULL,
+                                  narrow = FALSE) {
    if (!output %in% c("future", "history", "total")) {
       return(.xl_cashflow_reference(future_payments = future_payments,
                                     claims_list = claims_list,
@@ -652,7 +653,11 @@ generate_xl_indices_per_claim <- function(claims_list,
       active_rows <- sort(unique(((nonzero_cells - 1L) %% n) + 1L))
    }
 
-   xl_future <- matrix(0, nrow = n, ncol = future_columns)
+   # narrow: Ergebnis nur ueber die Spalten von scan_payments (dahinter
+   # garantiert 0, siehe used_columns); nur auf dem schnellen Pfad und fuer
+   # output = "future". Die Rueckfallpfade liefern immer die volle Breite.
+   out_columns <- if (narrow && output == "future") NCOL(scan_payments) else future_columns
+   xl_future <- matrix(0, nrow = n, ncol = out_columns)
    if (length(active_rows) == 0L) {
       # All rows have zero future payments, so the future part is zero.
    } else if (length(active_rows) == 1L) {
@@ -716,7 +721,7 @@ generate_xl_indices_per_claim <- function(claims_list,
    if (output == "future") {
       future_output_colnames <-
          if (is.null(output_colnames)) NULL else
-            output_colnames[historical_columns + seq_len(future_columns)]
+            output_colnames[historical_columns + seq_len(out_columns)]
       return(.xl_set_dimnames(xl_future, output_rownames, future_output_colnames))
    }
 
