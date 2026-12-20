@@ -6,6 +6,7 @@
 #   --max-foreign=0.25 (cores) and --retries=3: the load gate in gate.R. Each worker
 #   starts once other processes use less than that, and a scenario during which they
 #   used more is run again in a fresh process, up to --retries times.
+#   --only=<name>[,<name>] runs only these scenarios (a targeted re-run).
 #
 # Run from a clone of 56eli/aktuar3. Both commits are built from git into
 # <out>/lib-base and <out>/lib-cand; missing CRAN dependencies go into
@@ -69,6 +70,11 @@ rounds <- as.integer(arg("rounds", "5"))
 if (!nzchar(base_ref) || !nzchar(cand_ref) || !nzchar(out)) {
    stop("usage: Rscript benchmarks/issue-18/ryzen.R --base=<commit> --cand=<commit> --out=<dir> [--rounds=5]")
 }
+if (nzchar(arg("only"))) {
+   unknown <- setdiff(strsplit(arg("only"), ",")[[1]], scenario_names)
+   if (length(unknown)) stop("unknown scenario: ", paste(unknown, collapse = ", "))
+   scenario_names <- intersect(scenario_names, strsplit(arg("only"), ",")[[1]])
+}
 dir.create(out, recursive = TRUE, showWarnings = FALSE)
 out <- normalizePath(out)
 repo <- normalizePath(file.path(here, "..", ".."))
@@ -129,6 +135,7 @@ rows <- list()
 for (r in seq_len(rounds)) {
    order <- if (r %% 2 == 1) c("base", "cand") else c("cand", "base")
    only <- if (r == 1) scenario_names else setdiff(scenario_names, big)
+   if (!length(only)) next
    for (label in order) {
       save_dir <- if (r == 1) file.path(out, paste0("res-", label)) else ""
       if (nzchar(save_dir)) dir.create(save_dir, showWarnings = FALSE)
