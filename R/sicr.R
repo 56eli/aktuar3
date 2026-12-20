@@ -1003,19 +1003,53 @@ sicr <- function(n,
                   tf <- tail_factor(dev_year = dev_years,
                                     start_of_tail = start_of_tail,
                                     end_of_tail = end_of_tail)
-                  for (i in seq_along(pos_rows)) {
-                     current_row <- pos_rows[i]
-                     current_column <- pos_cols[i]
-                     index <- pos_values[i]
-                     future_realisation[current_row, current_column:(current_column + 129)] <-
-                        future_realisation[current_row, current_column:(current_column + 129)] +
-                        # the future_annuity_payments have been indexed to last_orig_year and must now be
-                        # indexed to the future year when the annuity is built
-                        roll_out_annuity(future_annuities_payments[index,],
-                                         future_annuities_probabilities[index,]) *
-                        ratio[current_column] *
-                        # in case of a new annuity during tail, the payments have to be reduced...
-                        tf[i]
+                  # Issue 18 item 10: alle Renten auf einmal. runif(k) zieht
+                  # dieselben Zahlen in derselben Reihenfolge wie k-mal
+                  # runif(1) in roll_out_annuity(); max.col(, "first") ist
+                  # zeilenweise which.max(). Mit NA (which.max ueberspringt
+                  # NA, max.col nicht) bleibt es bei der Schleife.
+                  k <- length(pos_rows)
+                  fa_probs <- future_annuities_probabilities[pos_values, , drop = FALSE]
+                  batch <- ncol(fa_probs) == 130L &&
+                     NCOL(future_annuities_payments) == 130L && !anyNA(fa_probs) &&
+                     # Ausserhalb der Matrix bricht die Schleife ab; lineare
+                     # Indizes wuerden stattdessen still verlaengern.
+                     max(pos_cols) + 129L <= ncol(future_realisation)
+                  if (batch) {
+                     survival_years <- max.col(runif(k) <= fa_probs,
+                                               ties.method = "first")
+                     # the future_annuity_payments have been indexed to last_orig_year and must now be
+                     # indexed to the future year when the annuity is built; in case of a new annuity
+                     # during tail, the payments have to be reduced (gleiche Multiplikationsfolge)
+                     contrib <- (col(fa_probs) < survival_years) *
+                        future_annuities_payments[pos_values, , drop = FALSE] *
+                        ratio[pos_cols] * tf
+                     # Zellen je Rente: Zeile pos_rows[i], Spalten pos_cols[i] + 0:129.
+                     # Nach Rang der Rente innerhalb ihrer Zeile addieren: im
+                     # selben Rang sind die Zeilen verschieden (keine Zelle
+                     # doppelt), ueber die Raenge bleibt die Reihenfolge je
+                     # Zelle die der Schleife.
+                     rank_in_row <- stats::ave(seq_len(k), pos_rows, FUN = seq_along)
+                     cell_offset <- rep(0:129, each = k)
+                     cells <- (pos_cols + cell_offset - 1) * nrow(future_realisation) + pos_rows
+                     rank_cells <- rep(rank_in_row, times = 130L)
+                     for (r in seq_len(max(rank_in_row))) {
+                        sel <- rank_cells == r
+                        at <- cells[sel]
+                        future_realisation[at] <- future_realisation[at] + contrib[sel]
+                     }
+                  } else {
+                     for (i in seq_along(pos_rows)) {
+                        current_row <- pos_rows[i]
+                        current_column <- pos_cols[i]
+                        index <- pos_values[i]
+                        future_realisation[current_row, current_column:(current_column + 129)] <-
+                           future_realisation[current_row, current_column:(current_column + 129)] +
+                           roll_out_annuity(future_annuities_payments[index,],
+                                            future_annuities_probabilities[index,]) *
+                           ratio[current_column] *
+                           tf[i]
+                     }
                   }
                } else {
                   use_fast <- FALSE
