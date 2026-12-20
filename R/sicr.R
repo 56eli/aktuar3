@@ -847,7 +847,7 @@ sicr <- function(n,
 
 
    # ----- progress bar and time stop -----
-   if (progress) {start_time <- Sys.time()}
+   if (progress) {start_time <- Sys.time(); progress_shown_at <- -Inf}
 
 
    ##### ---------- SAMPLING ---------- #####
@@ -861,7 +861,8 @@ sicr <- function(n,
       }
 
       # show progress bar
-      if (progress) {
+      if (progress && .progress_due(realisation, n, progress_shown_at)) {
+         progress_shown_at <- as.numeric(Sys.time())
          progress_percentage <- realisation / n * 100
          duration <- Sys.time() - start_time
          cat("\r", " ", realisation, " of ", n, " (", progress_percentage, "%", ")",

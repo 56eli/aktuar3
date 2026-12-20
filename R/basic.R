@@ -638,3 +638,10 @@ sample_1 <- function(pool, i){
 nice_format <- function(number, big.mark = ".", decimal.mark = ","){
    format(round(number, 2), nsmall = 2, big.mark = big.mark, decimal.mark = decimal.mark)
 }
+
+
+# Item 14 (issue #18): one progress line costs about 0.2 ms (br1, 2026-12-20), so redraw at most once a
+# second, plus the first and the last realisation.
+.progress_due <- function(realisation, n, shown_at) {
+   realisation == 1L || realisation == n || as.numeric(Sys.time()) - shown_at >= 1
+}

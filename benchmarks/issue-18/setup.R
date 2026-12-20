@@ -97,7 +97,7 @@ call_sicr <- function(args, n, seed, detailed = FALSE) {
         age_shift = args$age_shift,
         mortality = args$mortality,
         reinsurance = args$reinsurance,
-        seed = seed, progress = FALSE, summary = FALSE,
+        seed = seed, progress = isTRUE(getOption("bench.progress")), summary = FALSE,
         detailed_export = detailed)
 }
 call_series <- function(args, n, seed, columns = c("Claim_payments")) {
@@ -115,7 +115,7 @@ call_series <- function(args, n, seed, columns = c("Claim_payments")) {
                age_shift = args$age_shift,
                mortality = args$mortality,
                reinsurance = args$reinsurance,
-               seed = seed, progress = FALSE)
+               seed = seed, progress = isTRUE(getOption("bench.progress")))
 }
 
 # Szenarien bei n = 200 (Issue #18); Detail- und Serienfaelle kleiner,

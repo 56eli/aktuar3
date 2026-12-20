@@ -3,6 +3,7 @@
 #
 #   Rscript benchmarks/issue-18/ryzen.R --base=<commit> --cand=<commit> --out=<dir> [--rounds=5]
 #   --scale=0.02 multiplies every n (smoke test only; names keep the nominal n).
+#   --progress runs with progress = TRUE (the default users get) instead of FALSE.
 #
 # Run from a clone of 56eli/aktuar3. Both commits are built from git into
 # <out>/lib-base and <out>/lib-cand; missing CRAN dependencies go into
@@ -29,6 +30,7 @@ big <- "sicr_full_n10000"
 if ("--worker" %in% args) {
    .libPaths(c(normalizePath(arg("lib"), mustWork = TRUE), arg("deps"), .libPaths()))
    suppressPackageStartupMessages(library(sicr))
+   options(bench.progress = "--progress" %in% args)
    source(file.path(here, "setup.R"))
    scale <- as.numeric(arg("scale", "1"))
    N <- function(n) max(1L, as.integer(round(n * scale)))
@@ -50,7 +52,8 @@ if ("--worker" %in% args) {
       gc()
       g0 <- gc.time()[1]
       t <- system.time(res <- runs[[nm]]())
-      cat("TIME\t", nm, "\t", t[["elapsed"]], "\t", t[["user.self"]] + t[["sys.self"]], "\t",
+      # leading newline: a progress line ends without one
+      cat("\nTIME\t", nm, "\t", t[["elapsed"]], "\t", t[["user.self"]] + t[["sys.self"]], "\t",
           gc.time()[1] - g0, "\n", sep = "")
       if (nzchar(save_dir)) saveRDS(list(res, .Random.seed), file.path(save_dir, paste0(nm, ".rds")))
       rm(res)
@@ -107,7 +110,7 @@ for (r in seq_len(rounds)) {
       if (nzchar(save_dir)) dir.create(save_dir, showWarnings = FALSE)
       load_before <- loadavg()
       res <- system2(file.path(R.home("bin"), "Rscript"),
-                     c(script, "--worker", paste0("--lib=", libs[[label]]), paste0("--deps=", deps), paste0("--scale=", arg("scale", "1")),
+                     c(script, "--worker", paste0("--lib=", libs[[label]]), paste0("--deps=", deps), paste0("--scale=", arg("scale", "1")), if ("--progress" %in% args) "--progress",
                        paste0("--only=", paste(only, collapse = ",")),
                        if (nzchar(save_dir)) paste0("--save=", save_dir)),
                      stdout = TRUE)

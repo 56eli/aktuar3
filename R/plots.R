@@ -1146,6 +1146,7 @@ sicr_series <- function(n,
    result <- NULL
 
    start_time <- Sys.time() # set start time to predict remaining time
+   progress_shown_at <- -Inf
    iteration <- 0L
    for (realisation in 1:n) {
       iteration <- iteration + 1L
@@ -1157,8 +1158,9 @@ sicr_series <- function(n,
             warning(warning_condition)
          }
       }
-      duration <- Sys.time() - start_time
-      if (progress) {
+      if (progress && .progress_due(realisation, n, progress_shown_at)) {
+         progress_shown_at <- as.numeric(Sys.time())
+         duration <- Sys.time() - start_time
          cat("\r", # print progress
              " ",
             realisation,
