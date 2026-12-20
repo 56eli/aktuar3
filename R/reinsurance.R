@@ -528,14 +528,14 @@ generate_xl_indices_per_claim <- function(claims_list,
    }
    xl_history <- cum2inc(y_history)
 
-   # Die Index-Pruefung der Zukunftsspalten haengt nur von der Indexmatrix ab:
-   # einmal je Lauf statt je Realisation.
+   # the index check of the future columns depends only on the index matrix: once per run instead of
+   # once per realisation
    future_index_columns <- setdiff(seq_len(ncol(xl_indices_per_claim)), seq_len(ncol(history)))
    future_indices <- xl_indices_per_claim[, future_index_columns, drop = FALSE]
    future_indices_ok <- all(is.finite(future_indices)) && all(future_indices > 0)
 
-   # Ungeklemmte kumulierte Summen am Historienende: die Zukunft setzt dort an,
-   # statt je Realisation Historie plus Zukunft zeilenweise neu zu kumulieren.
+   # unclamped cumulative sums at the end of the history: the future starts from there, instead of
+   # cumulating history plus future row by row again in every realisation
    list(cum_gross_end = cum_gross_raw[, ncol(history)],
         cum_indexed_end = cum_indexed_raw[, ncol(history)],
         xl_history = xl_history,
@@ -558,7 +558,7 @@ generate_xl_indices_per_claim <- function(claims_list,
 }
 
 
-# Kumuliert eine Matrix spaltenweise, beginnend bei start (ein Wert je Zeile).
+# Cumulates a matrix column by column, starting at start (one value per row).
 .cumulate_from <- function(start, increments) {
    out <- matrix(0, nrow = nrow(increments), ncol = ncol(increments))
    acc <- start
@@ -608,8 +608,8 @@ generate_xl_indices_per_claim <- function(claims_list,
       ncol(xl_indices_per_claim) == historical_columns + future_columns &&
       xl_state$indices_ncol == historical_columns + future_columns &&
       xl_state$future_indices_ok
-   # used_columns: der Aufrufer garantiert, dass alle Spalten danach 0 sind;
-   # dann genuegt der Endlichkeits- und Nullscan auf dem genutzten Praefix.
+   # used_columns: the caller guarantees that all columns after it are 0; then the finiteness and zero
+   # scan of the used prefix is enough
    scan_payments <- future_payments
    if (fast_path && !is.null(used_columns) && used_columns < future_columns) {
       scan_payments <- future_payments[, seq_len(used_columns), drop = FALSE]
@@ -653,9 +653,8 @@ generate_xl_indices_per_claim <- function(claims_list,
       active_rows <- sort(unique(((nonzero_cells - 1L) %% n) + 1L))
    }
 
-   # narrow: Ergebnis nur ueber die Spalten von scan_payments (dahinter
-   # garantiert 0, siehe used_columns); nur auf dem schnellen Pfad und fuer
-   # output = "future". Die Rueckfallpfade liefern immer die volle Breite.
+   # narrow: the result covers only the columns of scan_payments (0 beyond, see used_columns); only on the
+   # fast path and for output = "future". The fallback paths always return the full width.
    out_columns <- if (narrow && output == "future") NCOL(scan_payments) else future_columns
    xl_future <- matrix(0, nrow = n, ncol = out_columns)
    if (length(active_rows) == 0L) {
@@ -675,11 +674,10 @@ generate_xl_indices_per_claim <- function(claims_list,
       active_indices_future <-
          xl_indices_per_claim[active_rows, historical_columns + used_future, drop = FALSE]
 
-      # Spaltenweise ab dem Historienende kumulieren. Gleiche Summen wie
-      # inc2cum() ueber Historie plus Zukunft, nur in double statt der
-      # long-double-Akkumulation von cumsum(): die Summen weichen in der
-      # letzten Stelle ab, die XL-Zelle (Differenz an der Prioritaet) bis
-      # etwa 2e-10 relativ, gemessen in benchmarks/issue-18.
+      # cumulate column by column from the end of the history. The same sums as inc2cum() over history
+      # plus future, but in double instead of the long-double accumulation of cumsum(): the sums differ in
+      # the last digit, the xl cell (difference at the priority) by up to about 2e-10 relative, measured
+      # in benchmarks/issue-18.
       cum_gross_future <-
          pmax(.cumulate_from(xl_state$cum_gross_end[active_rows], active_future), 0)
       cum_indexed_future <-

@@ -102,10 +102,9 @@ pools2matrix <- function(pools) {
                            nrow = max_pool_size * (number_of_reserve_classes) * ((start_of_tail - 1)),
                            ncol = 7)
 
-   # Schneller Blockaufbau für den Standardfall: nichtleere data.frame-Blöcke
-   # mit sieben schlichten, endlichen numerischen Spalten werden spaltenweise
-   # direkt in die vorallokierte Matrix kopiert. Für alle anderen Fälle wird
-   # exakt der bisherige Pfad über as.matrix.data.frame() verwendet.
+   # fast block build for the standard case: non-empty data.frame blocks with seven plain, finite numeric
+   # columns are copied column by column straight into the preallocated matrix. All other cases use
+   # exactly the previous path via as.matrix.data.frame().
    fast_path <- number_of_reserve_classes >= 1 && start_of_tail >= 3
    if (fast_path) {
       for (reserve_class in 0:(number_of_reserve_classes - 1)) {
@@ -174,7 +173,7 @@ pools2matrix <- function(pools) {
       }
    }
    if (!fast_path) {
-      # Fallback für leere, nicht-numerische oder anderweitig ungewöhnliche Pools.
+      # fallback for empty, non-numeric or otherwise unusual pools
       sample_matrix <- matrix(0,
                               nrow = max_pool_size * (number_of_reserve_classes) * ((start_of_tail - 1)),
                               ncol = 7)

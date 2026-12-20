@@ -194,7 +194,6 @@ sicr <- function(n,
    pool_of_annuities <- pools[[3]]
 
    # ----- create ibnr list and ibnr pools
-   ##### Spätgroßschäden #####
    ibnr <- prepare_ibnr(large_claims_list = large_claims_list,
                         first_orig_year = first_orig_year,
                         last_orig_year = last_orig_year,
@@ -396,10 +395,9 @@ sicr <- function(n,
    initial_reserve_class <- as.numeric(large_claims_list$Exit_reserve_class)
    initial_dev_year <- as.numeric(large_claims_list$Dev_year_since_large)
 
-   # Das Entwicklungsjahr jedes Schadens ist je Simulationsjahr fest
-   # (initial_dev_year + year - 1); nur die Reserveklasse ist zufaellig.
-   # Lookup-Basis, aktive Schaeden und Tail-Faktor werden daher einmal je
-   # Jahr vorberechnet, mit denselben Ausdruecken wie zuvor in der Schleife.
+   # The development year of each claim is fixed per simulation year (initial_dev_year + year - 1); only
+   # the reserve class is random. So the lookup base, the active claims and the tail factor are computed
+   # once per year, with the same expressions as in .sicr_sample_next_year().
    year_steps <- NULL
    if (is.numeric(end_of_tail) && length(end_of_tail) == 1L &&
        is.finite(end_of_tail) && end_of_tail >= 1 &&
@@ -416,7 +414,7 @@ sicr <- function(n,
             tail_factor = tail_factor(dev_year = dev_year_before + 1,
                                       start_of_tail = start_of_tail,
                                       end_of_tail = end_of_tail))
-         # dieselbe Fortschreibung wie in der Simulationsschleife
+         # the same update as in the simulation loop
          dev_year_before <- dev_year_before + 1
       }
    }
