@@ -832,6 +832,8 @@ sicr <- function(n,
       (is.null(series_layers) || isTRUE(summary) ||
           any(c("Reinsurance_sum", "Reinsurance_xl") %in% series_layers))
    needs_gross_full <- needs_xl || include_ibnr
+   # gross_results/reinsurance_results feed only the summary's confidence intervals.
+   collect_totals <- isTRUE(summary)
    gross_realisation <- if (needs_gross_full) {
       matrix(0, nrow = claims_count, ncol = 250)
    } else NULL
@@ -1122,14 +1124,16 @@ sicr <- function(n,
       }
 
 
-      ### add results to vectors for confidence intervals
-      gross_results[realisation] <-
-         sum(gross_used) +
-         if (include_ibnr) {sum(ibnr_realisation[[1]])} else {0}
-      if (needs_xl) {
-         reinsurance_results[realisation] <-
-            sum(reinsurance_xl_realisation) +
-            if (include_ibnr) {sum(ibnr_realisation[[2]])} else {0}}
+      ### add results to vectors for confidence intervals (only the summary reads them)
+      if (collect_totals) {
+         gross_results[realisation] <-
+            .matrix_total(gross_used) +
+            if (include_ibnr) {.matrix_total(ibnr_realisation[[1]])} else {0}
+         if (needs_xl) {
+            reinsurance_results[realisation] <-
+               .matrix_total(reinsurance_xl_realisation) +
+               if (include_ibnr) {.matrix_total(ibnr_realisation[[2]])} else {0}}
+      }
    } ##### ----- END OF SAMPLING ----- #####
 
 
