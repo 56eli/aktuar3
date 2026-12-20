@@ -3,6 +3,7 @@
 #
 #   Rscript benchmarks/issue-18/ryzen.R --base=<commit> --cand=<commit> --out=<dir> [--rounds=5]
 #   --scale=0.02 multiplies every n (smoke test only; names keep the nominal n).
+#   --progress runs with progress = TRUE (the default users get) instead of FALSE.
 #   --max-foreign=0.25 (cores) and --retries=3: the load gate in gate.R. Each worker
 #   starts once other processes use less than that, and a scenario during which they
 #   used more is run again in a fresh process, up to --retries times.
@@ -36,6 +37,7 @@ big <- "sicr_full_n10000"
 if ("--worker" %in% args) {
    .libPaths(c(normalizePath(arg("lib"), mustWork = TRUE), arg("deps"), .libPaths()))
    suppressPackageStartupMessages(library(sicr))
+   options(bench.progress = "--progress" %in% args)
    source(file.path(here, "setup.R"))
    scale <- as.numeric(arg("scale", "1"))
    N <- function(n) max(1L, as.integer(round(n * scale)))
@@ -57,7 +59,8 @@ if ("--worker" %in% args) {
       gc()
       g0 <- gc.time()[1]
       g <- gate_time(res <- runs[[nm]]()); t <- g$time
-      cat("TIME\t", nm, "\t", t[["elapsed"]], "\t", t[["user.self"]] + t[["sys.self"]], "\t",
+      # leading newline: a progress line ends without one
+      cat("\nTIME\t", nm, "\t", t[["elapsed"]], "\t", t[["user.self"]] + t[["sys.self"]], "\t",
           gc.time()[1] - g0, "\t", g$foreign, "\n", sep = "")
       if (nzchar(save_dir)) saveRDS(list(res, .Random.seed), file.path(save_dir, paste0(nm, ".rds")))
       rm(res)
@@ -119,7 +122,7 @@ run_worker <- function(label, only, save_dir, r, attempt) {
    idle <- gate_wait(max_foreign)
    load_before <- loadavg()
    res <- system2(file.path(R.home("bin"), "Rscript"),
-                  c(script, "--worker", paste0("--lib=", libs[[label]]), paste0("--deps=", deps), paste0("--scale=", arg("scale", "1")),
+                  c(script, "--worker", paste0("--lib=", libs[[label]]), paste0("--deps=", deps), paste0("--scale=", arg("scale", "1")), if ("--progress" %in% args) "--progress",
                     paste0("--only=", paste(only, collapse = ",")),
                     if (nzchar(save_dir)) paste0("--save=", save_dir)),
                   stdout = TRUE)

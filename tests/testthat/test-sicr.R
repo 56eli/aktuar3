@@ -231,6 +231,38 @@ test_that("sicr progress output is finite and does not change results", {
    expect_identical(seed_progress, seed_quiet)
 })
 
+test_that("progress redraws at most once a second, always the first and the last realisation", {
+   # Item 14 (issue #18). shown_at is in seconds (as.numeric(Sys.time())).
+   now <- as.numeric(Sys.time())
+   expect_true(.progress_due(1L, 50L, now))
+   expect_true(.progress_due(50L, 50L, now))
+   expect_false(.progress_due(2L, 50L, now))
+   expect_true(.progress_due(2L, 50L, now - 90))
+   expect_true(.progress_due(2L, 50L, -Inf))
+
+   min_args <- list(large_claims_list = large_claims_list, first_orig_year = 1989,
+                    last_orig_year = 2023, pools = pools, indices = indices_xmpl,
+                    history = history)
+   lines_of <- function(output, n) {
+      parts <- unlist(strsplit(paste(output, collapse = "\n"), "\r", fixed = TRUE))
+      grep(paste0(" of ", n, " ("), parts, fixed = TRUE, value = TRUE)
+   }
+   output <- capture.output(invisible(do.call(sicr, c(min_args, list(
+      n = 40, seed = 12345, progress = TRUE, summary = FALSE, detailed_export = FALSE)))))
+   shown <- lines_of(output, 40)
+   expect_true(any(startsWith(shown, " 1 of 40")))
+   expect_true(any(startsWith(shown, " 40 of 40")))
+   # 40 fast realisations take a few seconds at most, so far fewer than 40 redraws
+   expect_lt(length(shown), 15L)
+
+   output <- capture.output(invisible(do.call(sicr_series, c(min_args, list(
+      n = 40, seed = 12345, progress = TRUE)))))
+   shown <- lines_of(output, 40)
+   expect_true(any(startsWith(shown, " 1 of 40")))
+   expect_true(any(startsWith(shown, " 40 of 40")))
+   expect_lt(length(shown), 15L)
+})
+
 test_that("sicr summary output matches the 1.1.1 baseline", {
    full_args <- list(
       large_claims_list = large_claims_list,
