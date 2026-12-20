@@ -10,5 +10,4 @@ sicr_series_full_n100          cpu base    2.503 cand    2.375 gain   +5.1 % | n
 sicr_series_full_n100_detail   cpu base    4.266 cand    4.249 gain   +0.4 % | nonGC base    3.650 cand    3.562 gain   +2.4 %
 sicr_series_full_n1000         cpu base   21.224 cand   20.312 gain   +4.3 % | nonGC base   20.468 cand   19.587 gain   +4.3 %
 sicr_full_n10000               cpu base  148.712 cand  138.181 gain   +7.1 % | nonGC base  144.402 cand  133.990 gain   +7.2 %
-Wrote /tmp/claude-1000/s/995183227617/scratchpad/bench2/ry-9/result.json 
 exit 0
