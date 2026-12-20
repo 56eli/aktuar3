@@ -1224,3 +1224,28 @@ test_that("series layers without XL skip the XL roll-out, same result and seed",
                     all_layers$result[, , "Reinsurance_xl"])
    expect_identical(claims_only$seed, all_layers$seed)
 })
+
+test_that(".series_layer_sum matches rowSums over the selected layers", {
+   ref <- function(x, m, cols) rowSums(x[1:m, , cols, drop = FALSE], dims = 2)
+   set.seed(3)
+   x <- array(rnorm(6 * 4 * 3), dim = c(6, 4, 3),
+              dimnames = list(paste0("r", 1:6), paste0("c", 1:4), c("A", "B", "C")))
+   x[1, 1, "A"] <- -0
+   x[2, 3, "A"] <- NA
+   x[4, 2, "B"] <- NaN
+   x[5, 4, "A"] <- Inf
+   for (m in c(1L, 3L, 6L)) {
+      expect_identical(.series_layer_sum(x, m, "A"), ref(x, m, "A"))
+      expect_identical(.series_layer_sum(x, m, "C"), ref(x, m, "C"))
+      expect_equal(.series_layer_sum(x, m, c("A", "C")), ref(x, m, c("A", "C")))
+      expect_equal(.series_layer_sum(x, m, c("C", "B", "A")), ref(x, m, c("C", "B", "A")))
+   }
+   expect_identical(1 / .series_layer_sum(x, 1L, "A")[1, 1], Inf)
+   y <- x
+   dimnames(y) <- list(NULL, paste0("c", 1:4), c("A", "B", "C"))
+   expect_identical(.series_layer_sum(y, 3L, "B"), ref(y, 3L, "B"))
+   z <- x
+   dimnames(z) <- NULL
+   expect_identical(.series_layer_sum(z, 2L, 2L), ref(z, 2L, 2L))
+   expect_error(.series_layer_sum(x, 3L, "D"))
+})

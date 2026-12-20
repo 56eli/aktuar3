@@ -1197,8 +1197,7 @@ sicr_series <- function(n,
       max_index <- ifelse(drop_ibnr_claims,
                           NROW(large_claims_list),
                           NROW(sim_result))
-      sim_result <- sim_result[1:max_index, , columns, drop = FALSE]
-      sim_result <- rowSums(sim_result, dims = 2)
+      sim_result <- .series_layer_sum(sim_result, max_index, columns)
 
       # Write into a preallocated array: same values and dimnames as
       # simplify2array() over a list of the n matrices, without the list
@@ -2214,4 +2213,28 @@ backtesting_multiyears <- function(sim_result_series_old,
          panel.grid.minor.x = element_blank(),
          panel.grid.major.x = element_blank()
       )
+}
+
+
+# Sum of the requested layers of one realisation, rows 1:max_index. Same values and dimnames as
+# rowSums(x[1:max_index, , columns, drop = FALSE], dims = 2) for one layer (+ 0 turns -0 into +0 as
+# rowSums does); for several layers the double additions may differ from rowSums' long double in the
+# last bit. Each layer is a contiguous block, so no 3-d subset copy is made, and no long double sum,
+# which is software 128-bit on aarch64 (issue #18 profile, 2026-12-20 UTC).
+.series_layer_sum <- function(x, max_index, columns) {
+   d <- dim(x)
+   dn <- dimnames(x)
+   layer <- if (is.character(columns)) match(columns, dn[[3]]) else columns
+   if (length(d) != 3L || !is.numeric(layer) || anyNA(layer) || any(layer < 1 | layer > d[3]) ||
+          !is.double(x) || max_index > d[1] || max_index < 1) {
+      return(rowSums(x[1:max_index, , columns, drop = FALSE], dims = 2))
+   }
+   cells <- d[1] * d[2]
+   acc <- x[(layer[1] - 1) * cells + seq_len(cells)] + 0
+   for (k in layer[-1]) acc <- acc + x[(k - 1) * cells + seq_len(cells)]
+   dim(acc) <- d[1:2]
+   if (max_index < d[1]) acc <- acc[seq_len(max_index), , drop = FALSE]
+   dimnames(acc) <- if (is.null(dn) || (is.null(dn[[1]]) && is.null(dn[[2]]))) NULL else
+      list(if (is.null(dn[[1]])) NULL else dn[[1]][seq_len(max_index)], dn[[2]])
+   acc
 }
