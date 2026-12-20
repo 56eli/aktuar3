@@ -506,6 +506,182 @@ sicr <- function(n,
    narrow_xl <- n > 1
 
 
+   ##### ---------- INITIATE ADDITIONAL FUNCTIONS ---------- #####
+   # These two steps write into the buffers of this function (<<-) instead of returning a fresh matrix:
+   # R changes a matrix in place only in the frame that holds it, and three fresh matrices per
+   # realisation cost about 18 % more garbage collection in sicr_full_n200 (br1, 2026-12-21 UTC).
+
+   # known claims year by year: fills claim_realisation and future_annuities_indices; for
+   # detailed_export it adds reserve class, development year, annuity indices and random row to their sums
+   sample_known_claims <- function() {
+      claims_count <- prepared$claims_count
+      end_of_tail <- prepared$end_of_tail
+      year_steps <- prepared$year_steps
+      pool_lookup_start <- prepared$pool_lookup_start
+      pool_lookup_size <- prepared$pool_lookup_size
+      pool_payment <- prepared$pool_payment
+      pool_class <- prepared$pool_class
+      pool_annuity_indices <- prepared$pool_annuity_indices
+      future_transition_factors <- prepared$future_transition_factors
+
+      # each realisation starts with the initial reserve class and development year
+      current_reserve_class <- prepared$initial_reserve_class
+      current_dev_year <- prepared$initial_dev_year
+
+      # fill up result year by year
+      for (year in seq(end_of_tail)) {
+         if (is.null(year_steps)) {
+            known_claims_one_year <- .sicr_sample_next_year(prepared,
+                                                            classes_vector_before = current_reserve_class,
+                                                            dev_year_vector_before = current_dev_year)
+            payment <- known_claims_one_year[, 1]
+            next_class <- known_claims_one_year[, 2]
+            annuity_indices <- known_claims_one_year[, 3:7, drop = FALSE]
+            random_index <- known_claims_one_year[, 8]
+         } else {
+            # same draw as .sicr_sample_next_year(), but with the values prepared per year and only the
+            # pool columns needed
+            step <- year_steps[[year]]
+            lookup_index <- step$lookup_prefix + current_reserve_class + 1
+            start_of_pool_in_matrix <- pool_lookup_start[lookup_index]
+            sample_sizes <- pool_lookup_size[lookup_index]
+            random_row <- floor(runif(claims_count,
+                                      1,
+                                      sample_sizes + 1))
+            if (step$all_active) {
+               pool_rows <- start_of_pool_in_matrix - 1 + random_row
+               payment <- pool_payment[pool_rows] * step$tail_factor
+               next_class <- pool_class[pool_rows]
+               if (needs_annuity_indices) {
+                  annuity_indices <- pool_annuity_indices[pool_rows, , drop = FALSE]
+               }
+               random_index <- random_row
+            } else {
+               active_claims <- step$active
+               pool_rows <- start_of_pool_in_matrix[active_claims] - 1 +
+                  random_row[active_claims]
+               payment <- numeric(claims_count)
+               payment[active_claims] <- pool_payment[pool_rows]
+               payment <- payment * step$tail_factor
+               next_class <- numeric(claims_count)
+               next_class[active_claims] <- pool_class[pool_rows]
+               if (needs_annuity_indices) {
+                  annuity_indices <- matrix(0, nrow = claims_count, ncol = 5)
+                  annuity_indices[active_claims, ] <-
+                     pool_annuity_indices[pool_rows, , drop = FALSE]
+               }
+               if (detailed_export) {
+                  random_index <- numeric(claims_count)
+                  random_index[active_claims] <- random_row[active_claims]
+               }
+            }
+         }
+
+         # cl_payments must be indexed:
+         claim_realisation[, year] <<- payment * future_transition_factors[year]
+         if (needs_annuity_indices) {
+            future_annuities_indices[, tail_years_count * 0:4 + year] <<- annuity_indices
+         }
+         if (detailed_export) {
+            reserve_class_accum[, year] <<- reserve_class_accum[, year] + current_reserve_class
+            dev_year_accum[, year] <<- dev_year_accum[, year] + current_dev_year
+            future_annuities_indices_accum[, tail_years_count * 0:4 + year] <<-
+               future_annuities_indices_accum[, tail_years_count * 0:4 + year, drop = FALSE] +
+               annuity_indices
+            random_sampling_index_accum[, year] <<- random_sampling_index_accum[, year] + random_index
+         }
+
+         # advance development year and reserve class for the next column
+         current_dev_year <- current_dev_year + 1
+         current_reserve_class <- next_class
+      }
+
+      if (detailed_export && end_of_tail + 1L <= 250L) {
+         reserve_class_accum[, end_of_tail + 1L] <<-
+            reserve_class_accum[, end_of_tail + 1L] + current_reserve_class
+         dev_year_accum[, end_of_tail + 1L] <<- dev_year_accum[, end_of_tail + 1L] + current_dev_year
+      }
+      invisible(NULL)
+   }
+
+
+   # future annuities: fills future_realisation; each positive entry of future_annuities_indices (claim,
+   # year of the new annuity, annuity) rolls out 130 years from that year
+   roll_out_future_annuities <- function() {
+      last_orig_year <- prepared$last_orig_year
+      start_of_tail <- prepared$start_of_tail
+      end_of_tail <- prepared$end_of_tail
+      indices <- prepared$indices
+      large_claims_list <- prepared$large_claims_list
+      future_annuities_payments <- prepared$future_annuities_payments
+      future_annuities_probabilities <- prepared$future_annuities_probabilities
+
+      future_realisation[] <<- 0
+      positive_indices <- which(future_annuities_indices > 0)
+      if (length(positive_indices) == 0L) return(invisible(NULL))
+
+      matrix_nrow <- nrow(future_annuities_indices)
+      pos_rows <- as.integer((positive_indices - 1L) %% matrix_nrow + 1L)
+      pos_cols <- as.integer(
+         (((positive_indices - 1L) %/% matrix_nrow + 1L) - 1L) %%
+            tail_years_count + 1L)
+      pos_values <- future_annuities_indices[positive_indices]
+
+      # fast path: index ratio and tail factor looked up once per annuity instead of apply_index() and
+      # tail_factor() per annuity; it needs plain numeric inputs and every needed calendar year in indices
+      use_fast <- is.numeric(last_orig_year) &&
+         length(last_orig_year) == 1L && !is.na(last_orig_year) &&
+         is.finite(last_orig_year) &&
+         is.numeric(start_of_tail) && length(start_of_tail) == 1L &&
+         !is.na(start_of_tail) && is.finite(start_of_tail) &&
+         is.numeric(end_of_tail) && length(end_of_tail) == 1L &&
+         !is.na(end_of_tail) && is.finite(end_of_tail) &&
+         is.numeric(indices$Calendar_year) &&
+         is.numeric(indices$Transition_factor) &&
+         length(indices$Transition_factor) ==
+            length(indices$Calendar_year) &&
+         is.null(names(indices$Transition_factor)) &&
+         is.numeric(large_claims_list$Dev_year_since_large)
+      if (use_fast) {
+         cal_years <- indices$Calendar_year
+         orig_match <- match(last_orig_year, cal_years)
+         needed_cols <- sort(unique(pos_cols))
+         new_match <- match(last_orig_year + needed_cols, cal_years)
+         use_fast <- !anyNA(orig_match) && !anyNA(new_match)
+      }
+      if (use_fast) {
+         factors <- indices$Transition_factor
+         ratio <- rep(NA_real_, max(needed_cols))
+         ratio[needed_cols] <- factors[new_match] / factors[orig_match]
+         tf <- tail_factor(dev_year = large_claims_list$Dev_year_since_large[pos_rows] + pos_cols,
+                           start_of_tail = start_of_tail,
+                           end_of_tail = end_of_tail)
+      }
+
+      for (i in seq_along(pos_rows)) {
+         current_row <- pos_rows[i]
+         current_column <- pos_cols[i]
+         index <- pos_values[i]
+         annuity <- roll_out_annuity(future_annuities_payments[index,],
+                                     future_annuities_probabilities[index,])
+         # the future_annuity_payments have been indexed to last_orig_year and must now be indexed to the
+         # future year when the annuity is built; in case of a new annuity during tail, the payments have
+         # to be reduced
+         annuity <- if (use_fast) {
+            annuity * ratio[current_column] * tf[i]
+         } else {
+            apply_index(annuity, last_orig_year, last_orig_year + current_column, indices) *
+               tail_factor(dev_year = large_claims_list$Dev_year_since_large[current_row] + current_column,
+                           start_of_tail,
+                           end_of_tail)
+         }
+         future_realisation[current_row, current_column:(current_column + 129)] <<-
+            future_realisation[current_row, current_column:(current_column + 129)] + annuity
+      }
+      invisible(NULL)
+   }
+
+
    ##### ---------- INITIATE NECESSARY OBJECTS ---------- #####
 
    # ----- objects computed once for all realisations -----
@@ -516,6 +692,16 @@ sicr <- function(n,
    ibnr_meta <- if (include_ibnr) .sicr_ibnr_meta(prepared) else NULL
    # rows without an active annuity stay 0 from the initialisation
    active_realisation <- if (include_active_annuities) {
+      matrix(0, nrow = claims_count, ncol = used_columns)
+   } else NULL
+   tail_years_count <- as.integer(prepared$end_of_tail)
+
+   # ----- buffers for one realisation -----
+   claim_realisation <- matrix(0, nrow = claims_count, ncol = used_columns)
+   future_annuities_indices <- if (needs_annuity_indices) {
+      matrix(0, nrow = claims_count, ncol = 5L * tail_years_count)
+   } else NULL
+   future_realisation <- if (include_future_annuities) {
       matrix(0, nrow = claims_count, ncol = used_columns)
    } else NULL
    gross_realisation <- if (needs_gross_full) {
@@ -538,7 +724,6 @@ sicr <- function(n,
       ibnr_array <- ibnr_reinsurance_xl_array <- array(data = 0,
                                                        dim = c(ibnr_count, 250))}
    if (detailed_export) {
-      tail_years_count <- as.integer(prepared$end_of_tail)
       detailed_cols <- min(250L, tail_years_count + 1L)
       reserve_class_accum <- matrix(0, nrow = claims_count, ncol = detailed_cols)
       dev_year_accum <- matrix(0, nrow = claims_count, ncol = detailed_cols)
@@ -561,8 +746,7 @@ sicr <- function(n,
 
 
    ##### ---------- SAMPLING ---------- #####
-   # Each step returns its share of one realisation and the loop adds it up, so no step copies an
-   # accumulator. The steps draw in the order known claims, active annuities, future annuities, ibnr.
+   # The steps draw in the order known claims, active annuities, future annuities, ibnr.
    for (realisation in seq(n)) {
       # show progress bar
       if (progress && .progress_due(realisation, n, progress_shown_at)) {
@@ -577,15 +761,7 @@ sicr <- function(n,
       }
 
       # known claims year by year
-      known <- .sicr_sample_known_claims(prepared, needs_annuity_indices, detailed_export)
-      claim_realisation <- known$claim_payments
-      if (detailed_export) {
-         reserve_class_accum <- reserve_class_accum + known$reserve_class
-         dev_year_accum <- dev_year_accum + known$dev_year
-         future_annuities_indices_accum <-
-            future_annuities_indices_accum + known$future_annuities_indices
-         random_sampling_index_accum <- random_sampling_index_accum + known$random_index
-      }
+      sample_known_claims()
 
       # roll out active annuities
       if (include_active_annuities) {
@@ -594,8 +770,7 @@ sicr <- function(n,
 
       # roll out future annuities
       if (include_future_annuities) {
-         future_realisation <- .sicr_roll_out_future_annuities(prepared,
-                                                               known$future_annuities_indices)
+         roll_out_future_annuities()
       }
 
       # sum up claims' and annuities' payments (same order of addition; missing layers are skipped
@@ -692,117 +867,6 @@ sicr <- function(n,
 }
 
 
-# One realisation of the known claims, year by year: the indexed claim payments (claims_count x
-# used_columns), the annuity indices drawn per year (claims_count x 5 * end_of_tail; NULL unless
-# needs_annuity_indices) and, for detailed_export, the reserve class, development year and random row
-# per year.
-.sicr_sample_known_claims <- function(prepared, needs_annuity_indices, detailed_export) {
-   claims_count <- prepared$claims_count
-   end_of_tail <- prepared$end_of_tail
-   year_steps <- prepared$year_steps
-   pool_lookup_start <- prepared$pool_lookup_start
-   pool_lookup_size <- prepared$pool_lookup_size
-   pool_payment <- prepared$pool_payment
-   pool_class <- prepared$pool_class
-   pool_annuity_indices <- prepared$pool_annuity_indices
-   future_transition_factors <- prepared$future_transition_factors
-   tail_years_count <- as.integer(end_of_tail)
-
-   # each realisation starts with the initial reserve class and development year
-   current_reserve_class <- prepared$initial_reserve_class
-   current_dev_year <- prepared$initial_dev_year
-
-   claim_payments <- matrix(0, nrow = claims_count, ncol = prepared$used_columns)
-   future_annuities_indices <- if (needs_annuity_indices) {
-      matrix(0, nrow = claims_count, ncol = 5L * tail_years_count)
-   } else NULL
-   if (detailed_export) {
-      detailed_cols <- min(250L, tail_years_count + 1L)
-      reserve_class <- matrix(0, nrow = claims_count, ncol = detailed_cols)
-      dev_year <- matrix(0, nrow = claims_count, ncol = detailed_cols)
-      random_sampling_index <- matrix(0, nrow = claims_count, ncol = detailed_cols)
-   }
-
-   # fill up result year by year
-   for (year in seq(end_of_tail)) {
-      if (is.null(year_steps)) {
-         known_claims_one_year <- .sicr_sample_next_year(prepared,
-                                                         classes_vector_before = current_reserve_class,
-                                                         dev_year_vector_before = current_dev_year)
-         payment <- known_claims_one_year[, 1]
-         next_class <- known_claims_one_year[, 2]
-         annuity_indices <- known_claims_one_year[, 3:7, drop = FALSE]
-         random_index <- known_claims_one_year[, 8]
-      } else {
-         # same draw as .sicr_sample_next_year(), but with the values prepared per year and only the
-         # pool columns needed
-         step <- year_steps[[year]]
-         lookup_index <- step$lookup_prefix + current_reserve_class + 1
-         start_of_pool_in_matrix <- pool_lookup_start[lookup_index]
-         sample_sizes <- pool_lookup_size[lookup_index]
-         random_row <- floor(runif(claims_count,
-                                   1,
-                                   sample_sizes + 1))
-         if (step$all_active) {
-            pool_rows <- start_of_pool_in_matrix - 1 + random_row
-            payment <- pool_payment[pool_rows] * step$tail_factor
-            next_class <- pool_class[pool_rows]
-            if (needs_annuity_indices) {
-               annuity_indices <- pool_annuity_indices[pool_rows, , drop = FALSE]
-            }
-            random_index <- random_row
-         } else {
-            active_claims <- step$active
-            pool_rows <- start_of_pool_in_matrix[active_claims] - 1 +
-               random_row[active_claims]
-            payment <- numeric(claims_count)
-            payment[active_claims] <- pool_payment[pool_rows]
-            payment <- payment * step$tail_factor
-            next_class <- numeric(claims_count)
-            next_class[active_claims] <- pool_class[pool_rows]
-            if (needs_annuity_indices) {
-               annuity_indices <- matrix(0, nrow = claims_count, ncol = 5)
-               annuity_indices[active_claims, ] <-
-                  pool_annuity_indices[pool_rows, , drop = FALSE]
-            }
-            if (detailed_export) {
-               random_index <- numeric(claims_count)
-               random_index[active_claims] <- random_row[active_claims]
-            }
-         }
-      }
-
-      # cl_payments must be indexed:
-      claim_payments[, year] <- payment * future_transition_factors[year]
-      if (needs_annuity_indices) {
-         future_annuities_indices[, tail_years_count * 0:4 + year] <- annuity_indices
-      }
-      if (detailed_export) {
-         reserve_class[, year] <- current_reserve_class
-         dev_year[, year] <- current_dev_year
-         random_sampling_index[, year] <- random_index
-      }
-
-      # advance development year and reserve class for the next column
-      current_dev_year <- current_dev_year + 1
-      current_reserve_class <- next_class
-   }
-
-   result <- list(claim_payments = claim_payments,
-                  future_annuities_indices = future_annuities_indices)
-   if (detailed_export) {
-      if (end_of_tail + 1L <= 250L) {
-         reserve_class[, end_of_tail + 1L] <- current_reserve_class
-         dev_year[, end_of_tail + 1L] <- current_dev_year
-      }
-      result$reserve_class <- reserve_class
-      result$dev_year <- dev_year
-      result$random_index <- random_sampling_index
-   }
-   result
-}
-
-
 # One year of the known claims without prepared year_steps: payment, next reserve class, the 5 annuity
 # indices and the random row of the pool, one row per claim (claims_count x 8).
 .sicr_sample_next_year <- function(prepared, classes_vector_before, dev_year_vector_before) {
@@ -835,84 +899,6 @@ sicr <- function(n,
    result[active_claims, 8] <- random_row[active_claims]
 
    return(result)
-}
-
-
-# One realisation of the future annuities (claims_count x used_columns): each positive entry of
-# future_annuities_indices (claim, year of the new annuity, annuity) rolls out 130 years from that year.
-.sicr_roll_out_future_annuities <- function(prepared, future_annuities_indices) {
-   last_orig_year <- prepared$last_orig_year
-   start_of_tail <- prepared$start_of_tail
-   end_of_tail <- prepared$end_of_tail
-   indices <- prepared$indices
-   large_claims_list <- prepared$large_claims_list
-   future_annuities_payments <- prepared$future_annuities_payments
-   future_annuities_probabilities <- prepared$future_annuities_probabilities
-   tail_years_count <- as.integer(end_of_tail)
-
-   future_realisation <- matrix(0, nrow = prepared$claims_count, ncol = prepared$used_columns)
-   positive_indices <- which(future_annuities_indices > 0)
-   if (length(positive_indices) == 0L) return(future_realisation)
-
-   matrix_nrow <- nrow(future_annuities_indices)
-   pos_rows <- as.integer((positive_indices - 1L) %% matrix_nrow + 1L)
-   pos_cols <- as.integer(
-      (((positive_indices - 1L) %/% matrix_nrow + 1L) - 1L) %%
-         tail_years_count + 1L)
-   pos_values <- future_annuities_indices[positive_indices]
-
-   # fast path: index ratio and tail factor looked up once per annuity instead of apply_index() and
-   # tail_factor() per annuity; it needs plain numeric inputs and every needed calendar year in indices
-   use_fast <- is.numeric(last_orig_year) &&
-      length(last_orig_year) == 1L && !is.na(last_orig_year) &&
-      is.finite(last_orig_year) &&
-      is.numeric(start_of_tail) && length(start_of_tail) == 1L &&
-      !is.na(start_of_tail) && is.finite(start_of_tail) &&
-      is.numeric(end_of_tail) && length(end_of_tail) == 1L &&
-      !is.na(end_of_tail) && is.finite(end_of_tail) &&
-      is.numeric(indices$Calendar_year) &&
-      is.numeric(indices$Transition_factor) &&
-      length(indices$Transition_factor) ==
-         length(indices$Calendar_year) &&
-      is.null(names(indices$Transition_factor)) &&
-      is.numeric(large_claims_list$Dev_year_since_large)
-   if (use_fast) {
-      cal_years <- indices$Calendar_year
-      orig_match <- match(last_orig_year, cal_years)
-      needed_cols <- sort(unique(pos_cols))
-      new_match <- match(last_orig_year + needed_cols, cal_years)
-      use_fast <- !anyNA(orig_match) && !anyNA(new_match)
-   }
-   if (use_fast) {
-      factors <- indices$Transition_factor
-      ratio <- rep(NA_real_, max(needed_cols))
-      ratio[needed_cols] <- factors[new_match] / factors[orig_match]
-      tf <- tail_factor(dev_year = large_claims_list$Dev_year_since_large[pos_rows] + pos_cols,
-                        start_of_tail = start_of_tail,
-                        end_of_tail = end_of_tail)
-   }
-
-   for (i in seq_along(pos_rows)) {
-      current_row <- pos_rows[i]
-      current_column <- pos_cols[i]
-      index <- pos_values[i]
-      annuity <- roll_out_annuity(future_annuities_payments[index,],
-                                  future_annuities_probabilities[index,])
-      # the future_annuity_payments have been indexed to last_orig_year and must now be indexed to the
-      # future year when the annuity is built; in case of a new annuity during tail, the payments have
-      # to be reduced
-      annuity <- if (use_fast) {
-         annuity * ratio[current_column] * tf[i]
-      } else {
-         apply_index(annuity, last_orig_year, last_orig_year + current_column, indices) *
-            tail_factor(dev_year = large_claims_list$Dev_year_since_large[current_row] + current_column,
-                        start_of_tail,
-                        end_of_tail)
-      }
-      future_realisation[current_row, current_column:(current_column + 129)] <-
-         future_realisation[current_row, current_column:(current_column + 129)] + annuity
-   }
-   future_realisation
 }
 
 
