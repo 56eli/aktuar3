@@ -31,7 +31,7 @@ and stays within ±0.2 % at n ≥ 100.
 |---|---|---|---|
 | pr19 | 3 | +0.8 .. +21.4 | faster; n=1 neutral |
 | pr20 | 4 | +3.9 .. +19.7 | faster at every n; 8 non-series results not `identical()` (item 4 is allowed to differ within 1e-4; this run does not report the size of the difference) |
-| pr21 | 6 | −3.1 (n=1) .. +24.3 | faster from n=10; **n=1 −3.1 %** (0.0561 → 0.0578 s, 24 reps) is outside the floor; needs a re-run |
+| pr21 | 6 | −3.1 (n=1) .. +24.3 | faster from n=10; **n=1 −3.1 %** (0.0561 → 0.0578 s, 24 reps) is outside the floor; confirmed by the re-run below |
 | pr22 | 7 | −0.8 .. +4.0 | small; above the floor at n=10000 (+2.5) and noann (+4.0) |
 | pr23 | 15 | series +8.7 .. +11.5; non-series −1.4 .. −0.3 | faster on series. The non-series path changes by one `isTRUE()` per call, so −0.4 % at n=10000 (0.6 s) cannot come from it; likely build layout. Unproven either way |
 | pr27 | 8 | series +18.0 .. +28.3; full −1.5 .. +0.6 | faster on series; full unchanged |
@@ -43,8 +43,22 @@ and stays within ±0.2 % at n ≥ 100.
 Whole round, CPU per call (base `f7b5c16` → `f628890`): `sicr_full_n10000` 241.1 s → 137.4 s,
 `sicr_series_full_n1000` 43.7 s → 15.8 s, `sicr_full_n1` 0.141 s → 0.103 s (nonGC 0.0554 → 0.0553 s).
 
+## Re-run: item 6 at n=1 (17:48–18:05 UTC)
+
+Raw output: `item6-n1-rerun-ryzen-2026-12-20.txt`. 15 rounds each. The control is pr27 base/cand, whose full path is identical.
+
+| run | scenario | nonGC base → cand (median) | paired gain, median of 15 rounds | rounds with cand slower |
+|---|---|---|---|---|
+| item 6 `40a405c` → `b32e95c` | full n=1 | 0.0549 → 0.0568 s | −2.3 % | 13 / 15 |
+| item 6 | full n=10 | 0.2016 → 0.1824 s | +9.1 % | 0 / 15 |
+| control `bcc6843` → `87a74d8` | full n=1 | 0.0554 → 0.0554 s | −0.4 % | 9 / 15 |
+| control | full n=10 | 0.1821 → 0.1799 s | +0.7 % | 6 / 15 |
+
+Verdict: item 6 makes n=1 slower by 2–3.5 % (1.3–1.9 ms per call), measured twice, while the control shows none. It
+breaks the rule that no merge may be slower at any n. A fix is open. The whole round is still not slower at n=1
+(+0.2 %), because other merges hide the loss.
+
 ## Open
 
-- pr21 at n=1: re-run `sicr_full_n1` and `sicr_full_n10` with more rounds, next to a same-code control
-  (pr27 base/cand, whose full path is identical).
+- Item 6 at n=1: find the cause and fix it on main.
 - pr20: the size of the difference allowed within 1e-4 is not measured on Ryzen; this file does not verify it.
