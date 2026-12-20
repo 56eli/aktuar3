@@ -645,3 +645,10 @@ nice_format <- function(number, big.mark = ".", decimal.mark = ","){
 .progress_due <- function(realisation, n, shown_at) {
    realisation == 1L || realisation == n || as.numeric(Sys.time()) - shown_at >= 1
 }
+
+# Total of a numeric matrix in double precision. sum() accumulates in long double, which on aarch64 (and wasm/webR)
+# is software 128-bit: 4.1 ms against 0.5 ms through BLAS for 3e5 values (br1, 2026-12-20 UTC). The result differs
+# from sum() only by rounding (order of addition). NA/NaN propagate as in sum().
+.matrix_total <- function(x) {
+   if (is.matrix(x) && length(x) > 0L) sum(x %*% rep.int(1, ncol(x))) else sum(x)
+}
