@@ -1,4 +1,6 @@
 # ryzen.R runs ry-qw1 and ry-qw3, pc1, 2026-12-20 21:34:45 UTC
+# Clocks (note added by cl1): the idle-wait lines (HH:MM:SS) are UTC; each `uptime` line is the local clock of pc1 (CET, UTC+1),
+# followed by its UTC date line. The rest is unchanged from what the owner sent.
 # clone HEAD (script): 6301a3fc0a389d6acf588b783fa9a479816ee26a; ryzen.R and gate.R identical to origin/main
 
 ## commits resolved by git fetch before each run (base, cand)
