@@ -2216,22 +2216,21 @@ backtesting_multiyears <- function(sim_result_series_old,
 }
 
 
-# Sum of the requested layers of one realisation, rows 1:max_index. Same values and dimnames as
-# rowSums(x[1:max_index, , columns, drop = FALSE], dims = 2) for one layer (+ 0 turns -0 into +0 as
-# rowSums does); for several layers the double additions may differ from rowSums' long double in the
-# last bit. Each layer is a contiguous block, so no 3-d subset copy is made, and no long double sum,
-# which is software 128-bit on aarch64 (issue #18 profile, 2026-12-20 UTC).
+# Sum of the requested layers of one realisation, rows 1:max_index: same values and dimnames as
+# rowSums(x[1:max_index, , columns, drop = FALSE], dims = 2). One layer (the default columns) is a
+# contiguous block, read without the 3-d subset copy and without rowSums' long double, which is software
+# 128-bit on aarch64 (issue #18 profile, 2026-12-20 UTC); + 0 turns -0 into +0 as rowSums does. Anything
+# else takes the original expression: gathering several layers measured 31 % slower than it.
 .series_layer_sum <- function(x, max_index, columns) {
    d <- dim(x)
    dn <- dimnames(x)
    layer <- if (is.character(columns)) match(columns, dn[[3]]) else columns
-   if (length(d) != 3L || !is.numeric(layer) || anyNA(layer) || any(layer < 1 | layer > d[3]) ||
-          !is.double(x) || max_index > d[1] || max_index < 1) {
+   if (length(d) != 3L || !is.numeric(layer) || length(layer) != 1L || is.na(layer) ||
+          layer < 1 || layer > d[3] || !is.double(x) || max_index > d[1] || max_index < 1) {
       return(rowSums(x[1:max_index, , columns, drop = FALSE], dims = 2))
    }
    cells <- d[1] * d[2]
-   acc <- x[(layer[1] - 1) * cells + seq_len(cells)] + 0
-   for (k in layer[-1]) acc <- acc + x[(k - 1) * cells + seq_len(cells)]
+   acc <- x[(layer - 1) * cells + seq_len(cells)] + 0
    dim(acc) <- d[1:2]
    if (max_index < d[1]) acc <- acc[seq_len(max_index), , drop = FALSE]
    dimnames(acc) <- if (is.null(dn) || (is.null(dn[[1]]) && is.null(dn[[2]]))) NULL else

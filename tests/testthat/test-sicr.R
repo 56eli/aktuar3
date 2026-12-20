@@ -1237,8 +1237,10 @@ test_that(".series_layer_sum matches rowSums over the selected layers", {
    for (m in c(1L, 3L, 6L)) {
       expect_identical(.series_layer_sum(x, m, "A"), ref(x, m, "A"))
       expect_identical(.series_layer_sum(x, m, "C"), ref(x, m, "C"))
-      expect_equal(.series_layer_sum(x, m, c("A", "C")), ref(x, m, c("A", "C")))
-      expect_equal(.series_layer_sum(x, m, c("C", "B", "A")), ref(x, m, c("C", "B", "A")))
+      expect_identical(.series_layer_sum(x, m, c("A", "C")), ref(x, m, c("A", "C")))
+      expect_identical(.series_layer_sum(x, m, c("C", "B", "A")), ref(x, m, c("C", "B", "A")))
+      expect_identical(.series_layer_sum(x, m, c("B", "B")), ref(x, m, c("B", "B")))
+      expect_identical(.series_layer_sum(x, m, character(0)), ref(x, m, character(0)))
    }
    expect_identical(1 / .series_layer_sum(x, 1L, "A")[1, 1], Inf)
    y <- x
