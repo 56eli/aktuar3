@@ -3,7 +3,7 @@
 **Status: abgeschlossen.** Grundlage von [aktuar4](https://github.com/56eli/aktuar4) (C++-Kern); wie die
 aktuar-Repositories zusammenhängen, steht in der
 [Projektkarte](https://github.com/56eli/aktuar4/blob/main/doku/PROJEKTKARTE.md).
-Abgeglichen am 2026-12-19 mit `main` `8375cdf`.
+Abgeglichen am 2026-12-20 mit `main` `89fb516`.
 
 aktuar3 ist das R-Paket [sicr](https://github.com/dskowasch/sicr) 1.1.1 (Commit `c0ad2ad`, stochastische
 Einzelschadenreservierung nach Skowasch/Grabarz), in reinem R beschleunigt. Bis Stand
@@ -37,20 +37,23 @@ am 19.12.2026, Median aus 6 bis 90 Läufen):
 
 Gemessener aktuar3-Stand: [`f5a48ed`](https://github.com/56eli/aktuar3/commit/f5a48ed).
 
-Dieselbe Messung am 19.12.2026 mit aktuar3 nach PR #23
-([`8375cdf`](https://github.com/56eli/aktuar3/commit/8375cdf)), beide Stände in einer Sitzung abwechselnd
-gemessen:
+Dieselbe Messung am 20.12.2026 mit aktuar3 `main`
+([`89fb516`](https://github.com/56eli/aktuar3/commit/89fb516); R-Code seit PR #31 unverändert), vor den
+Mehrkern-Arbeiten aus Issue #18. Gemessen auf br1 wie oben, beide Stände in einer Sitzung abwechselnd, Median aus
+7 Läufen (1 bis 100 Simulationen) und aus 2 Läufen (1.000 und 10.000). Rohdaten:
+[`readme-br1-2026-12-20.txt`](benchmarks/issue-18/results/readme-br1-2026-12-20.txt).
 
-| Simulationen | aktuar3 `f5a48ed` | aktuar3 `8375cdf` | Ersparnis |
+| Simulationen | aktuar3 `f5a48ed` | aktuar3 `89fb516` | Ersparnis |
 |---:|---:|---:|---:|
-| 1 | 0,24 s | 0,27 s | −10 % |
-| 10 | 0,76 s | 0,49 s | 35 % |
-| 100 | 5,9 s | 4,1 s | 32 % |
-| 1.000 | 50 s | 31 s | 39 % |
-| 10.000 | 8 Min. 11 s | 4 Min. 44 s | 42 % |
+| 1 | 0,29 s | 0,29 s | −2 % |
+| 10 | 0,74 s | 0,51 s | 31 % |
+| 100 | 4,9 s | 2,9 s | 41 % |
+| 1.000 | 46 s | 24 s | 48 % |
+| 10.000 | 7 Min. 42 s | 3 Min. 56 s | 49 % |
 
-Bei einer einzelnen Simulation ist `8375cdf` langsamer, vermutlich weil die Vorberechnungen aus Issue #18 je Aufruf eine
-feste Zeit kosten, die sich erst ab etwa 10 Simulationen auszahlt (Ursache nicht gemessen).
+Bei einer einzelnen Simulation sind beide Stände gleich schnell: der Unterschied von 5 ms liegt in der Streuung der
+Läufe (0,23 bis 0,39 s). Die absoluten Zeiten schwanken mit der Auslastung von br1 um einige Prozent; verglichen
+wird deshalb nur innerhalb einer Sitzung.
 
 ## Weiterlesen
 
