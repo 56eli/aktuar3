@@ -37,7 +37,7 @@ and stays within ±0.2 % at n ≥ 100.
 | pr27 | 8 | series +18.0 .. +28.3; full −1.5 .. +0.6 | faster on series; full unchanged |
 | pr30 | 11, 12 | +0.2 .. +20.7 (n=1 −0.3) | faster on series and noann; full neutral |
 | pr32 | 9 | +0.4 .. +7.4 | faster; n=1 +1.1 |
-| pr31 | 14 | −0.8 .. +1.6 | neutral, as expected (progress plumbing) |
+| pr31 | 14 | −0.8 .. +1.6 | neutral at every n |
 | round | all | +0.2 (n=1) .. +62.4 | **42 % at n=1000, 42 % at n=10000, 57–59 % noann, 61–62 % series n100 and n1000; n=1 unchanged** |
 
 Whole round, CPU per call (base `f7b5c16` → `f628890`): `sicr_full_n10000` 241.1 s → 137.4 s,
