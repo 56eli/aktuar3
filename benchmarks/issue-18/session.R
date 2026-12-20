@@ -23,7 +23,7 @@ pairs <- list(
    pr21 = c("40a405c", "b32e95c"),   # item 6
    pr22 = c("b32e95c", "29c3a47"),   # item 7
    pr23 = c("29c3a47", "8375cdf"),   # item 15
-   pr27 = c("87a74d8", "1d95502"),   # item 8 (1d95502 = #29 test-only on top; R/ as #27)
+   pr27 = c("bcc6843", "87a74d8"),   # item 8
    pr30 = c("1d95502", "5f0f7ee"),   # items 11/12, series XL skip
    pr32 = c("b28aaad", "ac57e25"),   # item 9
    pr31 = c("ac57e25", "f628890"),   # item 14
