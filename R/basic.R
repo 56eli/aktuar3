@@ -640,7 +640,7 @@ nice_format <- function(number, big.mark = ".", decimal.mark = ","){
 }
 
 
-# Item 14 (issue #18): one progress line costs about 0.2 ms (br1, 2026-12-20), so redraw at most once a
+# Item 14 (issue #18): one progress line costs about 0.2 ms (br1, 2026-12-20 UTC), so redraw at most once a
 # second, plus the first and the last realisation.
 .progress_due <- function(realisation, n, shown_at) {
    realisation == 1L || realisation == n || as.numeric(Sys.time()) - shown_at >= 1
