@@ -1156,3 +1156,39 @@ test_that("narrow XL realisations accumulate bit-identically, n = 1 stays full w
    expect_identical(fn, fp[, 1:20, drop = FALSE])
    expect_true(all(fp[, -(1:20)] == 0))
 })
+
+test_that("series layers without XL skip the XL roll-out, same result and seed", {
+   prep <- sicr:::.sicr_prepare(
+      large_claims_list = large_claims_list, first_orig_year = 1989,
+      last_orig_year = 2023, pools = pools, indices = indices_xmpl,
+      history = history, exposure = exposure_xmpl,
+      years_for_ibnr_pools = 2014:2023, reinsurance = reinsurance_xmpl)
+   real <- sicr:::.xl_cashflow_internal
+   run <- function(layers) {
+      loop_calls <- 0L
+      testthat::local_mocked_bindings(
+         .xl_cashflow_internal = function(...) {
+            # the realisation loop passes narrow =, IBNR's calls do not
+            if ("narrow" %in% names(list(...))) loop_calls <<- loop_calls + 1L
+            real(...)
+         }, .package = "sicr")
+      set.seed(7)
+      result <- sicr:::.sicr_simulate(prepared = prep, n = 3, seed = 321,
+                                      progress = FALSE, summary = FALSE,
+                                      detailed_export = FALSE,
+                                      series_layers = layers)
+      list(result = result, seed = .Random.seed, calls = loop_calls)
+   }
+   claims_only <- run("Claim_payments")
+   with_xl <- run(c("Claim_payments", "Reinsurance_xl"))
+   all_layers <- run(NULL)
+   expect_identical(claims_only$calls, 0L)
+   expect_identical(with_xl$calls, 3L)
+   expect_identical(run("Reinsurance_sum")$calls, 3L)
+   expect_identical(all_layers$calls, 3L)
+   expect_identical(claims_only$result[, , "Claim_payments"],
+                    all_layers$result[, , "Claim_payments"])
+   expect_identical(with_xl$result[, , "Reinsurance_xl"],
+                    all_layers$result[, , "Reinsurance_xl"])
+   expect_identical(claims_only$seed, all_layers$seed)
+})

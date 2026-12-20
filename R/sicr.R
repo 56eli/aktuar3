@@ -820,7 +820,14 @@ sicr <- function(n,
    } else NULL
    # XL- und IBNR-Pfade erwarten die volle 250-Spalten-Breite (auch Spalten
    # ausserhalb used_col_seq); ohne diese Pfade genuegt die schmale Breite.
-   needs_gross_full <- include_reinsurance || include_ibnr
+   # XL der bekannten Schaeden nur, wenn eine Ausgabe sie braucht: sicr_series
+   # fragt per series_layers meist nur Claim_payments an, und ohne summary
+   # liest niemand reinsurance_results. Die XL-Rechnung zieht keine
+   # Zufallszahlen, das Ueberspringen aendert weder Ergebnis noch Seed.
+   needs_xl <- include_reinsurance &&
+      (is.null(series_layers) || isTRUE(summary) ||
+          any(c("Reinsurance_sum", "Reinsurance_xl") %in% series_layers))
+   needs_gross_full <- needs_xl || include_ibnr
    gross_realisation <- if (needs_gross_full) {
       matrix(0, nrow = claims_count, ncol = 250)
    } else NULL
@@ -1075,7 +1082,7 @@ sicr <- function(n,
 
 
       # predict reinsurance xl share
-      if (include_reinsurance) {
+      if (needs_xl) {
          reinsurance_xl_realisation <-
             .xl_cashflow_internal(future_payments = gross_realisation,
                                   claims_list = large_claims_list,
@@ -1117,7 +1124,7 @@ sicr <- function(n,
       gross_results[realisation] <-
          sum(gross_used) +
          if (include_ibnr) {sum(ibnr_realisation[[1]])} else {0}
-      if (include_reinsurance) {
+      if (needs_xl) {
          reinsurance_results[realisation] <-
             sum(reinsurance_xl_realisation) +
             if (include_ibnr) {sum(ibnr_realisation[[2]])} else {0}}
