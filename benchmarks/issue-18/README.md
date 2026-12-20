@@ -1,7 +1,10 @@
 # Speed-Runde 3 (Issue #18): Messgeschirr bei n = 200
 
 Ein Geschirr für alle Punkte aus #18. Jeder Punkt wird gegen `main` geprüft:
-Ergebnisse höchstens 1e-4 relativ abweichend und mindestens +2 % schneller.
+Ergebnisse höchstens 1e-4 relativ abweichend, mindestens +0,5 % schneller und bei
+keinem n langsamer (Owner, 2026-12-19 14:08Z: "...a proven minimum 0,5%+ speed up is
+approved."; 17:28Z: "all our speed implementations should be catered to all n via
+thresholding and other methods").
 
 - `setup.R`: Szenarien (n = 200 voll, ohne Renten, minimal, Serien, detaillierter Export).
 - `check.R --lib=<lib> --out=<rds>`: speichert Ergebnisse und `.Random.seed` je Szenario.
