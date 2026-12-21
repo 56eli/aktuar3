@@ -480,27 +480,6 @@ matrix2triangle <- function(matr){
 
 
 
-#' Extention to Sample function
-#'
-#' @description
-#' Out of a list x with only one element n, sample(x, m) returns m random numbers between 1 and n.
-#' This function returns rep(n, m) instead in this case and behaves like the sample-function in any other case.
-#'
-#' @param pool vector or list to choose from
-#' @param i number of elements to choose
-#' @keywords internal
-#' @return vector of length i with elements drawn from pool
-#' @examples \dontrun{
-#' sample_1(1:10, 3)
-#' sample_1(5, 2)
-#' }
-sample_1 <- function(pool, i){
-   if (NROW(pool) == 1) {
-      return(rep(pool, i))
-   }
-   else
-   {return(sample(pool, i))}
-}
 
 
 #' Easy to read formatting for numbers

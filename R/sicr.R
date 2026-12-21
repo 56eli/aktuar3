@@ -884,7 +884,7 @@ sicr <- function(n,
    indices <- prepared$indices
 
    # sample indices of historic claims which became large at the same development year as in ibnr_list
-   # Same draws as sapply(..., sample_1(pool, 1)) without its per-element
+   # Same draws as sapply(..., a per-element sample()) without its per-element
    # sample() overhead: for length(pool) > 1, sample(pool, 1) is
    # pool[sample.int(length(pool), 1)]; a one-row pool draws nothing.
    # simplify2array() is the simplification sapply() applies.
