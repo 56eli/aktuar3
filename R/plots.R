@@ -300,6 +300,20 @@ plot_reserve_vs_be <- function(large_claims_list,
 }
 
 
+# Shared colour palette for the plot overviews.
+.sicr_palette <- toupper(c("#404040",
+                           "#595959",
+                           "#02235F",
+                           "#03358E",
+                           "#0446BE",
+                           "#4586FB",
+                           "#83AEFC",
+                           "#C1D7FE",
+                           "#7F7F7F",
+                           "#BFBFBF",
+                           "#D9D9D9"))
+
+
 #' Generates plots to compare best estimates with reserves on a single claim basis
 #'
 #' @description
@@ -364,18 +378,8 @@ plot_reserve_vs_be_per_claim <- function(last_orig_year,
                                          mortality = NULL,
                                          n = 100) {
 
-   # define color palette
-   palette <- c(rgb(64, 64, 64, maxColorValue = 255),
-                rgb(89, 89, 89, maxColorValue = 255),
-                rgb(2, 35, 95, maxColorValue = 255),
-                rgb(3, 53, 142, maxColorValue = 255),
-                rgb(4, 70, 190, maxColorValue = 255),
-                rgb(69, 134, 251, maxColorValue = 255),
-                rgb(131, 174, 252, maxColorValue = 255),
-                rgb(193, 215, 254, maxColorValue = 255),
-                rgb(127, 127, 127, maxColorValue = 255),
-                rgb(191, 191, 191, maxColorValue = 255),
-                rgb(217, 217, 217, maxColorValue = 255))
+   # use the shared color palette
+   palette <- .sicr_palette
    # extract parameters from pools
    reserve_classes <- attr(pools, "reserve_classes")
    n_rc <- length(reserve_classes) + 1
@@ -577,18 +581,8 @@ plot_pools_overview <- function(pools,
     Development_year <- Observations <- Reserve_class <- Value <- Category <-
        Cl_reserve <- Exit_reserve_class <- NULL
 
-   # define color palette
-   palette <- c(rgb(64, 64, 64, maxColorValue = 255),
-                rgb(89, 89, 89, maxColorValue = 255),
-                rgb(2, 35, 95, maxColorValue = 255),
-                rgb(3, 53, 142, maxColorValue = 255),
-                rgb(4, 70, 190, maxColorValue = 255),
-                rgb(69, 134, 251, maxColorValue = 255),
-                rgb(131, 174, 252, maxColorValue = 255),
-                rgb(193, 215, 254, maxColorValue = 255),
-                rgb(127, 127, 127, maxColorValue = 255),
-                rgb(191, 191, 191, maxColorValue = 255),
-                rgb(217, 217, 217, maxColorValue = 255))
+   # use the shared color palette
+   palette <- .sicr_palette
 
    # extract parameters from pools
    reserve_classes <- attr(pools, "reserve_classes")
