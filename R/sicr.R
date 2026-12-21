@@ -1134,7 +1134,6 @@ sicr <- function(n,
    len <- length(results)
    mean_result <-  mean(results)
    standard_error <- sd(results) / sqrt(len)
-   interval <- qnorm(1 - alpha/2) * standard_error
    return(paste0("   (standard error",
                  if (reinsurance) {" (only XL)"},
                  ": ",

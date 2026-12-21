@@ -27,7 +27,6 @@
 #'
 roll_out_single_claim <- function(reserve, years = 1, type = "linear", external_pattern = NULL) {
    if (!type %in% c("linear", "constant", "external")) {
-      art <- "linear"
       warning("The parameter 'type' must be 'linear', 'constant' or 'external', will be set to 'lineaer'.")
    }
 
