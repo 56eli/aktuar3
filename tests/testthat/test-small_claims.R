@@ -93,6 +93,21 @@ test_that("compute_small_claims matches the 1.1.1 baseline golden result", {
    expect_identical(golden_hash(result), "2d2af3d739e18b71e79e7bc6af0af92f")
    expect_equal(result$small_claims_payments["2011", "2013"], 243.24324, tolerance = 1e-5)
    expect_equal(result$small_claims_payments["2012", "2013"], 68.44327, tolerance = 1e-5)
+
+   # without reinsurance nothing is ceded: the quota share payments stay the zero matrix
+   no_reinsurance <- compute_small_claims(first_orig_year = first_orig_year,
+                                          last_orig_year = last_orig_year,
+                                          indices = indices,
+                                          all_claims_paid = all_claims_paid,
+                                          all_claims_reserved = all_claims_reserved,
+                                          large_claims_list = large_claims_list,
+                                          large_claims_results = large_claims_results,
+                                          special_claims = special_claims,
+                                          special_claims_results = special_claims_results)
+   expect_identical(dim(no_reinsurance$small_ceded_quota_payments), dim(result$small_claims_payments))
+   expect_true(all(no_reinsurance$small_ceded_quota_payments == 0))
+   expect_identical(no_reinsurance[names(no_reinsurance) != "small_ceded_quota_payments"],
+                    result[names(result) != "small_ceded_quota_payments"])
 })
 
 

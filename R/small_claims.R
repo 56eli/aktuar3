@@ -615,7 +615,7 @@ compute_small_claims <- function(first_orig_year,
 
    # apply quota share reinsurance if existing
    # XL reinsurance is assumed to be 0 because the threshold should be chosen above xl priority.
-   if (!is.null("reinsurance")) {
+   if (!is.null(reinsurance)) {
       small_ceded_quota_payments <- (small_claims_payments +
                                         small_known_annuities_payments +
                                         small_future_annuities_payments) *
