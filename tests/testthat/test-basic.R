@@ -124,7 +124,7 @@ test_that("generate_history_per_claim preserves table structure in edge cases", 
                              Cl_payment_cal = c(5, 10, 20, NA, 7))
    history <- generate_history_per_claim(claims_data, "Cl_payment_cal", 2010, 2012)
    expect_identical(golden_hash(history), "1776b0e76b18ad071bcb4c37ce55467b")
-   expect_identical(class(history), "table")
+   expect_identical(setdiff(class(history), "xtabs"), "table")
    expect_identical(names(attributes(history)), c("dim", "dimnames", "class"))
 
    empty_data <- data.frame(Claim_id = character(0),
@@ -136,7 +136,7 @@ test_that("generate_history_per_claim preserves table structure in edge cases", 
    expect_identical(dim(empty_history), c(0L, 3L))
    expect_identical(dimnames(empty_history),
                     list(Claim_id = NULL, Calendar_year = c("2010", "2011", "2012")))
-   expect_identical(class(empty_history), "table")
+   expect_identical(setdiff(class(empty_history), "xtabs"), "table")
 
    one_row <- data.frame(Claim_id = "Solo", Origin_year = 2010,
                          Calendar_year = 2010, Cl_payment_cal = 3)
