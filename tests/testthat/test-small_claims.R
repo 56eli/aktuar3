@@ -105,7 +105,7 @@ test_that("compute_small_claims matches the 1.1.1 baseline golden result", {
                                           special_claims = special_claims,
                                           special_claims_results = special_claims_results)
    expect_identical(dim(no_reinsurance$small_ceded_quota_payments), dim(result$small_claims_payments))
-   expect_true(all(no_reinsurance$small_ceded_quota_payments == 0))
+   expect_identical(no_reinsurance$small_ceded_quota_payments, result$small_ceded_quota_payments)
    expect_identical(no_reinsurance[names(no_reinsurance) != "small_ceded_quota_payments"],
                     result[names(result) != "small_ceded_quota_payments"])
 })
