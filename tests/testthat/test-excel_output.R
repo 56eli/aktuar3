@@ -46,3 +46,27 @@ test_that("add_sicr_worksheet still writes the prepared data", {
    expect_equal(as.numeric(unlist(sheet[5, 2:5])),
                 as.numeric(expected[4, 1:4]))
 })
+
+test_that("a long pipe of worksheets evaluates every step before the next one", {
+   payments <- matrix(seq_len(4 * 254) / 7, nrow = 4, ncol = 254)
+   rownames(payments) <- 2001:2004
+   colnames(payments) <- 2001:2254
+   # sheet functions see an evaluated workbook: the number of calls on the stack when the innermost step
+   # runs must not grow by the openxlsx2 calls of the outer steps
+   depth <- 0L
+   start <- function() {
+      depth <<- sys.nframe()
+      openxlsx2::wb_workbook()
+   }
+   base_depth <- sys.nframe()
+   workbook <- start() %>%
+      add_sicr_worksheet("a", payments) %>%
+      add_sicr_worksheet("b", payments)
+   expect_lt(depth - base_depth, 15L)
+   workbook <- {start() %>%
+         add_sicr_worksheet("a", payments) %>%
+         add_sicr_worksheet("b", payments)} %>%
+      add_sicr_aggr_worksheet("sum", sheets_to_add = c("a", "b"))
+   expect_lt(depth - base_depth, 15L)
+   expect_identical(unname(openxlsx2::wb_get_sheet_names(workbook)), c("a", "b", "sum"))
+})
