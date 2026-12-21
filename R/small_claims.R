@@ -556,7 +556,6 @@ compute_small_claims <- function(first_orig_year,
                                                              paid = small_claims_paid_cum_dev)
 
 
-   # Mit dem Zahlungsmuster (frei waehlbar) und dem Best Estimate wird der zukuenftige Cashflow erzeugt.
    # use paid pattern to roll out best estimate to a cashflow
    small_claims_prediction <- best_estimate2cashflow(best_estimate = small_best_estimate_per_orig_year,
                                                      pattern = paid_pattern,

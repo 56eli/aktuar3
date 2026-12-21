@@ -581,7 +581,7 @@ add_indexed_columns <- function(extended_claims_data, indices) {
    extended_claims_data <- extended_claims_data %>%
       # extended_claims_data must be sorted for cumulation
       arrange(Origin_year, Claim_id, Calendar_year) %>%
-      # zu jedem Calendar_year aus extended_claims_data wird der passende Transition_factor aus indices rausgesucht
+      # for each Calendar_year of extended_claims_data the matching Transition_factor is looked up in indices
       mutate(index_factors = indices$Transition_factor[match(Calendar_year, indices$Calendar_year)],
              Ind_cl_payment_cal = ifelse(Cl_payment_cal == 0, 0, Cl_payment_cal / index_factors),
              Ind_an_payment_cal = ifelse(An_payment_cal == 0, 0, An_payment_cal / index_factors),
@@ -649,10 +649,9 @@ filter_large_claims <- function(extended_claims_data,
       return(extended_claims_data)
    }
 
-   # Schnellpfad in Basis-R fuer den Standardfall (Character-Claim_id,
-   # endliche numerische Jahre/Ind_incurred ohne NA). Ungewoehnliche Typen,
-   # NA/Nicht-Finite-Werte oder bereits vorhandene abgeleitete Spalten fallen
-   # auf die bisherige dplyr-Logik zurueck.
+   # fast path in base R for the standard case (character Claim_id, finite numeric years/Ind_incurred
+   # without NA). Unusual types, NA/non-finite values or derived columns that already exist fall back to
+   # the previous dplyr logic.
    input_columns <- c("Claim_id", "Origin_year", "Calendar_year", "Ind_incurred")
    new_columns <- c("Large_since", "Dev_year_of_growing_large",
                     "Dev_year_since_large")
@@ -859,11 +858,9 @@ attach_future_annuities <- function(extended_claims_data, pool_of_annuities = NU
       extended_claims_data[paste0("New_annuity_", 1:5)] <- 0
       return(extended_claims_data)}
 
-   # Schnellpfad in Basis-R fuer den Standardfall (Character-Claim_id,
-   # endliche ganzzahlige Jahre ohne NA, keine vorhandenen New_annuity-Spalten).
-   # Ungewoehnliche Typen, NA/Nicht-Finite-Werte, doppelte Spaltennamen oder
-   # nicht sicher abbildbare Schluessel fallen auf die bisherige dplyr-Logik
-   # zurueck.
+   # fast path in base R for the standard case (character Claim_id, finite whole-number years without
+   # NA, no existing New_annuity columns). Unusual types, NA/non-finite values, duplicate column names or
+   # keys that cannot be mapped safely fall back to the previous dplyr logic.
    input_columns <- c("Claim_id", "Calendar_year")
    pool_columns <- c("Claim_id", "Entering_year")
    input_attr_names <- if (is.data.frame(extended_claims_data)) {
@@ -966,8 +963,8 @@ attach_future_annuities <- function(extended_claims_data, pool_of_annuities = NU
             setdiff(names(attributes(extended_claims_data)),
                     c("row.names", "names"))]
          result <- extended_claims_data
-         # dplyr left_join gleicht die Schluesseltypen an: ganzzahlige
-         # Calendar_year wird bei double Entering_year auf double gehoben.
+         # dplyr left_join aligns the key types: an integer Calendar_year becomes double if
+         # Entering_year is double
          if (is.integer(ext_year) && is.double(pool_year)) {
             result$Calendar_year <- as.double(result$Calendar_year)
          }

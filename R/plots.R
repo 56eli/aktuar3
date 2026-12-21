@@ -1088,8 +1088,8 @@ sicr_series <- function(n,
       stop("Invalid entry in columns, see sicr function help to find the names of the output matrices")
    }
 
-   # Detailebenen (Schichten 8-15) werden nur erzeugt, wenn sie angefragt
-   # sind; sonst reicht detailed_export = FALSE fuer denselben Ergebnisarray.
+   # the detailed layers (8 to 15) are only built if they are requested; otherwise detailed_export = FALSE
+   # gives the same result array
    detailed_column_names <- c("Reserve_class",
                               "Dev_year",
                               "Future_annuities_index1",
@@ -2101,7 +2101,7 @@ backtesting_multiyears <- function(sim_result_series_old,
    data <- data.frame(Year = (reserving_year + 1):(reserving_year + n_years),
                       Expected = expected,
                       Median = q50)
-   # Erstellen des ggplot Diagramms
+   # build the ggplot diagram
    ggplot(data,
           aes(
              x = Year,
