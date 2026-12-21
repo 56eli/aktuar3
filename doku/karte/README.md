@@ -14,4 +14,4 @@ Eingaben in diesem Ordner:
   `extract.R` an jedem Merge auf main und dem Vergleich mit dem Merge davor.
 - `prtitles.json`: PR-Titel. `prnotes.json`: deutsche Kurznotizen je PR (Art, Grund, gemessener Gewinn mit Umfang und
   der Zeile im PR-Text, aus der er stammt, behobene 1.1.1-Fehler).
-- `page.html`: Vorlage. Geschwindigkeit: Tabelle „Geschwindigkeit“ im README, in `gen.py` eingetragen.
+- `page.html`: Vorlage. Laufzeit der Versionskarten: Tabelle „Geschwindigkeit“ im README, in `gen.py` eingetragen.

@@ -25,9 +25,7 @@ AREA = [  # lane, files (current file decides the lane)
 ]
 LANE_OF = {f: a for a, fs in AREA for f in fs}
 
-# speed: README main table (sicr 1.1.1 / nach PR #15 / aktuell), seconds, as printed there
-SPEED_N = [1, 10, 100, 1000, 10000]
-SPEED = {"v111": [0.56, 1.9, 20, 173, 1710], "pr15": [0.29, 0.74, 5.0, 46, 467], "now": [0.22, 0.45, 1.9, 18, 174]}
+# runtime at n = 10,000 for the version cards: README main table, as printed there
 SPEED_TXT = {"v111": ["0,56 s", "1,9 s", "20 s", "2:53 min", "28:30 min"],
              "pr15": ["0,29 s", "0,74 s", "5,0 s", "46 s", "7:47 min"],
              "now": ["0,22 s", "0,45 s", "1,9 s", "18 s", "2:54 min"]}
@@ -286,40 +284,13 @@ for k in sorted(notes, key=int):
     for b in notes[k].get("fehler111", []):
         bugs.append((int(k), b))
 
-# speed chart: log-scale bars
-sp = []
-CW, CH = 560, 230
-lo, hi = 0.1, 3000
-import math
-def ly(s):
-    return CH - 30 - (math.log10(s) - math.log10(lo)) / (math.log10(hi) - math.log10(lo)) * (CH - 50)
-VC = {"v111": "#c8c8c8", "pr15": "#7fb3e6", "now": "#1f9d6b"}
-sp.append(f'<svg width="{CW}" height="{CH}" class="speed">')
-for t, lab in [(1, "1 s"), (10, "10 s"), (60, "1 min"), (600, "10 min")]:
-    sp.append(f'<line x1="44" x2="{CW-10}" y1="{ly(t):.0f}" y2="{ly(t):.0f}" class="grid"/>'
-              f'<text x="40" y="{ly(t)+4:.0f}" text-anchor="end" class="ax">{lab}</text>')
-gw = (CW - 60) / len(SPEED_N)
-for j, n in enumerate(SPEED_N):
-    gx = 54 + j * gw
-    for q, v in enumerate(VERS):
-        bx = gx + q * (gw - 18) / 3
-        bt = ly(SPEED[v][j])
-        sp.append(f'<rect x="{bx:.0f}" y="{bt:.0f}" width="{(gw-18)/3-3:.0f}" height="{CH-30-bt:.0f}" fill="{VC[v]}" rx="2">'
-                  f'<title>{VLABEL[v]}, n = {n:,}: {SPEED_TXT[v][j]}</title></rect>'.replace(",", "."))
-    f_ = SPEED["v111"][j] / SPEED["now"][j]
-    sp.append(f'<text x="{gx+(gw-18)/2:.0f}" y="{CH-12}" text-anchor="middle" class="ax">n = {n:,}</text>'.replace(",", "."))
-    sp.append(f'<text x="{gx+(gw-18)/2:.0f}" y="{ly(SPEED["v111"][j])-8:.0f}" text-anchor="middle" class="fac">{f_:.0f}×</text>'
-              .replace(".", ","))
-sp.append("</svg>")
 
 tpl = open(P("page.html")).read()
 out = (tpl.replace("%%MAP%%", "\n".join(blocks))
-       .replace("%%SPEED%%", "\n".join(sp))
        .replace("%%DETAIL%%", json.dumps(detail, ensure_ascii=False))
        .replace("%%STAT%%", json.dumps(dict(stat=stat, lines=FILE_LINES, speed=SPEED_TXT), ensure_ascii=False))
        .replace("%%BUGS%%", "\n".join(f'<li>{E(b)} <a href="https://github.com/56eli/aktuar3/pull/{p}">#{p}</a></li>'
                                        for p, b in bugs))
-       .replace("%%NBUGS%%", str(len(bugs)))
        .replace("%%LEGEND%%", "".join(f'<span><i style="background:{COL[k]}"></i>{KLABEL[k]}</span>'
                                       for k in ["gleich", "tempo", "neu", "fehler", "zusammen"])))
 import sys
