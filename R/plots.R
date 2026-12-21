@@ -301,17 +301,17 @@ plot_reserve_vs_be <- function(large_claims_list,
 
 
 # Shared colour palette for the plot overviews.
-.sicr_palette <- toupper(c("#404040",
-                           "#595959",
-                           "#02235F",
-                           "#03358E",
-                           "#0446BE",
-                           "#4586FB",
-                           "#83AEFC",
-                           "#C1D7FE",
-                           "#7F7F7F",
-                           "#BFBFBF",
-                           "#D9D9D9"))
+.sicr_palette <- c("#404040",
+                   "#595959",
+                   "#02235F",
+                   "#03358E",
+                   "#0446BE",
+                   "#4586FB",
+                   "#83AEFC",
+                   "#C1D7FE",
+                   "#7F7F7F",
+                   "#BFBFBF",
+                   "#D9D9D9")
 
 
 #' Generates plots to compare best estimates with reserves on a single claim basis
