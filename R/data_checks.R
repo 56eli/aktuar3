@@ -63,63 +63,40 @@ check_dataframe_structure <- function(df, structure){
 }
 
 
+# ----- shared checks -----
 
-#' Checking active_annuities dataframe for possible mistakes
-#'
-#' @description
-#' This function checks this input data for possible mistakes, implausible entries or missing or double rows.
-#'
-#' @param active_annuities Dataframe of active annuities, see [active_annuities_xmpl].
-#' @param last_orig_year Last origin year.
-#'
-#' @returns TRUE if every check is passed, else FALSE.
-#' @export
-#'
-#' @examples
-#' active_annuities_ok(active_annuities_xmpl, 2023)
-active_annuities_ok <- function(active_annuities, last_orig_year){
-   structure_list <- list(
-      Claim_id       = "character",
-      Annuity_id     = "character",
-      Origin_year    = "integer",
-      Calendar_year  = "integer",
-      Entering_year  = "integer",
-      Annuity_start  = "integer",
-      Annuity_end    = "integer",
-      Birth_year     = "integer",
-      Gender         = "character",
-      Annual_payment = "numeric",
-      Dynamic        = "numeric"
-   )
-
-   structure <- data.frame(Colname = names(structure_list), Coltype = unlist(structure_list))
-
-   df <- active_annuities
-   p <- TRUE
-   if (is.null(df)) {return(p)} #NULL is ok, dataframe will not be used then.
-
-   # dataframe check
-   if (!is.data.frame(df)) {
-      cat("active_annuities must be a dataframe.\n")
+# checks that df is a dataframe with the columns and types of structure_list and prints the reason if not
+.frame_ok <- function(df, name, structure_list) {
+   if (is.null(df)) {
+      cat(name, " must not be NULL.\n", sep = "")
       return(FALSE)}
 
-   # structure check
-   if (!check_dataframe_structure(df, structure)) return(FALSE)
+   if (!is.data.frame(df)) {
+      cat(name, " must be a dataframe.\n", sep = "")
+      return(FALSE)}
 
-   # return true if empty
-   if (NROW(df) < 1) return(p)
+   structure <- data.frame(Colname = names(structure_list), Coltype = unlist(structure_list))
+   return(check_dataframe_structure(df, structure))
+}
 
-   # check if all annuities are actually active
-   if (any(df$Annuity_end <= df$Calendar_year & df$Annuity_end != 0)) {
-      cat("At least one annuity's Annuity_end is smaller or equal to Calendar_year, hence is not active.\n")
-      p <- FALSE
-   }
+# columns of active_annuities and pool_of_annuities
+.annuity_structure <- list(
+   Claim_id       = "character",
+   Annuity_id     = "character",
+   Origin_year    = "integer",
+   Calendar_year  = "integer",
+   Entering_year  = "integer",
+   Annuity_start  = "integer",
+   Annuity_end    = "integer",
+   Birth_year     = "integer",
+   Gender         = "character",
+   Annual_payment = "numeric",
+   Dynamic        = "numeric"
+)
 
-   # check if calendar year is always equal to last_orig_year
-   if (any(df$Calendar_year != last_orig_year)) {
-      cat("At least one annuity's Calendar_year is not equal to last_orig_year.\n")
-      p <- FALSE
-   }
+# checks shared by active_annuities and pool_of_annuities
+.annuities_ok <- function(df) {
+   p <- TRUE
 
    # check if Annuity_start is smaller or equal to Annuity_end
    if (any(df$Annuity_start > df$Annuity_end & df$Annuity_end != 0)) {
@@ -163,8 +140,55 @@ active_annuities_ok <- function(active_annuities, last_orig_year){
       p <- FALSE
    }
 
-
    return(p)
+}
+
+# TRUE if for both genders every value of column between its minimum and maximum is included
+.gapless_per_gender <- function(df, column) {
+   for (gender in c("f", "m")) {
+      values <- df[df$Gender == gender, column]
+      if (!all(min(values):max(values) %in% values)) return(FALSE)
+   }
+   return(TRUE)
+}
+
+
+#' Checking active_annuities dataframe for possible mistakes
+#'
+#' @description
+#' This function checks this input data for possible mistakes, implausible entries or missing or double rows.
+#'
+#' @param active_annuities Dataframe of active annuities, see [active_annuities_xmpl].
+#' @param last_orig_year Last origin year.
+#'
+#' @returns TRUE if every check is passed, else FALSE.
+#' @export
+#'
+#' @examples
+#' active_annuities_ok(active_annuities_xmpl, 2023)
+active_annuities_ok <- function(active_annuities, last_orig_year){
+   df <- active_annuities
+   if (is.null(df)) return(TRUE) # NULL is ok, dataframe will not be used then.
+   if (!.frame_ok(df, "active_annuities", .annuity_structure)) return(FALSE)
+
+   # return true if empty
+   if (NROW(df) < 1) return(TRUE)
+
+   p <- TRUE
+
+   # check if all annuities are actually active
+   if (any(df$Annuity_end <= df$Calendar_year & df$Annuity_end != 0)) {
+      cat("At least one annuity's Annuity_end is smaller or equal to Calendar_year, hence is not active.\n")
+      p <- FALSE
+   }
+
+   # check if calendar year is always equal to last_orig_year
+   if (any(df$Calendar_year != last_orig_year)) {
+      cat("At least one annuity's Calendar_year is not equal to last_orig_year.\n")
+      p <- FALSE
+   }
+
+   return(.annuities_ok(df) & p)
 }
 
 
@@ -182,80 +206,14 @@ active_annuities_ok <- function(active_annuities, last_orig_year){
 #' @examples
 #' pool_of_annuities_ok(pool_of_annuities_xmpl)
 pool_of_annuities_ok <- function(pool_of_annuities){
-   structure_list <- list(
-      Claim_id       = "character",
-      Annuity_id     = "character",
-      Origin_year    = "integer",
-      Calendar_year  = "integer",
-      Entering_year  = "integer",
-      Annuity_start  = "integer",
-      Annuity_end    = "integer",
-      Birth_year     = "integer",
-      Gender         = "character",
-      Annual_payment = "numeric",
-      Dynamic        = "numeric"
-   )
-
-   structure <- data.frame(Colname = names(structure_list), Coltype = unlist(structure_list))
-
    df <- pool_of_annuities
-   p <- TRUE
-   if (is.null(df)) {return(p)} #NULL is ok, dataframe will not be used then.
-
-   # dataframe check
-   if (!is.data.frame(df)) {
-      cat("pool_of_annuities must be a dataframe.\n")
-      return(FALSE)}
-
-   # structure check
-   if (!check_dataframe_structure(df, structure)) return(FALSE)
+   if (is.null(df)) return(TRUE) # NULL is ok, dataframe will not be used then.
+   if (!.frame_ok(df, "pool_of_annuities", .annuity_structure)) return(FALSE)
 
    # return true if empty
-   if (NROW(df) < 1) return(p)
+   if (NROW(df) < 1) return(TRUE)
 
-   # check if Annuity_start is smaller or equal to Annuity_end
-   if (any(df$Annuity_start > df$Annuity_end & df$Annuity_end != 0)) {
-      cat("At least one annuity's Annuity_start is larger than its Annuity_end.\n")
-      p <- FALSE
-   }
-
-   # check if Birth_year is smaller or equal to Annuity_start
-   if (any(df$Birth_year > df$Annuity_start)) {
-      cat("At least one annuity's Birth_year is larger than its Annuity_start.\n")
-      p <- FALSE
-   }
-
-   # check if Entering_year is smaller or equal to Annuity_start
-   if (any(df$Entering_year > df$Annuity_start)) {
-      cat("At least one annuity's Entering_year is larger than its Annuity_start.\n")
-      p <- FALSE
-   }
-
-   # Gender always m, f or w (w for German version)
-   if (any(!df$Gender %in% c("m", "f", "w"))) {
-      cat("At least one annuity's Gender is not equal to m, f or w (german version).\n")
-      p <- FALSE
-   }
-
-   # check for double entries with claim_id and annuity_id
-   if (any(duplicated(df[,c("Claim_id", "Annuity_id")]))) {
-      cat("At least one combination of Claim_id and Annuity_id is included more than once.\n")
-      p <- FALSE
-   }
-
-   # check if Annual_payment larger 0
-   if (any(df$Annual_payment <= 0)) {
-      cat("At least one annuity's Annual_payment is not larger than 0.\n")
-      p <- FALSE
-   }
-
-   # check if dynamic is between -1 and 1
-   if (any(df$Dynamic <= -1 | df$Dynamic >= 1)) {
-      cat("At least one annuity's Dynamic is not between -1 and 1.\n")
-      p <- FALSE
-   }
-
-   return(p)
+   return(.annuities_ok(df))
 }
 
 
@@ -273,8 +231,8 @@ pool_of_annuities_ok <- function(pool_of_annuities){
 #' @examples
 #' claims_data_ok(claims_data_xmpl, 2023)
 claims_data_ok <- function(claims_data, last_orig_year){
-
-   structure_list <- list(
+   df <- claims_data
+   if (!.frame_ok(df, "claims_data", list(
       Claim_id       = "character",
       Origin_year    = "integer",
       Calendar_year  = "integer",
@@ -282,30 +240,14 @@ claims_data_ok <- function(claims_data, last_orig_year){
       Cl_reserve     = "numeric",
       An_payment_cal = "numeric",
       An_reserve     = "numeric"
-   )
-
-   structure <- data.frame(Colname = names(structure_list), Coltype = unlist(structure_list))
-
-   df <- claims_data
-   p <- TRUE
-
-   # check if NULL
-   if (is.null(df)) {
-      cat("claims_data must not be NULL")
-      return(FALSE)}
-
-   # dataframe check
-   if (!is.data.frame(df)) {
-      cat("claims_data must be a dataframe.\n")
-      return(FALSE)}
-
-   # structure check
-   if (!check_dataframe_structure(df, structure)) return(FALSE)
+   ))) return(FALSE)
 
    # check for data
    if (NROW(df) < 1) {
       cat("claims_data must not be empty.\n")
       return(FALSE)}
+
+   p <- TRUE
 
    #  check for double entries
    # one numeric key per pair, match() treats NA like duplicated() does
@@ -357,30 +299,17 @@ claims_data_ok <- function(claims_data, last_orig_year){
 #' @examples
 #' exposure_ok(exposure_xmpl, 1989, 2023)
 exposure_ok <- function(exposure, first_orig_year, last_orig_year) {
-   structure_list <- list(
+   df <- exposure
+   if (is.null(df)) return(TRUE) # NULL is ok, dataframe will not be used then.
+   if (!.frame_ok(df, "exposure", list(
       Origin_year  = "integer",
       Exposure     = "numeric"
-   )
-
-   structure <- data.frame(Colname = names(structure_list), Coltype = unlist(structure_list))
-
-   df <- exposure
+   ))) return(FALSE)
 
    p <- TRUE
 
-   if (is.null(df)) {return(p)} #NULL is ok, dataframe will not be used then.
-
-
-   # dataframe check
-   if (!is.data.frame(df)) {
-      cat("exposure must be a dataframe.\n")
-      return(FALSE)}
-
-   # structure check
-   if (!check_dataframe_structure(df, structure)) return(FALSE)
-
    # check for double entries
-   if (any(duplicated(df[,c("Origin_year")]))) {
+   if (anyDuplicated(df$Origin_year) > 0) {
       cat("At least one Origin_year has more than one entry in exposure.\n")
       p <- FALSE
    }
@@ -410,32 +339,16 @@ exposure_ok <- function(exposure, first_orig_year, last_orig_year) {
 #' @examples
 #' historic_indices_ok(historic_indices_xmpl, 2015, 2023)
 historic_indices_ok <- function(historic_indices, first_orig_year, last_orig_year) {
-   structure_list <- list(
+   df <- historic_indices
+   if (!.frame_ok(df, "historic_indices", list(
       Calendar_year  = "integer",
       Index_gross    = "numeric"
-   )
-
-   structure <- data.frame(Colname = names(structure_list), Coltype = unlist(structure_list))
-
-   df <- historic_indices
+   ))) return(FALSE)
 
    p <- TRUE
 
-   # check for NULL
-   if (is.null(df)) {
-      cat("dataframe historic_indices must not be NULL")
-      return(FALSE)}
-
-   # dataframe check
-   if (!is.data.frame(df)) {
-      cat("historic_indices must be a dataframe.\n")
-      return(FALSE)}
-
-   # structure check
-   if (!check_dataframe_structure(df, structure)) return(FALSE)
-
    # check for double entries
-   if (any(duplicated(df[,c("Calendar_year")]))) {
+   if (anyDuplicated(df$Calendar_year) > 0) {
       cat("At least one Calendar_year is included more than once in historic_indices.\n")
       p <- FALSE
    }
@@ -453,17 +366,13 @@ historic_indices_ok <- function(historic_indices, first_orig_year, last_orig_yea
    }
 
    # check reinsurance index values if existing
-   if ("Index_re" %in% names(historic_indices)) {
-      if (any(df$Index_re <= -1 | df$Index_re >= 1)) {
-         cat("At least one Index_re in historic_indices is not between -1 and 1.\n")
-         p <- FALSE
-      }
+   if ("Index_re" %in% names(df) && any(df$Index_re <= -1 | df$Index_re >= 1)) {
+      cat("At least one Index_re in historic_indices is not between -1 and 1.\n")
+      p <- FALSE
    }
-
 
    return(p)
-   }
-
+}
 
 
 #' Checking indices dataframe for possible mistakes
@@ -481,31 +390,17 @@ historic_indices_ok <- function(historic_indices, first_orig_year, last_orig_yea
 #' @examples
 #' indices_ok(indices_xmpl, 1989, 2023)
 indices_ok <- function(indices, first_orig_year, last_orig_year) {
-
-   structure_list <- list(
+   df <- indices
+   if (!.frame_ok(df, "indices", list(
       Calendar_year = "integer",
       Index_gross   = "numeric",
       Index_re      = "numeric"
-   )
-
-   structure <- data.frame(Colname = names(structure_list), Coltype = unlist(structure_list))
+   ))) return(FALSE)
 
    p <- TRUE
 
-   df <- indices
-
-   # check for NULL
-   if (is.null(df)) {
-      cat("indices must not be NULL.")
-      return("FALSE")}
-
-   # dataframe check
-   if (!is.data.frame(df)) {
-      cat("indices must be a dataframe.\n")
-      return(FALSE)}
-
    # check for double entries
-   if (any(duplicated(df[,c("Calendar_year")]))) {
+   if (anyDuplicated(df$Calendar_year) > 0) {
       cat("At least one Calendar_year is included more than once.\n")
       p <- FALSE
    }
@@ -517,7 +412,7 @@ indices_ok <- function(indices, first_orig_year, last_orig_year) {
    }
 
    # check for correct order
-   if (any(!df$Calendar_year == df$Calendar_year[order(df$Calendar_year)])) {
+   if (is.unsorted(df$Calendar_year)) {
       cat("Calendar_year is in wrong order.\n")
       p <- FALSE
    }
@@ -538,7 +433,7 @@ indices_ok <- function(indices, first_orig_year, last_orig_year) {
 
    # check for attribute index_year
    if (!is.numeric(attr(df, "index_year"))) {
-      cat("Attribute index_year is missing. Please use predefined functions to create dataframe indices.")
+      cat("Attribute index_year is missing. Please use predefined functions to create dataframe indices.\n")
       p <- FALSE
    }
 
@@ -561,34 +456,21 @@ indices_ok <- function(indices, first_orig_year, last_orig_year) {
 #' @examples
 #' reinsurance_ok(reinsurance_xmpl, indices_xmpl, 1989, 2023)
 reinsurance_ok <- function(reinsurance, indices, first_orig_year, last_orig_year) {
-
-   structure_list <- list(
+   df <- reinsurance
+   if (is.null(df)) return(TRUE) # NULL is ok, dataframe will not be used then.
+   if (!.frame_ok(df, "reinsurance", list(
       Origin_year   = "integer",
       Priority      = "numeric",
       Base_year     = "integer",
       Margin_type   = "character",
       Margin        = "numeric",
       Quota_share   = "numeric"
-   )
-
-   structure <- data.frame(Colname = names(structure_list), Coltype = unlist(structure_list))
+   ))) return(FALSE)
 
    p <- TRUE
 
-   df <- reinsurance
-
-   if (is.null(df)) {return(p)} #NULL is ok, dataframe will not be used then.
-
-   # dataframe check
-   if (!is.data.frame(df)) {
-      cat("reinsurance must be a dataframe.\n")
-      return(FALSE)}
-
-   # structure check
-   if (!check_dataframe_structure(df, structure)) return(FALSE)
-
    # check for double entries
-   if (any(duplicated(reinsurance[,c("Origin_year")]))) {
+   if (anyDuplicated(df$Origin_year) > 0) {
       cat("At least one Origin_year is included more than once.\n")
       p <- FALSE
    }
@@ -628,8 +510,7 @@ reinsurance_ok <- function(reinsurance, indices, first_orig_year, last_orig_year
    # considered in the dataframe indices
    if (!all((min(df$Base_year[df$Base_year > 0],
                  first_orig_year):last_orig_year) %in% indices$Calendar_year)) {
-      cat("At least one Calendar_year is missing in indices.
-          Make sure all Base_years of reinsurance are included in indices.\n")
+      cat("At least one Calendar_year is missing in indices. Make sure all Base_years of reinsurance are included in indices.\n")
       p <- FALSE
    }
 
@@ -650,27 +531,15 @@ reinsurance_ok <- function(reinsurance, indices, first_orig_year, last_orig_year
 #' @examples
 #' mortality_ok(mortality_xmpl)
 mortality_ok <- function(mortality) {
-   structure_list <- list(
+   df <- mortality
+   if (is.null(df)) return(TRUE) # NULL is ok, dataframe will not be used then.
+   if (!.frame_ok(df, "mortality", list(
       Gender      = "character",
       Age         = "integer",
       Probability = "numeric"
-   )
-
-   structure <- data.frame(Colname = names(structure_list), Coltype = unlist(structure_list))
-
-   df <- mortality
+   ))) return(FALSE)
 
    p <- TRUE
-
-   if (is.null(df)) {return(p)} #NULL is ok, dataframe will not be used then.
-
-   # dataframe check
-   if (!is.data.frame(df)) {
-      cat("mortality must be a dataframe.\n")
-      return(FALSE)}
-
-   # structure check
-   if (!check_dataframe_structure(df, structure)) return(FALSE)
 
    # check for double entries
    if (any(duplicated(df[,c("Gender", "Age")]))) {
@@ -685,18 +554,13 @@ mortality_ok <- function(mortality) {
    }
 
    # check if all ages between 0 and max are included
-   min_age_f <- min(df[df$Gender == "f", "Age"])
-   min_age_m <- min(df[df$Gender == "m", "Age"])
-   max_age_f <- max(df[df$Gender == "f", "Age"])
-   max_age_m <- max(df[df$Gender == "m", "Age"])
-   if (any(!all((min_age_f:max_age_f) %in% df[df$Gender == "f", "Age"]),
-           !all((min_age_m:max_age_m) %in% df[df$Gender == "m", "Age"]))) {
+   if (!.gapless_per_gender(df, "Age")) {
       cat("Not every age between minimum and maximum age is included in mortality. Please check for gaps.\n")
       p <- FALSE
    }
 
    # check Probability
-   if (any(df$Probabilty < 0 | df$Probabilty > 1)) {
+   if (any(df$Probability < 0 | df$Probability > 1)) {
       cat("At least one Probability in mortality is not between 0 and 1.\n")
       p <- FALSE
    }
@@ -724,27 +588,15 @@ mortality_ok <- function(mortality) {
 #' @examples
 #' age_shift_ok(age_shift_xmpl)
 age_shift_ok <- function(age_shift) {
-   structure_list <- list(
+   df <- age_shift
+   if (is.null(df)) return(TRUE) # NULL is ok, dataframe will not be used then.
+   if (!.frame_ok(df, "age_shift", list(
       Gender      = "character",
       Birth_year  = "integer",
       Age_shift   = "integer"
-   )
-
-   structure <- data.frame(Colname = names(structure_list), Coltype = unlist(structure_list))
-
-   df <- age_shift
+   ))) return(FALSE)
 
    p <- TRUE
-
-   if (is.null(df)) {return(p)} #NULL is ok, dataframe will not be used then.
-
-   # dataframe check
-   if (!is.data.frame(df)) {
-      cat("age_shift must be a dataframe.\n")
-      return(FALSE)}
-
-   # structure check
-   if (!check_dataframe_structure(df, structure)) return(FALSE)
 
    # check for double entries
    if (any(duplicated(df[,c("Gender", "Birth_year")]))) {
@@ -758,15 +610,9 @@ age_shift_ok <- function(age_shift) {
       p <- FALSE
    }
 
-   # check if all ages between min and max are included
-   min_birth_year_f <- min(df[df$Gender == "f", "Birth_year"])
-   min_birth_year_m <- min(df[df$Gender == "m", "Birth_year"])
-   max_birth_year_f <- max(df[df$Gender == "f", "Birth_year"])
-   max_birth_year_m <- max(df[df$Gender == "m", "Birth_year"])
-   if (any(!all((min_birth_year_f:max_birth_year_f) %in% df[df$Gender == "f", "Birth_year"]),
-           !all((min_birth_year_m:max_birth_year_m) %in% df[df$Gender == "m", "Birth_year"]))) {
-      cat("Not every Birth_year between minimum and maximum Birth_year is included in age_shift.
-          Please check for gaps.\n")
+   # check if all birth years between min and max are included
+   if (!.gapless_per_gender(df, "Birth_year")) {
+      cat("Not every Birth_year between minimum and maximum Birth_year is included in age_shift. Please check for gaps.\n")
       p <- FALSE
    }
 
