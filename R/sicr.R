@@ -714,6 +714,7 @@ sicr <- function(n,
    active_realisation <- if (include_active_annuities) {
       matrix(0, nrow = claims_count, ncol = used_columns)
    } else NULL
+   active_cols <- if (include_active_annuities) seq_len(130L) else NULL
    tail_years_count <- as.integer(prepared$end_of_tail)
 
    # ----- buffers for one realisation -----
@@ -863,7 +864,7 @@ sicr <- function(n,
 
       # roll out active annuities
       if (include_active_annuities) {
-         active_realisation[active_plan$rows, seq_len(130L)] <- .active_rollout_draw(active_plan)
+         active_realisation[active_plan$rows, active_cols] <- .active_rollout_draw(active_plan)
       }
 
       # roll out future annuities
@@ -872,17 +873,65 @@ sicr <- function(n,
       }
 
       # sum up claims' and annuities' payments (same order of addition; missing layers are skipped
-      # instead of adding 0)
-      if (!series || need_gross_used_base || do_ibnr) {
-         gross_used <- if (include_active_annuities) {
-            claim_realisation + active_realisation
-         } else claim_realisation
-         if (include_future_annuities) {
-            gross_used <- gross_used + future_realisation
+      # instead of adding 0, and each layer only touches the cells it can write)
+      need_gross <- !series || need_gross_used_base || do_ibnr
+      if (need_gross) {
+         gross_used <- claim_realisation
+      }
+      accum <- NULL
+      if (need_gross || !series) {
+         for (which in 1:2) {
+            if (which == 1L) {
+               if (!include_active_annuities) next
+               layer <- active_realisation
+               rows <- active_plan$rows
+               cols <- active_cols
+            } else {
+               if (!include_future_annuities) next
+               layer <- future_realisation
+               rows <- future_written_rows
+               cols <- NULL
+            }
+            if (length(rows) == 0L) next
+            # from half the rows on the full vectorised add is cheaper than extracting the subset
+            full <- length(rows) * 2L >= claims_count
+            if (need_gross) {
+               if (full) {
+                  gross_used <- gross_used + layer
+               } else if (is.null(cols)) {
+                  gross_used[rows, ] <- gross_used[rows, ] + layer[rows, ]
+               } else {
+                  gross_used[rows, cols] <- gross_used[rows, cols] + layer[rows, cols]
+               }
+            }
+            if (!series) {
+               # drop the old binding so the unique accumulator is updated in place
+               if (which == 1L) {
+                  accum <- active_accum
+                  active_accum <- NULL
+               } else {
+                  accum <- future_accum
+                  future_accum <- NULL
+               }
+               if (full) {
+                  accum <- accum + layer
+               } else if (is.null(cols)) {
+                  accum[rows, ] <- accum[rows, ] + layer[rows, ]
+               } else {
+                  accum[rows, cols] <- accum[rows, cols] + layer[rows, cols]
+               }
+               if (which == 1L) {
+                  active_accum <- accum
+               } else {
+                  future_accum <- accum
+               }
+            }
          }
-         if (needs_gross_full_r) {
-            gross_realisation[, used_col_seq] <- gross_used
-         }
+         # release local aliases before the buffers are written again next realisation
+         layer <- accum <- NULL
+      }
+      if (need_gross && needs_gross_full_r) {
+         gross_realisation[, used_col_seq] <- gross_used
       }
 
       # add result to accumulators
@@ -890,12 +939,6 @@ sicr <- function(n,
          gross_accum <- gross_accum + gross_used
          if (!claim_is_gross) {
             claim_accum <- claim_accum + claim_realisation
-         }
-         if (include_active_annuities) {
-            active_accum <- active_accum + active_realisation
-         }
-         if (include_future_annuities) {
-            future_accum <- future_accum + future_realisation
          }
       }
 
