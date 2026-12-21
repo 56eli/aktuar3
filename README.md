@@ -3,7 +3,7 @@
 **Status: abgeschlossen.** Grundlage von [aktuar4](https://github.com/56eli/aktuar4) (C++-Kern); wie die
 aktuar-Repositories zusammenhängen, steht in der
 [Projektkarte](https://github.com/56eli/aktuar4/blob/main/doku/PROJEKTKARTE.md).
-Abgeglichen am 2026-12-20 mit `main` `e23a012`.
+Abgeglichen am 2026-12-21 mit `main` `82c1bf3`.
 
 aktuar3 ist das R-Paket [sicr](https://github.com/dskowasch/sicr) 1.1.1 (Commit `c0ad2ad`, stochastische
 Einzelschadenreservierung nach Skowasch/Grabarz), in reinem R beschleunigt. Bis Stand
@@ -27,20 +27,20 @@ Das Paket heißt wie das Original `sicr` und ersetzt es beim Installieren.
 `sicr()` auf dem vollen Beispieldatensatz, Seed 12345, `summary = TRUE`, auf br1 (aarch64 Neoverse-N1, 2 Kerne),
 ein R-Prozess je Lauf mit Aufwärmlauf (n = 2), Wanduhrzeit:
 
-| Simulationen | sicr 1.1.1 | aktuar3 nach PR #15 | aktuar3 nach PR #37/#38 (aktuell) | aktuar4 (C++) |
+| Simulationen | sicr 1.1.1 | aktuar3 nach PR #15 | aktuar3 nach PR #53 (aktuell) | aktuar4 (C++) |
 |---:|---:|---:|---:|---:|
-| 1 | 0,56 s | 0,30 s | 0,22 s | 0,26 s |
-| 10 | 1,9 s | 0,74 s | 0,49 s | 0,28 s |
-| 100 | 20 s | 5,0 s | 2,7 s | 0,60 s |
-| 1.000 | 2 Min. 53 s | 47 s | 22 s | 3,7 s |
-| 10.000 | 28 Min. 30 s | 7 Min. 41 s | 3 Min. 30 s | 36 s |
+| 1 | 0,56 s | 0,29 s | 0,22 s | 0,25 s |
+| 10 | 1,9 s | 0,74 s | 0,45 s | 0,28 s |
+| 100 | 20 s | 5,0 s | 1,9 s | 0,62 s |
+| 1.000 | 2 Min. 53 s | 46 s | 18 s | 3,8 s |
+| 10.000 | 28 Min. 30 s | 7 Min. 47 s | 2 Min. 54 s | 36 s |
 
-Die drei rechten Spalten stammen aus einer Sitzung am 20.12.2026 (21:41 bis 22:11 UTC), die Stände abwechselnd,
+Die drei rechten Spalten stammen aus einer Sitzung am 21.12.2026 (14:23 bis 14:52 UTC), die Stände abwechselnd,
 Median aus 7 Läufen (1 bis 100 Simulationen) und aus 2 Läufen (1.000 und 10.000). Rohdaten:
-[`readme-br1-2026-12-20-pr38.txt`](benchmarks/issue-18/results/readme-br1-2026-12-20-pr38.txt). Die Spalte
+[`readme-br1-2026-12-21-pr53.txt`](benchmarks/issue-18/results/readme-br1-2026-12-21-pr53.txt). Die Spalte
 sicr 1.1.1 ist nicht neu gemessen: 1.000 und 10.000 am 18.12.2026 in aktuar4, 1 bis 100 am 19.12.2026
 ([`readme-small-n.txt`](benchmarks/issue-18/results/readme-small-n.txt), dort mehrere Läufe in einem Prozess).
-Bei 10.000 Simulationen ist aktuar3 damit etwa 8-mal so schnell wie sicr 1.1.1.
+Bei 10.000 Simulationen ist aktuar3 damit etwa 10-mal so schnell wie sicr 1.1.1.
 
 ### Meilensteine
 
@@ -55,12 +55,15 @@ PR #15 in derselben Sitzung (größer als 1 = schneller).
 | nach PR #23 ([`8375cdf`](https://github.com/56eli/aktuar3/commit/8375cdf)) | 19.12. | 0,27 s (0,87) | 0,49 s (1,54) | 4,1 s (1,46) | 31 s (1,63) | 4 Min. 44 s (1,73) |
 | nach PR #31 ([`f628890`](https://github.com/56eli/aktuar3/commit/f628890)) | 20.12. | 0,29 s (0,98) | 0,51 s (1,44) | 2,9 s (1,69) | 24 s (1,92) | 3 Min. 56 s (1,96) |
 | nach PR #37/#38 ([`e23a012`](https://github.com/56eli/aktuar3/commit/e23a012)) | 20.12. | 0,22 s (1,38) | 0,49 s (1,52) | 2,7 s (1,85) | 22 s (2,11) | 3 Min. 30 s (2,19) |
+| nach PR #53 ([`82c1bf3`](https://github.com/56eli/aktuar3/commit/82c1bf3)) | 21.12. | 0,22 s (1,30) | 0,45 s (1,65) | 1,9 s (2,59) | 18 s (2,65) | 2 Min. 54 s (2,69) |
 
 Rohdaten: PR #23 in [`readme-tables.txt`](benchmarks/issue-18/results/readme-tables.txt) (1.000 und 10.000, je ein
 Lauf) und [`readme-small-n.txt`](benchmarks/issue-18/results/readme-small-n.txt) (1 bis 100); PR #31 (gemessen an `89fb516`, gleicher R-Code) in
 [`readme-br1-2026-12-20.txt`](benchmarks/issue-18/results/readme-br1-2026-12-20.txt). Zwischen PR #31 und PR #37
-hat sich der R-Code nicht geändert. Bei einer einzelnen Simulation liegen die Unterschiede bis PR #31 in der Streuung
-der Läufe.
+hat sich der R-Code nicht geändert. PR #37/#38 in
+[`readme-br1-2026-12-20-pr38.txt`](benchmarks/issue-18/results/readme-br1-2026-12-20-pr38.txt), PR #53 (Stand nach den
+PRs #46 bis #53) in [`readme-br1-2026-12-21-pr53.txt`](benchmarks/issue-18/results/readme-br1-2026-12-21-pr53.txt).
+Bei einer einzelnen Simulation liegen die Unterschiede bis PR #31 in der Streuung der Läufe.
 
 ## Weiterlesen
 
