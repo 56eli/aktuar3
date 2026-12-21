@@ -357,6 +357,9 @@ generate_xl_indices_per_claim <- function(claims_list,
    # unclamped cumulative sums at the end of the history: the future starts from there, instead of
    # cumulating history plus future row by row again in every realisation
    list(cum_gross_end = cum_gross_raw[, ncol(history)],
+        # smallest index of each claim, for the bound in .xl_cashflow_internal()
+        min_index = do.call(pmin, lapply(seq_len(ncol(xl_indices_per_claim)),
+                                         function(year) xl_indices_per_claim[, year])),
         cum_indexed_end = cum_indexed_raw[, ncol(history)],
         xl_history = xl_history,
         y_history_end = y_history[, ncol(history)],
@@ -421,12 +424,9 @@ generate_xl_indices_per_claim <- function(claims_list,
    if (has_used_prefix && used_columns < future_columns / 2) {
       scan_payments <- future_payments[, seq_len(used_columns), drop = FALSE]
    }
-   # a zero is finite, so anyNA covers NA/NaN and is.finite is needed only on the nonzero cells for Inf
-   if (anyNA(scan_payments)) {
-      stop("future_payments must contain finite values")
-   }
-   nonzero_cells <- which(scan_payments != 0)
-   if (any(!is.finite(scan_payments[nonzero_cells]))) {
+   # absolute payments per claim; the sum is finite only if every payment is, but it can also overflow
+   absolute_payments <- drop(abs(scan_payments) %*% rep(1, ncol(scan_payments)))
+   if (!all(is.finite(absolute_payments)) && !all(is.finite(scan_payments))) {
       stop("future_payments must contain finite values")
    }
 
@@ -449,22 +449,26 @@ generate_xl_indices_per_claim <- function(claims_list,
       return(.xl_set_dimnames(result, output_rownames, history_output_colnames))
    }
 
-   if (length(nonzero_cells) == 0L) {
-      active_rows <- integer(0)
-      last_used_column <- 0L
-   } else {
-      last_used_column <- ((max(nonzero_cells) - 1L) %/% n) + 1L
-      # mark rows in one pass; sort(unique()) over all nonzero cells costs more
-      active_flag <- logical(n)
-      active_flag[((nonzero_cells - 1L) %% n) + 1L] <- TRUE
-      active_rows <- which(active_flag)
+   # The layer pays once the indexed cumulative payments after quota share exceed the priority. They stay
+   # below this bound, which counts every payment as positive and divides by the smallest index. So only
+   # claims that can reach the priority, or have an xl share from the history, are calculated
+   # (about 100 of 788 in the full benchmark data). The margin covers rounding.
+   reach <- (abs(xl_state$cum_indexed_end) + absolute_payments / xl_state$min_index) *
+      abs(xl_state$quota_factor)
+   active_rows <- which(absolute_payments > 0 &
+                           (reach >= xl_state$priority * (1 - 1e-9) | xl_state$y_history_end > 0))
+   last_used_column <- 0L
+   if (length(active_rows) > 0L) {
+      # last year with a payment for one of these claims
+      nonzero_cells <- which(scan_payments[active_rows, , drop = FALSE] != 0)
+      last_used_column <- (max(nonzero_cells) - 1L) %/% length(active_rows) + 1L
    }
 
    # narrow: the result covers only the used columns (0 beyond, see used_columns); only for
    # output = "future"
    out_columns <- if (narrow && output == "future") scan_columns else future_columns
    xl_future <- matrix(0, nrow = n, ncol = out_columns)
-   # rows without future payments keep a future xl of zero
+   # all other rows keep a future xl of zero
    if (length(active_rows) > 0L) {
       active_count <- length(active_rows)
       used_future <- seq_len(last_used_column)
