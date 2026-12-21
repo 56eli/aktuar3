@@ -814,10 +814,12 @@ test_that("ibnr and future-annuity edge cases match the 1.1.1 baseline or stop",
       expect_error(run_prep(pa), lz_error)
    }
 
-   # Candidate A: an ibnr claim cannot copy a younger historic claim
-   pa <- prep_full
-   pa$large_claims_list$Origin_year <- rep(2100, nrow(pa$large_claims_list))
-   expect_error(run_prep(pa), "an ibnr claim can only copy a historic claim of the same or an earlier")
+   # Candidate A: an ibnr claim cannot copy a younger or a non-finite historic claim
+   for (bad_origin in c(2100, -Inf)) {
+      pa <- prep_full
+      pa$large_claims_list$Origin_year <- rep(bad_origin, nrow(pa$large_claims_list))
+      expect_error(run_prep(pa), "an ibnr claim can only copy a historic claim of the same or an earlier")
+   }
 
    # Candidate A: a missing index year stops
    pa <- prep_full

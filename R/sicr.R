@@ -902,7 +902,7 @@ sicr <- function(n,
    shift <- meta$orig_year_ibnr -
       prepared$large_claims_list$Origin_year[ibnr_indices]
    # a copied historic claim is never younger than the ibnr claim
-   if (anyNA(shift) || any(shift < 0 | shift != floor(shift))) {
+   if (!all(is.finite(shift)) || any(shift < 0 | shift != floor(shift))) {
       stop("an ibnr claim can only copy a historic claim of the same or an earlier whole origin year")
    }
    n_ibnr <- length(shift)
