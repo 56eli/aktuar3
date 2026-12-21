@@ -212,139 +212,91 @@ plot_identify_special_claims <- function(pools,
 #' @importFrom grDevices rgb
 plot_reserve_vs_be <- function(large_claims_list,
                                sim_result) {
-   # Setting arguments to NULL to prevent note in CMD check
-   Best_Estimate <- Cl_reserve <- Exit_reserve_class <- Value <- Variable <-
-      Dev_year_since_large <- NULL
-
    large_claims_list$Best_Estimate <- rowSums(sim_result[1:NROW(large_claims_list),
                                                          ,
                                                          c("Claim_payments",
                                                            "Future_annuities_payments")])
 
-   col1 <- rgb(4, 70, 190, maxColorValue = 255)
-   col2 <- rgb(191, 191, 191, maxColorValue = 255)
-
-   ## aggregate best estimates and reserves...
-   # first per reserve class
-   data_rc <- aggregate(cbind(Best_Estimate, Cl_reserve) ~ Exit_reserve_class,
-                        large_claims_list,
-                        sum)
-   # then per development year
-   data_dy <- aggregate(cbind(Best_Estimate, Cl_reserve) ~ Dev_year_since_large,
-                        large_claims_list,
-                        sum)
-
-   ## find maximum reserve class and maximum development year
-   max_reserve_class <- max(data_rc$Exit_reserve_class)
-   max_dev_year <- max(data_dy$Dev_year_since_large)
-
-   ## pivot longer for ggplot usage
-   # first per reserve class
-   data_rc_longer <- pivot_longer(data_rc,
-                                  cols = c(Best_Estimate,
-                                           Cl_reserve),
-                                  names_to = "Variable",
-                                  values_to = "Value")
-
-   # then per development year
-   data_dy_longer <- pivot_longer(data_dy,
-                                  cols = c(Best_Estimate,
-                                           Cl_reserve),
-                                  names_to = "Variable",
-                                  values_to = "Value")
-
    ## generate plots
    # first per reserve class
-   plot_rc <-
-      ggplot(data_rc_longer,
-             aes(
-                x = Exit_reserve_class,
-                y = Value,
-                fill = Variable
-             )
-      ) +
-      geom_bar(
-         stat = "identity",
-         position = position_dodge()
-      ) +
-      labs(
-         x = "Reserve class",
-         y = "Reserves (EUR million)",
-         fill = NULL,
-         title = "Best estimates und reserves per reserve class"
-      ) +
-      scale_fill_manual(
-         values = c("Best_Estimate" = col1,
-                    "Cl_reserve" = col2),
-         labels = c("Best_Estimate" = "Best Estimates",
-                    "Cl_reserve" = "Claims reserves")
-      ) +
-      scale_x_continuous(
-         labels = 0:(max_reserve_class + 1),
-         breaks = 0:(max_reserve_class + 1)
-      ) +
-      scale_y_continuous(
-         labels = function(x) format(x / 1e6,
-                                     big.mark = ".",
-                                     decimal.mark = ",",
-                                     scientific = FALSE)
-      ) +
-      theme_minimal(
-      ) +
-      theme(
-         legend.position = "right",
-         plot.title = element_text(hjust = 0.5),
-         panel.grid.minor.y = element_blank(),
-         panel.grid.minor.x = element_blank(),
-         panel.grid.major.x = element_blank()
-      )
-
-   plot_dy <-
-      ggplot(data_dy_longer,
-             aes(
-                x = Dev_year_since_large,
-                y = Value,
-                fill = Variable
-             )
-      ) +
-      geom_bar(
-         stat = "identity",
-         position = position_dodge()
-      ) +
-      labs(
-         x = "Development Year",
-         y = "Reserves (EUR million)",
-         fill = NULL,
-         title = "Best estimates und reserves per development year"
-      ) +
-      scale_fill_manual(
-         values = c("Best_Estimate" = col1,
-                    "Cl_reserve" = col2),
-         labels = c("Best_Estimate" = "Best Estimates",
-                    "Cl_reserve" = "Claims reserves")
-      ) +
-      scale_x_continuous(
-         labels = 1:(max_dev_year + 1),
-         breaks = 1:(max_dev_year + 1)
-      ) +
-      scale_y_continuous(
-         labels = function(x) format(x / 1e6,
-                                     big.mark = ".",
-                                     decimal.mark = ",",
-                                     scientific = FALSE)
-      ) +
-      theme_minimal(
-      ) +
-      theme(
-         legend.position = "right",
-         plot.title = element_text(hjust = 0.5),
-         panel.grid.minor.y = element_blank(),
-         panel.grid.minor.x = element_blank(),
-         panel.grid.major.x = element_blank()
-      )
+   plot_rc <- .reserve_vs_be_bars(large_claims_list,
+                                  group = "Exit_reserve_class",
+                                  first_break = 0,
+                                  x_label = "Reserve class",
+                                  title = "Best estimates and reserves per reserve class")
+   # then per development year
+   plot_dy <- .reserve_vs_be_bars(large_claims_list,
+                                  group = "Dev_year_since_large",
+                                  first_break = 1,
+                                  x_label = "Development Year",
+                                  title = "Best estimates and reserves per development year")
 
    return(list(plot_rc = plot_rc,
                plot_dy = plot_dy))
+}
+
+
+# dodged bars of the summed best estimates and claims reserves per value of the column group
+.reserve_vs_be_bars <- function(large_claims_list, group, first_break, x_label, title) {
+   # Setting arguments to NULL to prevent note in CMD check
+   Best_Estimate <- Cl_reserve <- Value <- Variable <- NULL
+
+   col1 <- rgb(4, 70, 190, maxColorValue = 255)
+   col2 <- rgb(191, 191, 191, maxColorValue = 255)
+
+   ## aggregate best estimates and reserves and pivot longer for ggplot usage
+   data <- aggregate(stats::as.formula(paste("cbind(Best_Estimate, Cl_reserve) ~", group)),
+                     large_claims_list,
+                     sum)
+   breaks <- first_break:(max(data[[group]]) + 1)
+   data_longer <- pivot_longer(data,
+                               cols = c(Best_Estimate,
+                                        Cl_reserve),
+                               names_to = "Variable",
+                               values_to = "Value")
+
+   ggplot(data_longer,
+          aes(
+             x = !!sym(group),
+             y = Value,
+             fill = Variable
+          )
+   ) +
+      geom_bar(
+         stat = "identity",
+         position = position_dodge()
+      ) +
+      labs(
+         x = x_label,
+         y = "Reserves (EUR million)",
+         fill = NULL,
+         title = title
+      ) +
+      scale_fill_manual(
+         values = c("Best_Estimate" = col1,
+                    "Cl_reserve" = col2),
+         labels = c("Best_Estimate" = "Best Estimates",
+                    "Cl_reserve" = "Claims reserves")
+      ) +
+      scale_x_continuous(
+         labels = breaks,
+         breaks = breaks
+      ) +
+      scale_y_continuous(
+         labels = function(x) format(x / 1e6,
+                                     big.mark = ".",
+                                     decimal.mark = ",",
+                                     scientific = FALSE)
+      ) +
+      theme_minimal(
+      ) +
+      theme(
+         legend.position = "right",
+         plot.title = element_text(hjust = 0.5),
+         panel.grid.minor.y = element_blank(),
+         panel.grid.minor.x = element_blank(),
+         panel.grid.major.x = element_blank()
+      )
 }
 
 
@@ -412,11 +364,6 @@ plot_reserve_vs_be_per_claim <- function(last_orig_year,
                                          mortality = NULL,
                                          n = 100) {
 
-   # Setting arguments to NULL to prevent note in CMD check
-   Dev_year_since_large <- Cl_reserve <- xmin <- xmax <- fill <- height <-
-      name <- x_start <- x_end <- y_start <- y_end <- Reserve_class <-
-      Exit_reserve_class <- NULL
-
    # define color palette
    palette <- c(rgb(64, 64, 64, maxColorValue = 255),
                 rgb(89, 89, 89, maxColorValue = 255),
@@ -430,8 +377,6 @@ plot_reserve_vs_be_per_claim <- function(last_orig_year,
                 rgb(191, 191, 191, maxColorValue = 255),
                 rgb(217, 217, 217, maxColorValue = 255))
    # extract parameters from pools
-   index_year <- attr(pools, "index_year")
-   pool_of_annuities <- pools[[3]]
    reserve_classes <- attr(pools, "reserve_classes")
    n_rc <- length(reserve_classes) + 1
    start_of_tail <- attr(pools, "start_of_tail")
@@ -448,104 +393,96 @@ plot_reserve_vs_be_per_claim <- function(last_orig_year,
                         mortality = mortality,
                         n = n)
 
+   # split claims and best estimates at the start of the tail
+   in_tail_be <- df_be$Dev_year >= (start_of_tail - 1)
+   in_tail_claims <- large_claims_list$Dev_year_since_large >= (start_of_tail - 1)
+   open_class <- large_claims_list$Exit_reserve_class > 0
+
+   plot_pretail <- .reserves_overview(large_claims_list[!in_tail_claims & open_class,],
+                                      df_be[!in_tail_be,],
+                                      reserve_classes = reserve_classes,
+                                      palette = palette,
+                                      y_from = 0,
+                                      y_to = start_of_tail - 1,
+                                      segment_from = 0)
+
+   plot_tail <- .reserves_overview(large_claims_list[in_tail_claims & open_class,],
+                                   df_be[in_tail_be,],
+                                   reserve_classes = reserve_classes,
+                                   palette = palette,
+                                   y_from = (start_of_tail - 1) - 1,
+                                   y_to = end_of_tail,
+                                   segment_from = start_of_tail - 1)
+
+   return(list(plot_pretail = plot_pretail,
+               plot_tail = plot_tail))
+}
 
 
-   # prepare additional data
-   df_be_pretail <- df_be[df_be$Dev_year < (start_of_tail - 1),]
-   df_be_tail <- df_be[df_be$Dev_year >= (start_of_tail - 1),]
+# reserves per claim against the best estimates per reserve class, development years y_from to y_to
+.reserves_overview <- function(claims, df_be, reserve_classes, palette, y_from, y_to, segment_from) {
+   # Setting arguments to NULL to prevent note in CMD check
+   Dev_year_since_large <- Cl_reserve <- xmin <- xmax <- fill <- height <-
+      name <- x_start <- x_end <- y_start <- y_end <- Reserve_class <-
+      Exit_reserve_class <- NULL
 
-   large_claims_list_pretail <-
-      large_claims_list[
-         large_claims_list$Dev_year_since_large < (start_of_tail - 1) &
-            large_claims_list$Exit_reserve_class > 0,]
-   large_claims_list_tail <-
-      large_claims_list[
-         large_claims_list$Dev_year_since_large >= (start_of_tail - 1) &
-            large_claims_list$Exit_reserve_class > 0,]
+   n_rc <- length(reserve_classes) + 1
 
-   x_dist_pretail <- max(large_claims_list_pretail$Cl_reserve) / 1000
-   x_dist_tail <- max(large_claims_list_tail$Cl_reserve) / 1000
+   x_dist <- max(claims$Cl_reserve) / 1000
 
-   intervals_pretail <- data.frame(
-      Reserve_class = df_be_pretail$Reserve_class,
-      x_start = pmax(0, df_be_pretail$Best_estimate - x_dist_pretail),
-      x_end = pmax(0, df_be_pretail$Best_estimate + x_dist_pretail),
-      y_start = df_be_pretail$Dev_year - 0.25,
-      y_end = df_be_pretail$Dev_year + 0.25)
-
-   intervals_tail <- data.frame(
-      Reserve_class = df_be_tail$Reserve_class,
-      x_start = pmax(0,df_be_tail$Best_estimate - x_dist_tail),
-      x_end = pmax(0,df_be_tail$Best_estimate + x_dist_tail),
-      y_start = df_be_tail$Dev_year - 0.25,
-      y_end = df_be_tail$Dev_year + 0.25)
-
+   intervals <- data.frame(
+      Reserve_class = df_be$Reserve_class,
+      x_start = pmax(0, df_be$Best_estimate - x_dist),
+      x_end = pmax(0, df_be$Best_estimate + x_dist),
+      y_start = df_be$Dev_year - 0.25,
+      y_end = df_be$Dev_year + 0.25)
 
    df_rc <- data.frame(height = reserve_classes,
                        name = 1:(n_rc - 1))
 
-   max_nonnull_rc_pretail <-
-      findInterval(max(large_claims_list_pretail$Cl_reserve),
+   max_nonnull_rc <-
+      findInterval(max(claims$Cl_reserve),
                    reserve_classes)
 
-   max_nonnull_rc_tail <-
-      findInterval(max(large_claims_list_tail$Cl_reserve),
-                   reserve_classes)
-
-   max_reserve_pretail <- if (length(reserve_classes) > max_nonnull_rc_pretail) {
-      reserve_classes[max_nonnull_rc_pretail + 1]
+   max_reserve <- if (length(reserve_classes) > max_nonnull_rc) {
+      reserve_classes[max_nonnull_rc + 1]
    } else {
-      2 * reserve_classes[max_nonnull_rc_pretail] - reserve_classes[max_nonnull_rc_pretail - 1]
+      2 * reserve_classes[max_nonnull_rc] - reserve_classes[max_nonnull_rc - 1]
    }
 
-   max_reserve_tail <- if (length(reserve_classes) > max_nonnull_rc_tail) {
-      reserve_classes[max_nonnull_rc_tail + 1]
-   } else {
-      2 * reserve_classes[max_nonnull_rc_tail] - reserve_classes[max_nonnull_rc_tail - 1]
-   }
-
-
-   rect_data_pretail <- data.frame(
-      xmin = pmin(max_reserve_pretail, reserve_classes),
-      xmax = pmin(max_reserve_pretail, c(reserve_classes[-1], max_reserve_pretail)),
+   rect_data <- data.frame(
+      xmin = pmin(max_reserve, reserve_classes),
+      xmax = pmin(max_reserve, c(reserve_classes[-1], max_reserve)),
       ymin = -0.1,
       ymax = 0.1,
       fill = c(1:(n_rc - 1)))
 
-   rect_data_tail <- data.frame(
-      xmin = pmin(max_reserve_tail, reserve_classes),
-      xmax = pmin(max_reserve_tail, c(reserve_classes[-1], max_reserve_tail)),
-      ymin = -0.1,
-      ymax = 0.1,
-      fill = c(1:(n_rc - 1)))
-
-   plot_pretail <-
-      ggplot(large_claims_list_pretail,
-             aes(y = Dev_year_since_large,
-                 x = Cl_reserve)) +
-      geom_rect(data = rect_data_pretail,
+   ggplot(claims,
+          aes(y = Dev_year_since_large,
+              x = Cl_reserve)) +
+      geom_rect(data = rect_data,
                 aes(xmin = xmin,
                     xmax = xmax,
-                    ymin = (start_of_tail - 1) - 0.5,
-                    ymax = (start_of_tail - 1),
+                    ymin = y_to - 0.5,
+                    ymax = y_to,
                     fill = factor(fill, levels = n_rc:1)),
                 inherit.aes = FALSE) +
-      geom_rect(data = rect_data_pretail,
+      geom_rect(data = rect_data,
                 aes(xmin = xmin,
                     xmax = xmax,
-                    ymin = 0,
-                    ymax = 0.5,
+                    ymin = y_from,
+                    ymax = y_from + 0.5,
                     fill = factor(fill, levels = n_rc:1)),
                 inherit.aes = FALSE) +
       geom_segment(data = df_rc,
                    aes(alpha = "Best Estimate",
                        x = height,
                        xend = height,
-                       y = 0,
-                       yend = (start_of_tail - 1),
+                       y = segment_from,
+                       yend = y_to,
                        colour = factor(name, levels = n_rc:1)),
                    linetype = 4) +
-      geom_rect(data = intervals_pretail[intervals_pretail$Reserve_class > 0,],
+      geom_rect(data = intervals[intervals$Reserve_class > 0,],
                 aes(xmin = x_start,
                     xmax = x_end,
                     ymin = y_start,
@@ -561,11 +498,11 @@ plot_reserve_vs_be_per_claim <- function(last_orig_year,
                  shape = 1) +
       scale_fill_manual(values = palette) +
       scale_colour_manual(values = palette) +
-      scale_y_reverse(limits = c((start_of_tail - 1), 0),
-                      breaks = seq((start_of_tail - 1) - 1, 1, -1)) +
-      scale_x_continuous(limits = c(0, max_reserve_pretail),
-                         breaks = seq(0, max_reserve_pretail, by = 5e5),
-                         labels = format(seq(0, max_reserve_pretail, by = 5e5) * 1e-6,
+      scale_y_reverse(limits = c(y_to, y_from),
+                      breaks = seq(y_to - 1, y_from + 1, -1)) +
+      scale_x_continuous(limits = c(0, max_reserve),
+                         breaks = seq(0, max_reserve, by = 5e5),
+                         labels = format(seq(0, max_reserve, by = 5e5) * 1e-6,
                                          nsmall = 1)) +
       labs(title = "Reserves overview",
            y = "Development year",
@@ -583,75 +520,6 @@ plot_reserve_vs_be_per_claim <- function(last_orig_year,
                                                                   color = c("black", "black"),
                                                                   linewidth = c(3, 1.5)))) +
       guides(color = "none", fill = "none")
-
-
-   plot_tail <-
-      ggplot(large_claims_list_tail,
-             aes(y = Dev_year_since_large,
-                 x = Cl_reserve)) +
-      geom_rect(data = rect_data_tail,
-                aes(xmin = xmin,
-                    xmax = xmax,
-                    ymin = end_of_tail - 0.5,
-                    ymax = end_of_tail,
-                    fill = factor(fill, levels = n_rc:1)),
-                inherit.aes = FALSE) +
-      geom_rect(data = rect_data_tail,
-                aes(xmin = xmin,
-                    xmax = xmax,
-                    ymin = (start_of_tail - 1) - 1,
-                    ymax = (start_of_tail - 1) - 0.5,
-                    fill = factor(fill, levels = n_rc:1)),
-                inherit.aes = FALSE) +
-      geom_segment(data = df_rc,
-                   aes(alpha = "Best Estimate",
-                       x = height,
-                       xend = height,
-                       y = (start_of_tail - 1),
-                       yend = end_of_tail,
-                       colour = factor(name, levels = n_rc:1)),
-                   linetype = 4) +
-      geom_rect(data = intervals_tail[intervals_tail$Reserve_class > 0,],
-                aes(xmin = x_start,
-                    xmax = x_end,
-                    ymin = y_start,
-                    ymax = y_end,
-                    colour = factor(Reserve_class, levels = n_rc:1)),
-                linewidth = 1,
-                inherit.aes = FALSE) +
-      geom_point(position = position_jitter(width = 0,
-                                            height = 0.2),
-                 aes(alpha = "Reserve per claim",
-                     colour = factor(Exit_reserve_class)),
-                 size = 2,
-                 shape = 1) +
-      scale_fill_manual(values = palette) +
-      scale_colour_manual(values = palette) +
-      scale_y_reverse(limits = c(end_of_tail, (start_of_tail - 1) - 1),
-                      breaks = seq(end_of_tail - 1, (start_of_tail - 1), -1)) +
-      scale_x_continuous(limits = c(0, max_reserve_tail),
-                         breaks = seq(0, max_reserve_tail, by = 5e5),
-                         labels = format(seq(0, max_reserve_tail, by = 5e5) * 1e-6,
-                                         nsmall = 1)) +
-      labs(title = "Reserves overview",
-           y = "Development year",
-           x = "Reserves (EUR million)") +
-      theme_minimal() +
-      theme(plot.title = element_text(hjust = 0.5),
-            panel.grid.major.y = element_blank(),
-            panel.grid.major.x = element_blank(),
-            panel.grid.minor.x = element_blank()) +
-      scale_alpha_manual(name = NULL,
-                         values = c(1, 1),
-                         breaks = c("Reserve per claim", "Best Estimate"),
-                         guide = guide_legend(override.aes = list(linetype = c(NA, "solid"),
-                                                                  shape = c("circle open", NA),
-                                                                  color = c("black", "black"),
-                                                                  linewidth = c(3, 1.5)))) +
-      guides(color = "none", fill = "none")
-
-   return(list(plot_pretail = plot_pretail,
-               plot_tail = plot_tail))
 }
 
 
@@ -724,13 +592,10 @@ plot_pools_overview <- function(pools,
 
    # extract parameters from pools
    reserve_classes <- attr(pools, "reserve_classes")
-   start_of_tail <- attr(pools, "start_of_tail")
-   end_of_tail <- attr(pools, "end_of_tail")
 
 
    # pool sizes
    n_rc <- length(reserve_classes)
-   n_dy <- start_of_tail - 2
    df_pool_sizes <- .pools_overview_sizes(pools)
 
    # numbers of observations overview
@@ -815,120 +680,76 @@ plot_pools_overview <- function(pools,
          legend.position = "none"
       )
 
-   # Reserves allocation
-   reserves_allocation <-
-      aggregate(Cl_reserve ~ Exit_reserve_class,
-                large_claims_list[large_claims_list$Cl_reserve > 0,],
-                sum)
-
-   reserves_allocation$Cl_reserve <-
-      reserves_allocation$Cl_reserve / sum(reserves_allocation$Cl_reserve)
-   reserves_allocation$Exit_reserve_class <-
-      factor(paste("RC",
-                   reserves_allocation$Exit_reserve_class,
-                   "\n",
-                   format(round(reserves_allocation$Cl_reserve * 100, 0), nsmall = 0),
-                   "%"))
-   reserves_allocation$Exit_reserve_class <-
-      factor(reserves_allocation$Exit_reserve_class,
-             levels = rev(levels(reserves_allocation$Exit_reserve_class)))
-
+   # reserves and numbers of open claims per exit reserve class
+   open_claims <- large_claims_list[large_claims_list$Cl_reserve > 0,]
    plot_reserves_allocation <-
-      ggplot(
-         reserves_allocation,
-         aes(x = "",
-             y = Cl_reserve,
-             fill = Exit_reserve_class)
-      ) +
-      geom_bar(
-         stat = "identity",
-         width = 1,
-         linewidth = 1,
-         color = "white"
-      ) +
-      coord_polar(theta = "y") +
-      scale_fill_manual(values = palette) +
-      geom_text(
-         aes(label = Exit_reserve_class),
-         position = position_stack(vjust = 0.5),
-         col = "white",
-         size = 3.5,
-         fontface = "bold"
-      ) +
-      labs(
-         x = NULL,
-         y = NULL,
-         title = "Reserves"
-      ) +
-      theme_minimal() +
-      theme(
-         plot.title = element_text(hjust = 0.5),
-         axis.text.x = element_blank(),
-         panel.grid = element_blank(),
-         legend.position = "none"
-      )
-
-   # Number allocation
-   numbers_allocation <-
-      aggregate(Cl_reserve/Cl_reserve ~ Exit_reserve_class,
-                large_claims_list[large_claims_list$Cl_reserve > 0,],
-                sum)
-   numbers_allocation$Cl_reserve <-
-      numbers_allocation$Cl_reserve / sum(numbers_allocation$Cl_reserve)
-
-   numbers_allocation$Exit_reserve_class <-
-      factor(paste("RC",
-                   numbers_allocation$Exit_reserve_class,
-                   "\n",
-                   format(round(numbers_allocation$Cl_reserve * 100, 0), nsmall = 0),
-                   "%"))
-
-   numbers_allocation$Exit_reserve_class <-
-      factor(numbers_allocation$Exit_reserve_class,
-             levels = rev(levels(numbers_allocation$Exit_reserve_class)))
-
-
+      .allocation_pie(aggregate(Cl_reserve ~ Exit_reserve_class, open_claims, sum),
+                      title = "Reserves",
+                      palette = palette)
    plot_numbers_allocation <-
-      ggplot(
-         numbers_allocation,
-         aes(
-            x = "",
-            y = Cl_reserve,
-            fill = Exit_reserve_class)
-      ) +
-      geom_bar(
-         stat = "identity",
-         width = 1,
-         linewidth = 1,
-         color = "white"
-      ) +
-      coord_polar(theta = "y") +
-      scale_fill_manual(values = palette) +
-      geom_text(
-         aes(label = Exit_reserve_class),
-         position = position_stack(vjust = 0.5),
-         col = "white",
-         size = 3.5,
-         fontface = "bold"
-      ) +
-      labs(
-         x = NULL,
-         y = NULL,
-         title = "Number of open claims"
-      ) +
-      theme_minimal() +
-      theme(
-         plot.title = element_text(hjust = 0.5),
-         axis.text.x = element_blank(),
-         panel.grid = element_blank(),
-         legend.position = "none"
-      )
+      .allocation_pie(aggregate(Cl_reserve ~ Exit_reserve_class, open_claims, length),
+                      title = "Number of open claims",
+                      palette = palette)
+
    return(
       list(
          plot_obs_numbers = plot_obs_numbers,
          plot_stack = plot_stack,
          plot_reserves_allocation = plot_reserves_allocation,
          plot_numbers_allocation = plot_numbers_allocation))
+}
+
+
+# pie chart of the shares of Cl_reserve per Exit_reserve_class in allocation
+.allocation_pie <- function(allocation, title, palette) {
+   # Setting variables to NULL to prevent note in CMD check
+   Cl_reserve <- Exit_reserve_class <- NULL
+
+   allocation$Cl_reserve <-
+      allocation$Cl_reserve / sum(allocation$Cl_reserve)
+   allocation$Exit_reserve_class <-
+      factor(paste("RC",
+                   allocation$Exit_reserve_class,
+                   "\n",
+                   format(round(allocation$Cl_reserve * 100, 0), nsmall = 0),
+                   "%"))
+   allocation$Exit_reserve_class <-
+      factor(allocation$Exit_reserve_class,
+             levels = rev(levels(allocation$Exit_reserve_class)))
+
+   ggplot(
+      allocation,
+      aes(x = "",
+          y = Cl_reserve,
+          fill = Exit_reserve_class)
+   ) +
+      geom_bar(
+         stat = "identity",
+         width = 1,
+         linewidth = 1,
+         color = "white"
+      ) +
+      coord_polar(theta = "y") +
+      scale_fill_manual(values = palette) +
+      geom_text(
+         aes(label = Exit_reserve_class),
+         position = position_stack(vjust = 0.5),
+         col = "white",
+         size = 3.5,
+         fontface = "bold"
+      ) +
+      labs(
+         x = NULL,
+         y = NULL,
+         title = title
+      ) +
+      theme_minimal() +
+      theme(
+         plot.title = element_text(hjust = 0.5),
+         axis.text.x = element_blank(),
+         panel.grid = element_blank(),
+         legend.position = "none"
+      )
 }
 
 
@@ -1304,145 +1125,12 @@ sicr_series <- function(n,
 #' theme_minimal labs theme element_text element_blank
 backtesting_1y_per_reserve_class <- function(sim_result_series_old,
                                              extended_claims_data_new) {
-
-   # Setting arguments to NULL to prevent note in CMD check
-   Claim_id <- Calendar_year <- Ind_cl_payment_cal <-
-      Type <- Reserve_class <- Value <- NULL
-
-   # define colors
-   col1 <- "#0446BE"
-   col2 <- "#4586FB"
-   col3 <- "#C1D7FE"
-   # pull additional objects from attributes
-   last_orig_year <- attr(sim_result_series_old, "last_orig_year") + 1
    large_claims_list <- attr(sim_result_series_old, "large_claims_list")
-   n_rc <- max(large_claims_list$Exit_reserve_class)
-
-   # Create dataframe
-   df_backtesting <- lapply(0:n_rc, function(rc) {
-      v_idx <- which(large_claims_list$Exit_reserve_class == rc)
-
-      # summarize per reserve class
-      series_sum <- colSums(sim_result_series_old[v_idx, 1, , drop = FALSE])
-
-      # calculate quantiles
-      q <- quantile(series_sum, probs = c(0.01, 0.1, 0.25, 0.75, 0.9, 0.99))
-
-      # calculate actual value
-      actual_val <- extended_claims_data_new %>%
-         filter(Claim_id %in% large_claims_list$Claim_id[v_idx],
-                Calendar_year == last_orig_year) %>%
-         summarise(sum = sum(Ind_cl_payment_cal)) %>%
-         pull(sum)
-
-      # combine to tibble
-      tibble(
-         Reserve_class = as.character(rc),
-         Type = c("Expected", "Q1", "Q10", "Q25", "Q75", "Q90", "Q99", "Actual"),
-         Value = c(
-            mean(series_sum),
-            q[1],
-            q[2] - q[1],
-            q[3] - q[2],
-            q[4] - q[3],
-            q[5] - q[4],
-            q[6] - q[5],
-            actual_val
-         )
-      )
-   }) %>%
-      bind_rows() %>%
-      mutate(
-         Type = factor(Type,
-                       levels = c("Q99",
-                                  "Q90",
-                                  "Q75",
-                                  "Q25",
-                                  "Q10",
-                                  "Q1",
-                                  "Expected",
-                                  "Actual")),
-         Reserve_class = factor(Reserve_class,
-                                levels = as.character(0:n_rc))
-      ) %>%
-      as.data.frame()
-
-
-
-   ggplot(df_backtesting, aes(x = as.factor(Reserve_class),
-                              y = Value / 1e6,
-                              fill = Type)) +
-      geom_bar(
-         data = filter(df_backtesting,
-                       !(Type %in% c("Expected", "Actual"))),
-         stat = "identity",
-         alpha = 1,
-         width = 0.8) +
-      geom_segment(
-         data = filter(df_backtesting,
-                       Type %in% c("Expected", "Actual")),
-         aes(
-            x = as.numeric(Reserve_class) - 0.25,
-            xend = as.numeric(Reserve_class) + 0.25,
-            y = Value / 1e6,
-            yend = Value / 1e6,
-            color = Type
-         ),
-         linewidth = 1.5
-      ) +
-      scale_fill_manual(
-         values = c(
-            "Q1" = "NA",
-            "Q10" = col3,
-            "Q25" = col2,
-            "Q75" = col1,
-            "Q90" = col2,
-            "Q99" = col3
-         ),
-         labels = c(
-            "25% - 75%",
-            "10% - 90%",
-            "1% - 99%",
-            "",
-            "",
-            ""
-         )
-      ) +
-      scale_color_manual(
-         name = "",
-         values = c("Expected" = "black", "Actual" = "darkorange"),
-         labels = c("Expected" = "Expected", "Actual" = paste("Actual", last_orig_year))
-      ) +
-      guides(
-         fill = guide_legend(
-            override.aes = list(
-               fill = c(
-                  col1,
-                  col2,
-                  col3,
-                  "NA",
-                  "NA",
-                  "NA"
-               ),
-               order = 2
-            ),
-            title = "Quantiles"
-         ),
-         color = guide_legend(
-            order = 1
-         )
-      ) +
-      theme_minimal() +
-      labs(
-         x = "Reserve class",
-         y = "Payments in mio.",
-         title = "Actual vs. expected large claims payments"
-      ) +
-      theme(
-         plot.title = element_text(hjust = 0.5),
-         panel.grid.minor.x = element_blank(),
-         panel.grid.major.x = element_blank()
-      )
+   return(.backtesting_1y_per_group(sim_result_series_old, extended_claims_data_new,
+                                    group = "Reserve_class",
+                                    group_of_claims = large_claims_list$Exit_reserve_class,
+                                    groups = 0:max(large_claims_list$Exit_reserve_class),
+                                    x_label = "Reserve class"))
 }
 
 
@@ -1529,31 +1217,50 @@ backtesting_1y_per_reserve_class <- function(sim_result_series_old,
 #' labs theme element_text element_blank scale_color_manual
 backtesting_1y_per_origin_year <- function(sim_result_series_old,
                                            extended_claims_data_new) {
+   large_claims_list <- attr(sim_result_series_old, "large_claims_list")
+   return(.backtesting_1y_per_group(sim_result_series_old, extended_claims_data_new,
+                                    group = "Origin_year",
+                                    group_of_claims = large_claims_list$Origin_year,
+                                    groups = min(large_claims_list$Origin_year):
+                                       max(large_claims_list$Origin_year),
+                                    x_label = "Origin year"))
+}
+
+
+# ----- backtesting helpers -----
+
+# expected value, lowest quantile and the stacked bands up to the highest quantile of simulated payments
+.backtesting_values <- function(series_sum) {
+   q <- quantile(series_sum, probs = c(0.01, 0.1, 0.25, 0.75, 0.9, 0.99))
+   return(c(mean(series_sum), q[1], diff(q)))
+}
+
+# bars of simulated quantiles against the actual payments of the next year, one bar per group of large claims
+.backtesting_1y_per_group <- function(sim_result_series_old,
+                                      extended_claims_data_new,
+                                      group,
+                                      group_of_claims,
+                                      groups,
+                                      x_label) {
 
    # Setting arguments to NULL to prevent note in CMD check
-   Claim_id <- Calendar_year <- Ind_cl_payment_cal <- Type <-
-      Origin_year <- Value <- NULL
+   Claim_id <- Calendar_year <- Ind_cl_payment_cal <- Type <- Value <- NULL
 
    # define colors
    col1 <- "#0446BE"
    col2 <- "#4586FB"
    col3 <- "#C1D7FE"
-
    # pull additional objects from attributes
    last_orig_year <- attr(sim_result_series_old, "last_orig_year") + 1
    large_claims_list <- attr(sim_result_series_old, "large_claims_list")
-   orig_years <- min(large_claims_list$Origin_year):
-      max(large_claims_list$Origin_year)
+   group_var <- sym(group)
 
    # Create dataframe
-   df_backtesting <- lapply(orig_years, function(orig_year) {
-      v_idx <- which(large_claims_list$Origin_year == orig_year)
+   df_backtesting <- lapply(groups, function(g) {
+      v_idx <- which(group_of_claims == g)
 
-      # summarize per reserve class
+      # summarize per group
       series_sum <- colSums(sim_result_series_old[v_idx, 1, , drop = FALSE])
-
-      # calculate quantiles
-      q <- quantile(series_sum, probs = c(0.01, 0.1, 0.25, 0.75, 0.9, 0.99))
 
       # calculate actual value
       actual_val <- extended_claims_data_new %>%
@@ -1564,18 +1271,9 @@ backtesting_1y_per_origin_year <- function(sim_result_series_old,
 
       # combine to tibble
       tibble(
-         Origin_year = as.character(orig_year),
+         !!group := as.character(g),
          Type = c("Expected", "Q1", "Q10", "Q25", "Q75", "Q90", "Q99", "Actual"),
-         Value = c(
-            mean(series_sum),
-            q[1],
-            q[2] - q[1],
-            q[3] - q[2],
-            q[4] - q[3],
-            q[5] - q[4],
-            q[6] - q[5],
-            actual_val
-         )
+         Value = c(.backtesting_values(series_sum), actual_val)
       )
    }) %>%
       bind_rows() %>%
@@ -1589,14 +1287,14 @@ backtesting_1y_per_origin_year <- function(sim_result_series_old,
                                   "Q1",
                                   "Expected",
                                   "Actual")),
-         Origin_year = factor(Origin_year,
-                              levels = as.character(orig_years))
+         !!group := factor(!!group_var,
+                           levels = as.character(groups))
       ) %>%
       as.data.frame()
 
 
 
-   ggplot(df_backtesting, aes(x = Origin_year,
+   ggplot(df_backtesting, aes(x = !!group_var,
                               y = Value / 1e6,
                               fill = Type)) +
       geom_bar(
@@ -1609,8 +1307,8 @@ backtesting_1y_per_origin_year <- function(sim_result_series_old,
          data = filter(df_backtesting,
                        Type %in% c("Expected", "Actual")),
          aes(
-            x = as.numeric(as.character(Origin_year)) - min(orig_years) + 1 - 0.25,
-            xend = as.numeric(as.character(Origin_year)) - min(orig_years) + 1 + 0.25,
+            x = as.numeric(!!group_var) - 0.25,
+            xend = as.numeric(!!group_var) + 0.25,
             y = Value / 1e6,
             yend = Value / 1e6,
             color = Type
@@ -1661,7 +1359,7 @@ backtesting_1y_per_origin_year <- function(sim_result_series_old,
       ) +
       theme_minimal() +
       labs(
-         x = "Origin year",
+         x = x_label,
          y = "Payments in mio.",
          title = "Actual vs. expected large claims payments"
       ) +
@@ -1805,22 +1503,11 @@ backtesting_1y_single_per_dev_year <- function(sim_result_series_old,
          # summarize per reserve class
          series_sum <- sim_result_series_old[v_idx, 1, , drop = TRUE]
 
-         # calculate quantiles
-         q <- quantile(series_sum, probs = c(0.01, 0.1, 0.25, 0.75, 0.9, 0.99))
-
          # combine to tibble
          tibble(
             Development_year = as.character(dev_year),
             Type = c("Expected", "Q1", "Q10", "Q25", "Q75", "Q90", "Q99"),
-            Value = c(
-               mean(series_sum),
-               q[1],
-               q[2] - q[1],
-               q[3] - q[2],
-               q[4] - q[3],
-               q[5] - q[4],
-               q[6] - q[5]
-            )
+            Value = .backtesting_values(series_sum)
          )
       }
    }) %>%
@@ -2078,7 +1765,10 @@ backtesting_multiyears <- function(sim_result_series_old,
    row_ind <- which(large_claims_list$Claim_id %in% claim_ids)
    n_years <- max(extended_claims_data_new$Calendar_year) - reserving_year
 
-   # Fehler abfangen, dass dass years_count < 1
+   # the new data must reach at least one calendar year beyond the reserving year
+   if (n_years < 1) {
+      stop("extended_claims_data_new must contain a Calendar_year after the last_orig_year of sim_result_series_old")
+   }
 
    expected <- q1 <- q10 <- q25 <- q50 <- q75 <- q90 <- q99 <- actual <- n_years
    for (year in 1:n_years) {
