@@ -93,3 +93,59 @@ test_that("claims_data_ok lehnt fraktionelle und riesige Kalenderjahre unveränd
       "missing value where TRUE/FALSE needed",
       fixed = TRUE)
 })
+
+test_that("indices_ok returns FALSE for NULL and checks its columns", {
+   # 1.1.1 returned the string "FALSE" and skipped the structure check
+   expect_output(result <- indices_ok(NULL, 1989, 2023), "indices must not be NULL.")
+   expect_identical(result, FALSE)
+
+   no_index_re <- indices_xmpl
+   no_index_re$Index_re <- NULL
+   expect_output(result <- indices_ok(no_index_re, 1989, 2023), "Column Index_re is missing.")
+   expect_false(result)
+})
+
+test_that("mortality_ok rejects a Probability outside 0 to 1", {
+   # 1.1.1 checked the misspelt column Probabilty, so this never failed
+   for (bad in c(-0.5, 1.5)) {
+      bad_mortality <- mortality_xmpl
+      bad_mortality$Probability[1] <- bad
+      expect_output(result <- mortality_ok(bad_mortality),
+                    "At least one Probability in mortality is not between 0 and 1.")
+      expect_false(result)
+   }
+})
+
+test_that("active and pooled annuities share their checks", {
+   expect_true(active_annuities_ok(active_annuities_xmpl, 2023))
+   expect_true(pool_of_annuities_ok(pool_of_annuities_xmpl))
+   expect_true(active_annuities_ok(NULL, 2023))
+   expect_true(active_annuities_ok(active_annuities_xmpl[0, ], 2023))
+
+   bad_active <- active_annuities_xmpl
+   bad_active$Dynamic[1] <- 1
+   bad_pool <- pool_of_annuities_xmpl
+   bad_pool$Dynamic[1] <- 1
+   message <- "At least one annuity's Dynamic is not between -1 and 1."
+   expect_identical(capture.output(result <- active_annuities_ok(bad_active, 2023)), message)
+   expect_false(result)
+   expect_identical(capture.output(result <- pool_of_annuities_ok(bad_pool)), message)
+   expect_false(result)
+
+   # active-only checks come first
+   bad_active$Calendar_year[1] <- 2022
+   expect_identical(capture.output(result <- active_annuities_ok(bad_active, 2023)),
+                    c("At least one annuity's Calendar_year is not equal to last_orig_year.", message))
+})
+
+test_that("age_shift_ok and mortality_ok find gaps per gender in one line", {
+   gap_shift <- age_shift_xmpl[!(age_shift_xmpl$Gender == "m" &
+                                 age_shift_xmpl$Birth_year == 1950), ]
+   expect_identical(capture.output(result <- age_shift_ok(gap_shift)),
+                    "Not every Birth_year between minimum and maximum Birth_year is included in age_shift. Please check for gaps.")
+   expect_false(result)
+
+   gap_mortality <- mortality_xmpl[!(mortality_xmpl$Gender == "f" & mortality_xmpl$Age == 50), ]
+   expect_output(result <- mortality_ok(gap_mortality), "Please check for gaps.")
+   expect_false(result)
+})
