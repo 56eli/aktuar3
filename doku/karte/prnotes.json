@@ -170,7 +170,7 @@
     "art": "tempo",
     "titel": "Jahresschritte einmal vorberechnet, bitgleich",
     "warum": "Entwicklungsjahr, Lookup-Basis und Tail-Faktor sind je Jahr fest und werden einmal statt in jeder Realisation berechnet.",
-    "gewinn": "+44,2 % CPU bei sicr() minimal, n = 200",
+    "gewinn": "CPU-Zeit −44,2 % bei sicr() minimal, n = 200",
     "umfang": "szenario",
     "quelle": "| sicr_minimal_n200 | 2,299 | 1,283 | +44,2 % |",
     "bitgleich": true,
@@ -184,7 +184,7 @@
     "art": "tempo",
     "titel": "XL-Kumulierung ab dem Historienende",
     "warum": "Kumulierte Summen am Historienende werden einmal vorbereitet, Zukunftsspalten dann spaltenweise kumuliert; nur Rundung in letzten Stellen.",
-    "gewinn": "+18,3 % CPU bei sicr() voll, n = 200",
+    "gewinn": "CPU-Zeit −18,3 % bei sicr() voll, n = 200",
     "umfang": "szenario",
     "quelle": "| sicr_full_n200 | 8,460 | 6,909 | +18,3 % |",
     "bitgleich": false,
@@ -199,7 +199,7 @@
     "art": "tempo",
     "titel": "Index-Prüfungen einmal je Lauf vorbereitet",
     "warum": "Die Prüfung der Indexmatrix läuft einmal je Lauf statt je Realisation; der Scan beschränkt sich auf genutzte Spalten.",
-    "gewinn": "+13,8 % CPU bei sicr() voll, n = 200, Seed 42",
+    "gewinn": "CPU-Zeit −13,8 % bei sicr() voll, n = 200, Seed 42",
     "umfang": "szenario",
     "quelle": "| sicr_full_n200_seed42 | 6.848 s | 5.904 s | +13.8 % |",
     "bitgleich": true,
@@ -241,7 +241,7 @@
     "art": "tempo",
     "titel": "sicr_series baut nur angeforderte Schichten",
     "warum": "Die Serie alloziert nur benötigte Ausgabeschichten und schreibt direkt in ein Array; Werte, Dimensionen und Namen bleiben identisch.",
-    "gewinn": "+35,9 % CPU bei sicr_series() voll, n = 100",
+    "gewinn": "CPU-Zeit −35,9 % bei sicr_series() voll, n = 100",
     "umfang": "szenario",
     "quelle": "| sicr_series_full_n100 | 4.457 | 2.859 | +35.9 % |",
     "bitgleich": true,
@@ -255,7 +255,7 @@
     "art": "tempo",
     "titel": "Schmale XL-Realisationen, keine +0-Kopien",
     "warum": "XL akkumuliert nur genutzte Spalten und überspringt fehlende Schichten; in der Serie entfällt XL ohne Bedarf, Ergebnisse bleiben bitgleich.",
-    "gewinn": "+20,7 % CPU bei sicr_series() voll, n = 1000",
+    "gewinn": "CPU-Zeit −20,7 % bei sicr_series() voll, n = 1000",
     "umfang": "szenario",
     "quelle": "| **Final head `b2076f8` vs main, 7 rounds** | **9/9 faster:** full n100 +2.2 %, noann n100 +17.3 %, full n100 detailed +1.2 %, full n1000 +2.8 %, noann n1000 +12.1 %, series n100 +14.4 %, series n100 detail +8.8 %, series n1000 +20.7 %, full n10000 (1 round) +1.1 % |",
     "bitgleich": true,
@@ -269,7 +269,7 @@
     "art": "tempo",
     "titel": "Aktive Renten: Rollout-Plan einmal je Aufruf",
     "warum": "Form, Spaltenraster und Zielzeilen des Renten-Rollouts entstehen einmal vor der Schleife; Ziehungen und Reihenfolge bleiben gleich.",
-    "gewinn": "+7,1 % CPU bei sicr() voll, n = 10000",
+    "gewinn": "CPU-Zeit −7,1 % bei sicr() voll, n = 10000",
     "umfang": "szenario",
     "quelle": "| full n10000 (1 round) | +7.1 % | +7.2 % |",
     "bitgleich": true,
@@ -285,7 +285,7 @@
     "art": "tempo",
     "titel": "Fortschrittszeile höchstens einmal pro Sekunde",
     "warum": "Die Fortschrittsanzeige wird gedrosselt und nur bei Fälligkeit neu gezeichnet; Ergebnisse und Zufallsströme bleiben unverändert.",
-    "gewinn": "+2,5 % CPU bei sicr_series() voll, n = 100",
+    "gewinn": "CPU-Zeit −2,5 % bei sicr_series() voll, n = 100",
     "umfang": "szenario",
     "quelle": "| series n100 | +0.7 % | +2.5 % | −0.0 % |",
     "bitgleich": true,
@@ -300,7 +300,7 @@
     "art": "tempo",
     "titel": "Summen nur für Zusammenfassung, per BLAS",
     "warum": "Gesamtsummen werden nur bei summary=TRUE gesammelt und per BLAS in doppelter Genauigkeit gebildet; Ergebnis bleibt identisch.",
-    "gewinn": "+11,0 % CPU bei sicr() voll, n = 200",
+    "gewinn": "CPU-Zeit −11,0 % bei sicr() voll, n = 200",
     "umfang": "szenario",
     "quelle": "| full_n200 | +10.6 % | +11.0 % |",
     "bitgleich": true,
@@ -314,7 +314,7 @@
     "art": "tempo",
     "titel": "Standard-Einzelschicht ohne 3D-Teilkopie summiert",
     "warum": "Für eine einzelne Standardschicht liest der Helfer den zusammenhängenden Block direkt; sonst greift die ursprüngliche rowSums-Expression.",
-    "gewinn": "+10,7 % CPU bei sicr_series() voll, n = 50",
+    "gewinn": "CPU-Zeit −10,7 % bei sicr_series() voll, n = 50",
     "umfang": "szenario",
     "quelle": "| series_full_n50 | +10.8 % | +10.7 % |",
     "bitgleich": true,
@@ -348,18 +348,54 @@
     "art": "umbau",
     "titel": "Je Funktion eine Implementierung, 1.1.1-Fehler behoben",
     "warum": "Schnell- und Rückfallpfade sind zusammengeführt, ungültige Eingaben stoppen klar; frühere stille NA- oder Formfehler sind behoben.",
-    "gewinn": "+8,8 % CPU bei sicr() voll, n = 200",
+    "gewinn": "CPU-Zeit −8,8 % bei sicr() voll, n = 200",
     "umfang": "szenario",
     "quelle": "| `sicr_full_n200` | 4.400 | 4.011 | +8.8 % | +9.2 % |",
     "bitgleich": false,
     "fehler111": [
-      "Ein Schaden mit NA-Entwicklungsjahr wurde mitgezählt",
-      "Ungültiges output-Argument lieferte Gesamt statt Zukunft",
-      "Ein NA-Zukunftswert wurde fortgeschrieben",
-      "Character-, Faktor- oder Datumsspalten im Pool machten die Matrix zu Character",
-      "Doppelte Schlüssel vervielfachten Zeilen",
-      "Überflüssige min()-Warnung bei leerem Ergebnis",
-      "NA-Transition_factor oder fehlende Rückversicherungszeile ergab stilles NA"
+      {
+        "text": "Ein Schaden mit NA-Entwicklungsjahr wurde mitgezählt",
+        "fn": [
+          "get_additive_ibnr_model"
+        ]
+      },
+      {
+        "text": "Ungültiges output-Argument lieferte Gesamt statt Zukunft",
+        "fn": [
+          "xl_cashflow"
+        ]
+      },
+      {
+        "text": "Ein NA-Zukunftswert wurde fortgeschrieben",
+        "fn": [
+          "xl_cashflow"
+        ]
+      },
+      {
+        "text": "Character-, Faktor- oder Datumsspalten im Pool machten die Matrix zu Character",
+        "fn": [
+          "pools2matrix"
+        ]
+      },
+      {
+        "text": "Doppelte Schlüssel vervielfachten Zeilen",
+        "fn": [
+          "add_missing_years"
+        ]
+      },
+      {
+        "text": "Überflüssige min()-Warnung bei leerem Ergebnis",
+        "fn": [
+          "filter_large_claims"
+        ]
+      },
+      {
+        "text": "NA-Transition_factor oder fehlende Rückversicherungszeile ergab stilles NA",
+        "fn": [
+          "indices_ok",
+          ".xl_prepare_state"
+        ]
+      }
     ],
     "fn": {
       ".annuity_age_shift": "Gemeinsame Altersverschiebung für die Annuitätenprüfung",
@@ -404,7 +440,7 @@
     "art": "umbau",
     "titel": "Bekannte Schäden und IBNR ohne Rückfallpaare",
     "warum": "Jahresschritte, IBNR-Metadaten und Indexierung nutzen je einen Pfad; ungültige interne Eingaben stoppen statt still zurückzufallen.",
-    "gewinn": "+16,8 % CPU bei sicr() minimal, n = 200",
+    "gewinn": "CPU-Zeit −16,8 % bei sicr() minimal, n = 200",
     "umfang": "szenario",
     "quelle": "| minimal_n200 | +16.8 % |",
     "bitgleich": true,
@@ -428,13 +464,49 @@
     "quelle": "",
     "bitgleich": false,
     "fehler111": [
-      "indices_ok(NULL) lieferte den String FALSE statt FALSE",
-      "indices_ok übersprang die Strukturprüfung",
-      "mortality_ok prüfte die falsch geschriebene Spalte Probabilty",
-      "Mehrzeilige Meldungen druckten die Quelleneinrückung",
-      "Für alle Prüfungen galt eine eigene NULL-Meldung statt einer einheitlichen",
-      "backtesting_multiyears brach bei fehlendem Jahr nach last_orig_year nicht ab",
-      "plot_reserve_vs_be-Titel schrieben „und“ statt „and“"
+      {
+        "text": "indices_ok(NULL) lieferte den String FALSE statt FALSE",
+        "fn": [
+          "indices_ok"
+        ]
+      },
+      {
+        "text": "indices_ok übersprang die Strukturprüfung",
+        "fn": [
+          "indices_ok"
+        ]
+      },
+      {
+        "text": "mortality_ok prüfte die falsch geschriebene Spalte Probabilty",
+        "fn": [
+          "mortality_ok"
+        ]
+      },
+      {
+        "text": "Mehrzeilige Meldungen druckten die Quelleneinrückung",
+        "fn": [
+          "reinsurance_ok",
+          "age_shift_ok"
+        ]
+      },
+      {
+        "text": "Für alle Prüfungen galt eine eigene NULL-Meldung statt einer einheitlichen",
+        "fn": [
+          ".frame_ok"
+        ]
+      },
+      {
+        "text": "backtesting_multiyears brach bei fehlendem Jahr nach last_orig_year nicht ab",
+        "fn": [
+          "backtesting_multiyears"
+        ]
+      },
+      {
+        "text": "plot_reserve_vs_be-Titel schrieben „und“ statt „and“",
+        "fn": [
+          "plot_reserve_vs_be"
+        ]
+      }
     ],
     "fn": {
       ".frame_ok": "Gemeinsame NULL- und Strukturprüfung für alle *_ok-Funktionen",
@@ -472,7 +544,12 @@
     "quelle": "",
     "bitgleich": false,
     "fehler111": [
-      "compute_small_claims prüfte !is.null(\"reinsurance\") und lieferte ohne Rückversicherung numeric(0) statt Nullmatrix"
+      {
+        "text": "compute_small_claims prüfte !is.null(\"reinsurance\") und lieferte ohne Rückversicherung numeric(0) statt Nullmatrix",
+        "fn": [
+          "compute_small_claims"
+        ]
+      }
     ],
     "fn": {
       "compute_small_claims": "Prüft !is.null(reinsurance) statt String-Literal"
@@ -500,8 +577,18 @@
     "quelle": "",
     "bitgleich": false,
     "fehler111": [
-      "roll_out_single_claim setzte bei unbekanntem type das ungenutzte art und lieferte 250 Nullen statt linearer Fortschreibung",
-      "Die Warnung schrieb „lineaer“ statt „linear“"
+      {
+        "text": "roll_out_single_claim setzte bei unbekanntem type das ungenutzte art und lieferte 250 Nullen statt linearer Fortschreibung",
+        "fn": [
+          "roll_out_single_claim"
+        ]
+      },
+      {
+        "text": "Die Warnung schrieb „lineaer“ statt „linear“",
+        "fn": [
+          "roll_out_single_claim"
+        ]
+      }
     ],
     "fn": {
       ".sicr_layer_names": "Ein gemeinsamer Vektor der 15 Schichtnamen",
