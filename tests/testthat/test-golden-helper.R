@@ -39,7 +39,8 @@ test_that("golden skeletons ignore what depends on the R version, but not the co
 
    nested <- data.frame(id = c("a", "b"), n = 1:2)
    reordered <- nested
-   attributes(reordered) <- attributes(nested)[c("names", "class", "row.names")]
+   attributes(reordered) <- attributes(nested)[c("row.names", "class", "names")]
+   expect_false(identical(names(attributes(reordered)), names(attributes(nested))))
    result <- structure(matrix(0, 1, 1), claims = nested)
    expect_identical(golden_skeleton(structure(matrix(0, 1, 1), claims = reordered)), golden_skeleton(result))
    nested$n[2] <- 3L

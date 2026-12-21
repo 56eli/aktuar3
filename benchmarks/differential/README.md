@@ -153,8 +153,10 @@ Arbeitsstand (damals meldeten beide Paketversion 1.1.1; aktuar3 meldet seit #60 
 - 129 Einträge, 0 Fehler, 0 Mismatches, größte Abweichung `1,7e-10` bei `Variante: ohne Exposure`.
 - Laufzeit Referenz 395 s, Kandidat 156 s.
 
-Rohausgaben: `results/compare-cand-vs-ref.txt` und
-`results/compare-cand-on-ref-vs-ref.txt`.
+`workflow.R`, `main` `a1205aa` (1.1.1.3002): dieselben 129 Einträge, 0 Mismatches, größte Abweichung `1,7e-10`.
+
+Rohausgaben von `run.R`: `results/compare-cand-vs-ref.txt` und
+`results/compare-cand-on-ref-vs-ref.txt`. Die Ausgaben von `workflow.R` liegen im Artefakt `vergleich` des CI-Laufs.
 
 ## Can-fail-Prüfung
 
