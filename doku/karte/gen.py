@@ -145,10 +145,10 @@ for n in nodes:
     comp_of[n] = len(comps)
     while stack:
         x = stack.pop(); c.append(x)
-        for y in adj[x]:
+        for y in sorted(adj[x]):
             if y not in comp_of:
                 comp_of[y] = len(comps); stack.append(y)
-    comps.append(c)
+    comps.append(sorted(c))
 
 
 def lane_of_comp(c):
@@ -228,7 +228,7 @@ for li, (ln, L) in enumerate(lanes.items()):
             dash = ' stroke-dasharray="5 4"' if k == "gleich" else ""
             svg.append(f'<path class="e" data-s="{s}" data-d="{d}" d="M{x1} {y1} C{mx} {y1} {mx} {y2} {x2} {y2}" '
                        f'stroke="{COL[k]}" stroke-width="{2 if k == "gleich" else 3}"{dash}/>')
-    for i in ids:
+    for i in sorted(ids):
         x, yy = pos[i]; n = nodes[i]
         cls = "n" + (" neu" if n.get("neu") else "") + (" weg" if "weg" in n else "")
         meta = f'✕ #{n["weg"]}' if n.get("weg") else ("✕" if "weg" in n else f'{n["loc"]} Z.')
@@ -249,7 +249,7 @@ for li, (ln, L) in enumerate(lanes.items()):
     ch = sum(1 for s, d, k, _ in edges if d in ids and k not in ("gleich", "neu", "zusammen"))
     neu = sum(1 for i in ids if nodes[i].get("neu") and nodes[i]["ver"] != "v111")
     weg = sum(1 for i in ids if "weg" in nodes[i])
-    hot = max((nodes[i] for i in ids if nodes[i]["ver"] == "now"), key=lambda n: n["cc"], default=None)
+    hot = max((nodes[i] for i in sorted(ids) if nodes[i]["ver"] == "now"), key=lambda n: (n["cc"], n["fn"]), default=None)
     chips = [f'<span class="c ch">{ch} Änderungen</span>'] + ([f'<span class="c nw">{neu} neu</span>'] if neu else [])
     if weg:
         chips.append(f'<span class="c wg">{weg} entfernt</span>')
