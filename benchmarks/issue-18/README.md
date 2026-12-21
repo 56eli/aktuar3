@@ -35,8 +35,8 @@ thresholding and other methods").
   abgebrochener Lauf setzt also fort. `<out>/session.tsv` und eine Tabelle auf stdout zeigen
   alle Gewinne.
 - `multicore.R --out=<dir> [--rounds=3] [--cores=1,2,4,8,max] [--lib=<lib>]`: Punkte 1 und 2,
-  Wanduhrzeit von `sicr()` (voll, ohne Renten) und `sicr_series()` bei n = 10 bis 10.000 je
-  Kernzahl, je Runde ein frischer Prozess pro Kernzahl in wechselnder Reihenfolge. Runde 1
+  Wanduhrzeit von `sicr()` (voll, ohne Renten) bei n = 10 bis 10.000 und `sicr_series()` bei
+  n = 10 bis 1.000 je Kernzahl, je Runde ein frischer Prozess pro Kernzahl in wechselnder Reihenfolge. Runde 1
   prüft: `sicr()` gleich über alle Kernzahlen > 1, `sicr_series()` gleich über alle. Am Ende
   der Abstand 1 Kern gegen die größte Kernzahl bei n = 10.000 in Standardfehlern. Die CPU-Zeit
   der geforkten Worker zählt für die Lastsperre als eigene.
