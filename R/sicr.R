@@ -545,20 +545,32 @@ sicr <- function(n,
             active_claims <- step$active
             pool_rows <- start_of_pool_in_matrix[active_claims] - 1 +
                random_row[active_claims]
+            # inactive claims go to reserve class 0, which fixes their draw in the next year
+            next_class <- numeric(claims_count)
+            next_class[active_claims] <- pool_class[pool_rows]
+            if (!detailed_export) {
+               # the active claims of a year are the same in every realisation, so the other rows of the
+               # buffers stay 0 and only the active rows are written
+               claim_realisation[active_claims, year] <<-
+                  pool_payment[pool_rows] * step$tail_factor[active_claims] * future_transition_factors[year]
+               if (needs_annuity_indices) {
+                  future_annuities_indices[active_claims, tail_years_count * 0:4 + year] <<-
+                     pool_annuity_indices[pool_rows, , drop = FALSE]
+               }
+               current_dev_year <- current_dev_year + 1
+               current_reserve_class <- next_class
+               next
+            }
             payment <- numeric(claims_count)
             payment[active_claims] <- pool_payment[pool_rows]
             payment <- payment * step$tail_factor
-            next_class <- numeric(claims_count)
-            next_class[active_claims] <- pool_class[pool_rows]
             if (needs_annuity_indices) {
                annuity_indices <- matrix(0, nrow = claims_count, ncol = 5)
                annuity_indices[active_claims, ] <-
                   pool_annuity_indices[pool_rows, , drop = FALSE]
             }
-            if (detailed_export) {
-               random_index <- numeric(claims_count)
-               random_index[active_claims] <- random_row[active_claims]
-            }
+            random_index <- numeric(claims_count)
+            random_index[active_claims] <- random_row[active_claims]
          }
 
          # cl_payments must be indexed:
