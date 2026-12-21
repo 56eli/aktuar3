@@ -25,6 +25,10 @@ test_that("fill_up_triangle works", {
    pattern <- c(1.2, 1.1, 1.05, 1.01)
    expect_equal(sum(fill_up_triangle(mat)), 10291.67, tolerance = 1e-1)
    expect_equal(sum(fill_up_triangle(mat, pattern)), 18590.08, tolerance = 1e-1)
+   # more origin years than development years: the additional row is fully developed
+   filled <- fill_up_triangle(rbind(c(500, 600, 650), mat), pattern)
+   expect_equal(unname(filled[2:4, ]), unname(fill_up_triangle(mat, pattern)))
+   expect_equal(unname(filled[1, ]), c(500, 600, 650, 650 * 1.05, 650 * 1.05 * 1.01))
 })
 
 
@@ -108,6 +112,22 @@ test_that("compute_small_claims matches the 1.1.1 baseline golden result", {
    expect_identical(no_reinsurance$small_ceded_quota_payments, result$small_ceded_quota_payments)
    expect_identical(no_reinsurance[names(no_reinsurance) != "small_ceded_quota_payments"],
                     result[names(result) != "small_ceded_quota_payments"])
+
+   # the quota share belongs to its origin year, whatever the order of the rows
+   shuffled <- compute_small_claims(first_orig_year = first_orig_year,
+                                    last_orig_year = last_orig_year,
+                                    indices = indices,
+                                    all_claims_paid = all_claims_paid,
+                                    all_claims_reserved = all_claims_reserved,
+                                    large_claims_list = large_claims_list,
+                                    large_claims_results = large_claims_results,
+                                    special_claims = special_claims,
+                                    special_claims_results = special_claims_results,
+                                    reinsurance = data.frame(Origin_year = c(2012, 2010, 2011),
+                                                             Quota_share = c(0.3, 0.1, 0.2)))
+   expect_equal(shuffled$small_ceded_quota_payments,
+                (result$small_claims_payments + result$small_known_annuities_payments +
+                    result$small_future_annuities_payments) * c(0.1, 0.2, 0.3))
 })
 
 

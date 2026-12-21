@@ -1,3 +1,33 @@
+# sicr 1.1.1.3002 (aktuar3)
+
+Ergebnisse ändern sich nur bei den unten genannten Eingaben; sortierte, vollständige Eingaben liefern dieselben Werte.
+
+## Behobene Fehler aus sicr 1.1.1
+
+Zeilen werden nach Anfalljahr oder Schaden zugeordnet statt nach ihrer Position. Vorher ergab eine andere Reihenfolge
+ohne Meldung falsche Werte:
+
+* `reinsurance`: `aggregate_large_claims_results()`, `compute_special_claims()` und `compute_small_claims()` wendeten
+  die Quote auf die falschen Anfalljahre an.
+* `exposure`: `prepare_ibnr()`, `get_expected_ibnr_numbers()` und damit `sicr()` ordneten das Exposure den falschen
+  Anfalljahren zu; zusätzliche Jahre nach `last_orig_year` verschoben alle Spätschäden.
+* `history`: `sicr()`, `sicr_series()` und `xl_cashflow()` nahmen die Zahlungen eines anderen Schadens. Zugeordnet wird
+  über die Schadennummern in den Zeilennamen; stehen dort keine, zählt weiter die Reihenfolge.
+
+Außerdem:
+
+* `fill_up_triangle()` brach bei mehr Zeilen als Spalten mit Tail-Muster ab.
+
+## Strengere Eingaben
+
+* `n` muss in `sicr()` und `sicr_series()` eine ganze Zahl ab 1 sein. `n = 0` ergab `NaN`, `n = 2.5` rechnete zwei
+  Realisationen und teilte durch 2,5.
+* `reinsurance_ok()` verlangt die Spalte `Limit` und lehnt negative `Priority` und `Limit` ab.
+* `exposure_ok()` lehnt negatives und unendliches Exposure ab.
+* `mortality_ok()` und `age_shift_ok()` melden ein fehlendes Geschlecht, statt abzubrechen.
+* `sicr()` prüft die Eingaben, bevor es mit ihnen rechnet; ungültiges `exposure` wird jetzt als solches gemeldet.
+* Fehlt in `history` ein Schaden aus `large_claims_list`, bricht `sicr()` mit seiner Nummer ab.
+
 # sicr 1.1.1.3001 (aktuar3)
 
 Erste eigene Versionsnummer von aktuar3. Die ersten drei Stellen nennen die Grundlage sicr 1.1.1; die vierte zählt

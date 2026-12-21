@@ -143,9 +143,17 @@ check_dataframe_structure <- function(df, structure){
    return(p)
 }
 
-# TRUE if for both genders every value of column between its minimum and maximum is included
+# TRUE if both genders are included in df, else prints the reason
+.both_genders_ok <- function(df, name) {
+   missing_genders <- setdiff(c("f", "m"), df$Gender)
+   if (length(missing_genders) == 0) return(TRUE)
+   cat("Gender ", paste(missing_genders, collapse = " and "), " is missing in ", name, ".\n", sep = "")
+   return(FALSE)
+}
+
+# TRUE if for every included gender every value of column between its minimum and maximum is included
 .gapless_per_gender <- function(df, column) {
-   for (gender in c("f", "m")) {
+   for (gender in intersect(c("f", "m"), df$Gender)) {
       values <- df[df$Gender == gender, column]
       if (!all(min(values):max(values) %in% values)) return(FALSE)
    }
@@ -320,6 +328,12 @@ exposure_ok <- function(exposure, first_orig_year, last_orig_year) {
       p <- FALSE
    }
 
+   # check Exposure
+   if (any(df$Exposure < 0 | is.infinite(df$Exposure))) {
+      cat("At least one Exposure is negative or infinite.\n")
+      p <- FALSE
+   }
+
    return(p)
 }
 
@@ -461,6 +475,7 @@ reinsurance_ok <- function(reinsurance, indices, first_orig_year, last_orig_year
    if (!.frame_ok(df, "reinsurance", list(
       Origin_year   = "integer",
       Priority      = "numeric",
+      Limit         = "numeric",
       Base_year     = "integer",
       Margin_type   = "character",
       Margin        = "numeric",
@@ -490,6 +505,12 @@ reinsurance_ok <- function(reinsurance, indices, first_orig_year, last_orig_year
    # check Margin
    if (any(df$Margin < 0 | df$Margin > 1)) {
       cat("At least one Origin_year's Margin is not between 0 and 1.\n")
+      p <- FALSE
+   }
+
+   # check Priority and Limit, Inf is allowed (no xl cover or unlimited layer)
+   if (any(df$Priority < 0 | df$Limit < 0)) {
+      cat("At least one Origin_year's Priority or Limit is negative.\n")
       p <- FALSE
    }
 
@@ -553,6 +574,10 @@ mortality_ok <- function(mortality) {
       p <- FALSE
    }
 
+   # check if both genders are included
+   both_genders <- .both_genders_ok(df, "mortality")
+   p <- p & both_genders
+
    # check if all ages between 0 and max are included
    if (!.gapless_per_gender(df, "Age")) {
       cat("Not every age between minimum and maximum age is included in mortality. Please check for gaps.\n")
@@ -566,7 +591,7 @@ mortality_ok <- function(mortality) {
    }
 
    # check if maximum for m and f is 1.
-   if (!max(df[df$Gender == "f","Probability"]) * max(df[df$Gender == "m","Probability"]) == 1) {
+   if (both_genders && !max(df[df$Gender == "f","Probability"]) * max(df[df$Gender == "m","Probability"]) == 1) {
       cat("The maximum probability in mortality must be 1 for each female and male.\n")
       p <- FALSE
    }
@@ -609,6 +634,9 @@ age_shift_ok <- function(age_shift) {
       cat("At least one entry in age_shift has invalid Gender. Must be one of 'f' and 'm'.\n")
       p <- FALSE
    }
+
+   # check if both genders are included
+   p <- p & .both_genders_ok(df, "age_shift")
 
    # check if all birth years between min and max are included
    if (!.gapless_per_gender(df, "Birth_year")) {
