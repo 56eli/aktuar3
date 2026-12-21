@@ -356,6 +356,18 @@ tail_factor <- function(dev_year,
 }
 
 
+# start_of_tail is the first development year of the tail pools, so the pretail pools cover
+# 2 to start_of_tail - 1; end_of_tail is the last development year with a payment
+.check_tail_years <- function(start_of_tail, end_of_tail) {
+   is_whole <- function(x) is.numeric(x) && length(x) == 1L && is.finite(x) && x == floor(x)
+   if (!is_whole(start_of_tail) || !is_whole(end_of_tail) ||
+       start_of_tail < 3 || end_of_tail < start_of_tail) {
+      stop("start_of_tail must be a whole number of at least 3 and end_of_tail a whole number not below it")
+   }
+   invisible(TRUE)
+}
+
+
 #' Transform calendar year triangle to development year triangle
 #'
 #' @param cal_year_triangle quadratic matrix with origin years as rows and calendar years as columns

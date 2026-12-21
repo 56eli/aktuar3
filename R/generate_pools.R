@@ -94,6 +94,7 @@ generate_pools <- function(extended_claims_data,
        anyNA(extended_claims_data$Dev_year_since_large) ||
        anyNA(extended_claims_data$Entry_reserve_class)) {
       stop("Dev_year_since_large and Entry_reserve_class must be numbers without NA")}
+   .check_tail_years(start_of_tail, end_of_tail)
 
    pretail_dev_years <- 2:(start_of_tail - 1)
    reserve_class_levels <- 0:length(reserve_classes)
