@@ -14,7 +14,7 @@ VLABEL = {"v111": "sicr 1.1.1", "pr15": "aktuar3 nach PR #15", "now": "aktuar3 a
 PHASE = {"pr15": range(1, 16), "now": range(16, 1000)}
 # commits whose R/ was extracted into fns.tsv; source links point at these exact lines
 SHA = {"v111": "84014856a61ba36bab255d11fbbf1dcc43a441ee", "pr15": "f5a48ed54f352647956ebc7e8694228c1de13ea5",
-       "now": "8e66c92a26f27ad50f05d8d0c66bd7f41489ac74"}
+       "now": "49421fbff5a28d5bec59a38c1eba812d82d1f57d"}
 
 AREA = [  # lane, files (current file decides the lane)
     ("Hauptlauf sicr()", ["sicr.R"]),
@@ -330,7 +330,7 @@ for v in VERS:
     fs = F[v].values()
     stat[v] = dict(fns=len(F[v]), code=sum(r["loc"] for r in fs), cc=sum(r["cc"] for r in fs),
                    big=sum(1 for r in fs if r["cc"] > 20))
-FILE_LINES = {"v111": 8682, "pr15": 10962, "now": 9659}  # wc -l R/*.R, measured 2026-12-21
+FILE_LINES = {"v111": 8682, "pr15": 10962, "now": 9667}  # wc -l R/*.R, measured 2026-12-21
 
 bugs = [(int(k), b) for k in sorted(notes, key=int) for b in notes[k].get("fehler111", [])]
 for p, b in bugs:  # every listed bug must have its marker on the map
