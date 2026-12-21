@@ -1,11 +1,4 @@
-# Golden md5s come from main 09b8a7c with the same serialize(x, NULL) and calls.
-.layer_md5 <- function(x) {
-   path <- tempfile()
-   on.exit(unlink(path), add = TRUE)
-   writeBin(serialize(x, NULL), path)
-   unname(tools::md5sum(path))
-}
-
+# Golden hashes (.golden_md5, helper-golden.R) come from main 09b8a7c with the same calls.
 test_that("restricted layer sums keep results and seeds bit-identical", {
    extended_claims_data <- prepare_data(claims_data = claims_data_xmpl,
                                         indices = indices_xmpl,
@@ -53,20 +46,20 @@ test_that("restricted layer sums keep results and seeds bit-identical", {
       set.seed(999)
       output <- do.call(sicr, c(args, list(n = n, seed = 12345,
                                            progress = FALSE, summary = FALSE)))
-      list(output = .layer_md5(output), seed = .layer_md5(.Random.seed))
+      list(output = .golden_md5(output), seed = .golden_md5(.Random.seed))
    }
 
    golden <- list(
-      full_n1 = c("bb9639d4cfd8533e43850e44d7ee5cb9",
-                  "4f1432f800d69c8c928d721ec6daf383"),
-      full_n3 = c("30ec37a1111140cfcb11d18516645065",
-                  "447f69b6e5e6eaddbccf06de05f6ca36"),
-      no_reinsurance_n1 = c("b119519bfb1321dcdf6fc619c4825817",
-                            "4f1432f800d69c8c928d721ec6daf383"),
-      no_reinsurance_n3 = c("39f77a7ffddcd30ac5b5d9e7dd13cf87",
-                            "447f69b6e5e6eaddbccf06de05f6ca36"),
-      no_active_n1 = c("93c512b5e04a36378ee8ac05d3d2bd7e",
-                       "3830d7d736d32f7dd238f6c2f12e35c1")
+      full_n1 = c("5644b1840dacf952fe457e9d01013cc0",
+                  "a511dd5df188a5c124ff634d09ec1c83"),
+      full_n3 = c("a55e9b4a1eed922c66e6ca554c2ea565",
+                  "63c432570f4fc30fd8f005972e906ad3"),
+      no_reinsurance_n1 = c("dee2fdd5fbef629daf583c97c4553d78",
+                            "a511dd5df188a5c124ff634d09ec1c83"),
+      no_reinsurance_n3 = c("efe3faad002f9511b331890a8b6df98b",
+                            "63c432570f4fc30fd8f005972e906ad3"),
+      no_active_n1 = c("3089bd1fe2c01140c90198ade403927b",
+                       "4b30cddcd894357e6b9d11304fb060c0")
    )
    cases <- list(
       full_n1 = call_sicr(full_args, 1L),
@@ -89,9 +82,9 @@ test_that("restricted layer sums keep results and seeds bit-identical", {
                                                    "Active_annuities_payments",
                                                    "Future_annuities_payments"),
                                        seed = 12345, progress = FALSE)))
-   expect_identical(.layer_md5(series), "f1e82f54a322f6fd26ce3a164908d1c4",
+   expect_identical(.golden_md5(series), "aa6a7c24c46e4574eea534ecf05966c2",
                     info = "series_n3 output")
-   expect_identical(.layer_md5(.Random.seed), "7f0e75df54c5f8d2d5b919b43de5fe0e",
+   expect_identical(.golden_md5(.Random.seed), "65983e54ad95cb788a2d9ef623ae8a8a",
                     info = "series_n3 seed")
 
    set.seed(999)
