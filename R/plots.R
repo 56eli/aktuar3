@@ -300,6 +300,20 @@ plot_reserve_vs_be <- function(large_claims_list,
 }
 
 
+# Shared colour palette for the plot overviews.
+.sicr_palette <- c("#404040",
+                   "#595959",
+                   "#02235F",
+                   "#03358E",
+                   "#0446BE",
+                   "#4586FB",
+                   "#83AEFC",
+                   "#C1D7FE",
+                   "#7F7F7F",
+                   "#BFBFBF",
+                   "#D9D9D9")
+
+
 #' Generates plots to compare best estimates with reserves on a single claim basis
 #'
 #' @description
@@ -364,18 +378,8 @@ plot_reserve_vs_be_per_claim <- function(last_orig_year,
                                          mortality = NULL,
                                          n = 100) {
 
-   # define color palette
-   palette <- c(rgb(64, 64, 64, maxColorValue = 255),
-                rgb(89, 89, 89, maxColorValue = 255),
-                rgb(2, 35, 95, maxColorValue = 255),
-                rgb(3, 53, 142, maxColorValue = 255),
-                rgb(4, 70, 190, maxColorValue = 255),
-                rgb(69, 134, 251, maxColorValue = 255),
-                rgb(131, 174, 252, maxColorValue = 255),
-                rgb(193, 215, 254, maxColorValue = 255),
-                rgb(127, 127, 127, maxColorValue = 255),
-                rgb(191, 191, 191, maxColorValue = 255),
-                rgb(217, 217, 217, maxColorValue = 255))
+   # use the shared color palette
+   palette <- .sicr_palette
    # extract parameters from pools
    reserve_classes <- attr(pools, "reserve_classes")
    n_rc <- length(reserve_classes) + 1
@@ -577,18 +581,8 @@ plot_pools_overview <- function(pools,
     Development_year <- Observations <- Reserve_class <- Value <- Category <-
        Cl_reserve <- Exit_reserve_class <- NULL
 
-   # define color palette
-   palette <- c(rgb(64, 64, 64, maxColorValue = 255),
-                rgb(89, 89, 89, maxColorValue = 255),
-                rgb(2, 35, 95, maxColorValue = 255),
-                rgb(3, 53, 142, maxColorValue = 255),
-                rgb(4, 70, 190, maxColorValue = 255),
-                rgb(69, 134, 251, maxColorValue = 255),
-                rgb(131, 174, 252, maxColorValue = 255),
-                rgb(193, 215, 254, maxColorValue = 255),
-                rgb(127, 127, 127, maxColorValue = 255),
-                rgb(191, 191, 191, maxColorValue = 255),
-                rgb(217, 217, 217, maxColorValue = 255))
+   # use the shared color palette
+   palette <- .sicr_palette
 
    # extract parameters from pools
    reserve_classes <- attr(pools, "reserve_classes")
@@ -895,35 +889,13 @@ sicr_series <- function(n,
    cores <- .check_cores(cores)
 
    # check if columns contains only valid names
-   valid_column_names <- c("Gross_sum",
-                           "Reinsurance_sum",
-                           "Claim_payments",
-                           "Active_annuities_payments",
-                           "Future_annuities_payments",
-                           "Reinsurance_xl",
-                           "Reinsurance_quota_share",
-                           "Reserve_class",
-                           "Dev_year",
-                           "Future_annuities_index1",
-                           "Future_annuities_index2",
-                           "Future_annuities_index3",
-                           "Future_annuities_index4",
-                           "Future_annuities_index5",
-                           "Random_sampling_index")
-   if (!all(columns %in% valid_column_names)) {
+   if (!all(columns %in% .sicr_layer_names)) {
       stop("Invalid entry in columns, see sicr function help to find the names of the output matrices")
    }
 
    # the detailed layers (8 to 15) are only built if they are requested; otherwise detailed_export = FALSE
    # gives the same result array
-   detailed_column_names <- c("Reserve_class",
-                              "Dev_year",
-                              "Future_annuities_index1",
-                              "Future_annuities_index2",
-                              "Future_annuities_index3",
-                              "Future_annuities_index4",
-                              "Future_annuities_index5",
-                              "Random_sampling_index")
+   detailed_column_names <- .sicr_layer_names[8:15]
    needs_detailed_export <- any(columns %in% detailed_column_names)
 
    # Separate sicr() calls in the previous implementation would have used this
@@ -968,9 +940,6 @@ sicr_series <- function(n,
       condition_call = series_condition_call
    )
 
-   # result is allocated at the first realisation, once its dims are known
-   result <- NULL
-
    if (cores > 1L && n > 1L) {
       # contiguous chunks of realisations; the chunk with the last realisation also gives .Random.seed
       chunks <- split(seq_len(n), cut(seq_len(n), min(cores, n), labels = FALSE))
@@ -979,10 +948,9 @@ sicr_series <- function(n,
          flush.console()
       }
       chunk_results <- .parallel_lapply(chunks, .series_chunk, cores,
-                                        prepared = prepared, n = n, seed = seed, columns = columns,
+                                        prepared = prepared, seed = seed, columns = columns,
                                         drop_ibnr_claims = drop_ibnr_claims,
                                         needs_detailed_export = needs_detailed_export,
-                                        known_claims_count = NROW(large_claims_list),
                                         rng_kind = RNGkind())
       first <- chunk_results[[1]]$matrices
       result <- array(0, dim = c(dim(first)[1:2], n), dimnames = c(dimnames(first)[1:2], list(NULL)))
@@ -992,11 +960,21 @@ sicr_series <- function(n,
       assign(".Random.seed", chunk_results[[length(chunks)]]$random_seed, envir = globalenv())
       if (progress) {cat(" done\n")}
    } else {
+      # The per-realisation work runs inside one .sicr_simulate() call so its buffers are reused.
+      # This hook keeps the setup warning replay and progress line in the same order and text.
       start_time <- Sys.time() # set start time to predict remaining time
       progress_shown_at <- -Inf
-      for (realisation in 1:n) {
+      before_realisation <- function(realisation) {
+         if (realisation > 1L && length(prepared$warning_conditions) > 0L) {
+            # Separate sicr() calls would repeat setup warnings for every
+            # realisation; replay the original conditions to keep the previous
+            # warning sequence (including conditionCall).
+            for (warning_condition in prepared$warning_conditions) {
+               warning(warning_condition)
+            }
+         }
          if (progress && .progress_due(realisation, n, progress_shown_at)) {
-            progress_shown_at <- as.numeric(Sys.time())
+            progress_shown_at <<- as.numeric(Sys.time())
             duration <- Sys.time() - start_time
             cat("\r", # print progress
                 " ",
@@ -1012,21 +990,24 @@ sicr_series <- function(n,
                "          ",
                sep = "")
          }
-
-         sim_result <- .series_realisation(realisation, prepared, n, seed, columns, drop_ibnr_claims,
-                                           needs_detailed_export, NROW(large_claims_list))
-
-         # Write into a preallocated array: same values and dimnames as
-         # simplify2array() over a list of the n matrices, without the list
-         # and the final copy. Rows and columns are the same in every
-         # realisation (max_index is fixed; skip_ibnr only applies when IBNR
-         # rows are dropped).
-         if (realisation == 1L) {
-            result <- array(0, dim = c(dim(sim_result), n),
-                            dimnames = c(dimnames(sim_result), list(NULL)))
-         }
-         result[, , realisation] <- sim_result
+         invisible(NULL)
       }
+
+      result <- .sicr_simulate(prepared = prepared,
+                               n = n,
+                               seed = seed,
+                               progress = FALSE,
+                               summary = FALSE,
+                               detailed_export = needs_detailed_export,
+                               # IBNR rows are dropped below; skip simulating them
+                               # except in the last realisation, whose draws leave
+                               # .Random.seed where 1.1.1 leaves it (every
+                               # realisation reseeds, so only the last one counts).
+                               series = TRUE,
+                               drop_ibnr_claims = isTRUE(drop_ibnr_claims),
+                               # only the requested layers are summed
+                               series_layers = columns,
+                               before_realisation = before_realisation)
    }
 
    # attach attributes for latter usage
@@ -1039,61 +1020,34 @@ sicr_series <- function(n,
 }
 
 
-# one realisation of sicr_series(): the matrix of the requested layers
-.series_realisation <- function(realisation, prepared, n, seed, columns, drop_ibnr_claims,
-                                needs_detailed_export, known_claims_count) {
-   if (realisation > 1L && length(prepared$warning_conditions) > 0L) {
-      # Separate sicr() calls would repeat setup warnings for every
-      # realisation; replay the original conditions to keep the previous
-      # warning sequence (including conditionCall).
-      for (warning_condition in prepared$warning_conditions) {
-         warning(warning_condition)
-      }
-   }
-
-   # simulate
-   sim_result <-
-      .sicr_simulate(prepared = prepared,
-                     n = 1,
-                     seed = seed - 1 + realisation,
-                     progress = FALSE,
-                     summary = FALSE,
-                     detailed_export = needs_detailed_export,
-                     # IBNR rows are dropped below; skip simulating them
-                     # except in the last realisation, whose draws leave
-                     # .Random.seed where 1.1.1 leaves it (every
-                     # realisation reseeds, so only the last one counts).
-                     skip_ibnr = isTRUE(drop_ibnr_claims) &&
-                        realisation < n,
-                     # only the requested layers are summed below
-                     series_layers = columns)
-
-   # reduce to known claims if desired and reduce to desired matrices
-   max_index <- ifelse(drop_ibnr_claims,
-                       known_claims_count,
-                       NROW(sim_result))
-   .series_layer_sum(sim_result, max_index, columns)
-}
-
-
 # a chunk of sicr_series() realisations (runs on a worker): their matrices and the random state after the
 # last one
-.series_chunk <- function(realisations, prepared, n, seed, columns, drop_ibnr_claims,
-                          needs_detailed_export, known_claims_count, rng_kind) {
+.series_chunk <- function(realisations, prepared, seed, columns, drop_ibnr_claims,
+                          needs_detailed_export, rng_kind) {
    # a socket worker starts with the default generator; use the one of the main process
    if (!identical(RNGkind(), rng_kind)) {
       suppressWarnings(RNGkind(rng_kind[1], rng_kind[2], rng_kind[3]))
    }
-   matrices <- NULL
-   for (i in seq_along(realisations)) {
-      sim_result <- .series_realisation(realisations[i], prepared, n, seed, columns, drop_ibnr_claims,
-                                        needs_detailed_export, known_claims_count)
-      if (i == 1L) {
-         matrices <- array(0, dim = c(dim(sim_result), length(realisations)),
-                           dimnames = c(dimnames(sim_result), list(NULL)))
+   # replay setup warnings for the same global realisations as the serial loop
+   before_realisation <- function(realisation) {
+      if (realisations[1] - 1L + realisation > 1L &&
+          length(prepared$warning_conditions) > 0L) {
+         for (warning_condition in prepared$warning_conditions) {
+            warning(warning_condition)
+         }
       }
-      matrices[, , i] <- sim_result
+      invisible(NULL)
    }
+   matrices <- .sicr_simulate(prepared = prepared,
+                              n = length(realisations),
+                              seed = seed + realisations[1] - 1,
+                              progress = FALSE,
+                              summary = FALSE,
+                              detailed_export = needs_detailed_export,
+                              series = TRUE,
+                              drop_ibnr_claims = isTRUE(drop_ibnr_claims),
+                              series_layers = columns,
+                              before_realisation = before_realisation)
    list(matrices = matrices, random_seed = get(".Random.seed", envir = globalenv()))
 }
 
@@ -1970,6 +1924,12 @@ backtesting_multiyears <- function(sim_result_series_old,
 .series_layer_sum <- function(x, max_index, columns) {
    d <- dim(x)
    dn <- dimnames(x)
+   if (length(d) == 3L && is.double(x) && max_index >= 1L && max_index == d[1] &&
+       is.character(columns) && length(columns) > 1L &&
+       !is.null(dn) && identical(columns, dn[[3]])) {
+      # already only the requested rows and layers, in order: rowSums reads x directly
+      return(rowSums(x, dims = 2))
+   }
    layer <- if (is.character(columns) && length(columns) == 1L) match(columns, dn[[3]]) else NA
    if (length(d) != 3L || is.na(layer) || !is.double(x) || max_index > d[1] || max_index < 1) {
       return(rowSums(x[1:max_index, , columns, drop = FALSE], dims = 2))

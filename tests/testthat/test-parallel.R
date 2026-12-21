@@ -86,12 +86,20 @@ test_that("sicr with several cores converges to the serial result", {
 })
 
 test_that("sicr_series gives the same realisations and seed for any number of cores", {
-   one_core <- with_random_seed(run_series(7))
-   two_cores <- with_random_seed(run_series(7, cores = 2))
-   expect_identical(two_cores, one_core)
-   with_options(list(sicr.parallel_type = "PSOCK"), {
-      expect_identical(with_random_seed(run_series(7, cores = 3)), one_core)
-   })
+   for (drop_ibnr_claims in c(TRUE, FALSE)) {
+      set.seed(11)
+      one_core <- with_random_seed(run_series(7, drop_ibnr_claims = drop_ibnr_claims))
+      set.seed(11)
+      two_cores <- with_random_seed(run_series(7, cores = 2,
+                                               drop_ibnr_claims = drop_ibnr_claims))
+      expect_identical(two_cores, one_core)
+      with_options(list(sicr.parallel_type = "PSOCK"), {
+         set.seed(11)
+         expect_identical(with_random_seed(run_series(7, cores = 3,
+                                                      drop_ibnr_claims = drop_ibnr_claims)),
+                          one_core)
+      })
+   }
 })
 
 test_that("invalid cores stop", {

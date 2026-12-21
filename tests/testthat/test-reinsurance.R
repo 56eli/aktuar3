@@ -395,3 +395,73 @@ test_that("xl_cashflow keeps the 1.1.1 dimnames when names are NULL", {
                      output = "future"))),
       list(rows, NULL))
 })
+
+test_that("xl_cashflow used_columns branches match the old result", {
+   history_tiny <- matrix(c(100, 0, 0, 100), nrow = 2, byrow = TRUE)
+   colnames(history_tiny) <- c(2020, 2021)
+   claims_tiny <- data.frame(Claim_id = c("a", "b"), Origin_year = c(2020, 2020),
+                             Exit_reserve_class = 1, Dev_year_since_large = 1,
+                             Dev_year_of_growing_large = 1, Large_since = 2020,
+                             Cl_reserve = 1)
+   reinsurance_tiny <- data.frame(Origin_year = 2020, Priority = 0, Limit = 1e9,
+                                  Base_year = 0, Margin_type = "none", Margin = 0,
+                                  Quota_share = 0)
+   xl_indices_tiny <- matrix(1, nrow = 2, ncol = 2 + 4)
+   call_tiny <- function(future, used, narrow = TRUE) {
+      sicr:::.xl_cashflow_internal(future, claims_tiny, history_tiny,
+                                   reinsurance_tiny, xl_indices_tiny,
+                                   output = "future", used_columns = used,
+                                   narrow = narrow)
+   }
+   future_tiny <- matrix(c(100, 50, 200, 0, 0, 0, 0, 0), nrow = 2)
+   expected_full <- structure(c(100, 50, 200, 0, 0, 0, 0, 0), dim = c(2L, 4L),
+                              dimnames = list(NULL, rep("", 4)))
+   expected_two <- structure(c(100, 50, 200, 0), dim = c(2L, 2L),
+                             dimnames = list(NULL, rep("", 2)))
+   expect_identical(call_tiny(future_tiny, NULL), expected_full)
+   expect_identical(call_tiny(future_tiny, 2L), expected_two)
+   expect_identical(call_tiny(future_tiny, 4L), expected_full)
+
+   future_col1 <- matrix(c(100, 50, 0, 0, 0, 0, 0, 0), nrow = 2)
+   expect_identical(call_tiny(future_col1, 1L),
+                    structure(c(100, 50), dim = c(2L, 1L),
+                              dimnames = list(NULL, "")))
+   # narrow = FALSE always returns the full width, whether the prefix is copied or scanned in place
+   expect_identical(call_tiny(future_tiny, 2L, narrow = FALSE), expected_full)
+   expect_identical(call_tiny(future_tiny, NULL, narrow = FALSE), expected_full)
+   expect_identical(call_tiny(future_col1, 1L, narrow = FALSE),
+                    structure(c(100, 50, 0, 0, 0, 0, 0, 0), dim = c(2L, 4L),
+                              dimnames = list(NULL, rep("", 4))))
+
+   future_zero_tiny <- matrix(0, nrow = 2, ncol = 4)
+   for (used in list(NULL, 1L, 2L, 4L)) {
+      width <- if (is.null(used)) 4L else used
+      expect_identical(
+         call_tiny(future_zero_tiny, used),
+         matrix(0, nrow = 2, ncol = width,
+                dimnames = list(NULL, rep("", width))))
+   }
+
+   future_inf <- future_tiny
+   future_inf[1, 1] <- Inf
+   future_na <- future_tiny
+   future_na[2, 1] <- NA
+   future_inf2 <- future_tiny
+   future_inf2[1, 2] <- Inf
+   future_na2 <- future_tiny
+   future_na2[2, 2] <- NA
+   for (used in list(NULL, 2L, 4L)) {
+      expect_error(call_tiny(future_inf, used),
+                   "future_payments must contain finite values", fixed = TRUE)
+      expect_error(call_tiny(future_na, used),
+                   "future_payments must contain finite values", fixed = TRUE)
+      expect_error(call_tiny(future_inf2, used),
+                   "future_payments must contain finite values", fixed = TRUE)
+      expect_error(call_tiny(future_na2, used),
+                   "future_payments must contain finite values", fixed = TRUE)
+   }
+   future_inf1 <- future_col1
+   future_inf1[1, 1] <- Inf
+   expect_error(call_tiny(future_inf1, 1L),
+                "future_payments must contain finite values", fixed = TRUE)
+})

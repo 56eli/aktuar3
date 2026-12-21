@@ -27,8 +27,8 @@
 #'
 roll_out_single_claim <- function(reserve, years = 1, type = "linear", external_pattern = NULL) {
    if (!type %in% c("linear", "constant", "external")) {
-      art <- "linear"
-      warning("The parameter 'type' must be 'linear', 'constant' or 'external', will be set to 'lineaer'.")
+      warning("The parameter 'type' must be 'linear', 'constant' or 'external', will be set to 'linear'.")
+      type <- "linear"
    }
 
    rolled_out_reserve <- rep(0, 250)
@@ -48,12 +48,14 @@ roll_out_single_claim <- function(reserve, years = 1, type = "linear", external_
       }
    }
 
-   if (type == "linear") {
+   if (type %in% c("linear", "constant")) {
       if (!years %in% 1:250) {
          warning("Parameter 'years' must be an integer between 1 and 250, will be set to 1 here.")
          years <- 1
       }
+   }
 
+   if (type == "linear") {
       rolled_out_reserve[1:years] <-
          reserve *
          ((years:1) / years) /
@@ -61,10 +63,6 @@ roll_out_single_claim <- function(reserve, years = 1, type = "linear", external_
    }
 
    if (type == "constant") {
-      if (!years %in% 1:250) {
-         warning("Parameter 'years' must be an integer between 1 and 250, will be set to 1 here.")
-         years <- 1
-      }
       rolled_out_reserve[1:years] <- reserve/years
    }
 

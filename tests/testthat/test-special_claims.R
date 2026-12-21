@@ -213,3 +213,10 @@ test_that("compute_special_claims reuses annuity rows across multiple claims", {
       indices = indices_xmpl))
    expect_identical(.Random.seed, random_state)
 })
+
+test_that("roll_out_single_claim falls back to linear for an unknown type", {
+   expect_warning(unknown <- roll_out_single_claim(1000, years = 4, type = "unknown"),
+                  "will be set to 'linear'")
+   expect_identical(unknown, roll_out_single_claim(1000, years = 4, type = "linear"))
+   expect_equal(sum(unknown), 1000)
+})
