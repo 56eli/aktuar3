@@ -935,15 +935,12 @@ sicr_series <- function(n,
       condition_call = series_condition_call
    )
 
-   # result is allocated at the first realisation, once its dims are known
-   result <- NULL
-
+   # The per-realisation work runs inside one .sicr_simulate() call so its buffers are reused.
+   # This hook keeps the setup warning replay and progress line in the same order and text.
    start_time <- Sys.time() # set start time to predict remaining time
    progress_shown_at <- -Inf
-   iteration <- 0L
-   for (realisation in 1:n) {
-      iteration <- iteration + 1L
-      if (iteration > 1L && length(prepared$warning_conditions) > 0L) {
+   before_realisation <- function(realisation) {
+      if (realisation > 1L && length(prepared$warning_conditions) > 0L) {
          # Separate sicr() calls would repeat setup warnings for every
          # realisation; replay the original conditions to keep the previous
          # warning sequence (including conditionCall).
@@ -952,7 +949,7 @@ sicr_series <- function(n,
          }
       }
       if (progress && .progress_due(realisation, n, progress_shown_at)) {
-         progress_shown_at <- as.numeric(Sys.time())
+         progress_shown_at <<- as.numeric(Sys.time())
          duration <- Sys.time() - start_time
          cat("\r", # print progress
              " ",
@@ -968,41 +965,24 @@ sicr_series <- function(n,
             "          ",
             sep = "")
       }
-
-      # simulate
-      sim_result <-
-         .sicr_simulate(prepared = prepared,
-                        n = 1,
-                        seed = seed - 1 + realisation,
-                        progress = FALSE,
-                        summary = FALSE,
-                        detailed_export = needs_detailed_export,
-                        # IBNR rows are dropped below; skip simulating them
-                        # except in the last realisation, whose draws leave
-                        # .Random.seed where 1.1.1 leaves it (every
-                        # realisation reseeds, so only the last one counts).
-                        skip_ibnr = isTRUE(drop_ibnr_claims) &&
-                           realisation < n,
-                        # only the requested layers are summed below
-                        series_layers = columns)
-
-      # reduce to known claims if desired and reduce to desired matrices
-      max_index <- ifelse(drop_ibnr_claims,
-                          NROW(large_claims_list),
-                          NROW(sim_result))
-      sim_result <- .series_layer_sum(sim_result, max_index, columns)
-
-      # Write into a preallocated array: same values and dimnames as
-      # simplify2array() over a list of the n matrices, without the list
-      # and the final copy. Rows and columns are the same in every
-      # realisation (max_index is fixed; skip_ibnr only applies when IBNR
-      # rows are dropped).
-      if (realisation == 1L) {
-         result <- array(0, dim = c(dim(sim_result), n),
-                         dimnames = c(dimnames(sim_result), list(NULL)))
-      }
-      result[, , realisation] <- sim_result
+      invisible(NULL)
    }
+
+   result <- .sicr_simulate(prepared = prepared,
+                            n = n,
+                            seed = seed,
+                            progress = FALSE,
+                            summary = FALSE,
+                            detailed_export = needs_detailed_export,
+                            # IBNR rows are dropped below; skip simulating them
+                            # except in the last realisation, whose draws leave
+                            # .Random.seed where 1.1.1 leaves it (every
+                            # realisation reseeds, so only the last one counts).
+                            series = TRUE,
+                            drop_ibnr_claims = isTRUE(drop_ibnr_claims),
+                            # only the requested layers are summed
+                            series_layers = columns,
+                            before_realisation = before_realisation)
 
    # attach attributes for latter usage
    attr(result, "last_orig_year") <- last_orig_year
@@ -1886,6 +1866,12 @@ backtesting_multiyears <- function(sim_result_series_old,
 .series_layer_sum <- function(x, max_index, columns) {
    d <- dim(x)
    dn <- dimnames(x)
+   if (length(d) == 3L && is.double(x) && max_index >= 1L && max_index == d[1] &&
+       is.character(columns) && length(columns) > 1L &&
+       !is.null(dn) && identical(columns, dn[[3]])) {
+      # already only the requested rows and layers, in order: rowSums reads x directly
+      return(rowSums(x, dims = 2))
+   }
    layer <- if (is.character(columns) && length(columns) == 1L) match(columns, dn[[3]]) else NA
    if (length(d) != 3L || is.na(layer) || !is.double(x) || max_index > d[1] || max_index < 1) {
       return(rowSums(x[1:max_index, , columns, drop = FALSE], dims = 2))

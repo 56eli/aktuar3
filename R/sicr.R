@@ -469,7 +469,8 @@ sicr <- function(n,
 }
 
 .sicr_simulate <- function(prepared, n, seed, progress, summary, detailed_export,
-                           skip_ibnr = FALSE, series_layers = NULL) {
+                           skip_ibnr = FALSE, series_layers = NULL, series = FALSE,
+                           drop_ibnr_claims = FALSE, before_realisation = NULL) {
    claims_count <- prepared$claims_count
    used_columns <- prepared$used_columns
    used_col_seq <- prepared$used_col_seq
@@ -478,9 +479,8 @@ sicr <- function(n,
    include_reinsurance <- prepared$include_reinsurance
    include_ibnr <- prepared$include_ibnr
    ibnr_count <- prepared$ibnr_count
-   # skip_ibnr (internal, sicr_series with drop_ibnr_claims = TRUE): the
-   # caller discards the IBNR rows. IBNR draws come last in a realisation, so
-   # the known-claim rows are unchanged; only the RNG state at exit differs.
+   # skip_ibnr (old per-realisation series loop): the caller discards the IBNR rows. IBNR draws come
+   # last in a realisation, so the known-claim rows are unchanged; only the RNG state at exit differs.
    if (isTRUE(skip_ibnr)) {
       include_ibnr <- FALSE
       ibnr_count <- 0
@@ -498,7 +498,7 @@ sicr <- function(n,
    collect_totals <- isTRUE(summary)
    # the xl sum is kept narrow (used_columns) only from n > 1 on: at n = 1 (sicr_series calls n = 1 per
    # realisation) widening to 250 columns at the end costs more than the narrow sum saves (measured, PR #30)
-   narrow_xl <- n > 1
+   narrow_xl <- !series && n > 1
 
 
    ##### ---------- INITIATE ADDITIONAL FUNCTIONS ---------- #####
@@ -657,11 +657,13 @@ sicr <- function(n,
    ##### ---------- INITIATE NECESSARY OBJECTS ---------- #####
 
    # ----- objects computed once for all realisations -----
-   active_plan <- if (include_active_annuities) {
+   # in series mode active_plan and ibnr_meta are built lazily on first use, so setup errors
+   # appear after the first progress line and before the seed changes, as in separate calls
+   active_plan <- if (!series && include_active_annuities) {
       .active_rollout_plan(prepared$active_annuities_payments, prepared$active_annuities_probabilities,
                            prepared$active_annuities, prepared$large_claims_list)
    } else NULL
-   ibnr_meta <- if (include_ibnr) .sicr_ibnr_meta(prepared) else NULL
+   ibnr_meta <- if (!series && include_ibnr) .sicr_ibnr_meta(prepared) else NULL
    # rows without an active annuity stay 0 from the initialisation
    active_realisation <- if (include_active_annuities) {
       matrix(0, nrow = claims_count, ncol = used_columns)
@@ -681,22 +683,24 @@ sicr <- function(n,
    } else NULL
 
    # ----- objects to save sums over realisations -----
-   gross_accum <- matrix(0, nrow = claims_count, ncol = used_columns)
    # without annuity layers the gross sum is the claim sum: it is accumulated once and copied after the loop
    claim_is_gross <- !include_active_annuities && !include_future_annuities
-   claim_accum <- if (claim_is_gross) NULL else matrix(0, nrow = claims_count, ncol = used_columns)
-   active_accum <- if (include_active_annuities) {
-      matrix(0, nrow = claims_count, ncol = used_columns)
-   } else NULL
-   future_accum <- if (include_future_annuities) {
-      matrix(0, nrow = claims_count, ncol = used_columns)
-   } else NULL
-   reinsurance_xl_array <- array(data = 0,
-                                 dim = c(claims_count,
-                                         if (narrow_xl) min(used_columns, 250L) else 250L))
-   if (include_ibnr) {
-      ibnr_array <- ibnr_reinsurance_xl_array <- array(data = 0,
-                                                       dim = c(ibnr_count, 250))}
+   if (!series) {
+      gross_accum <- matrix(0, nrow = claims_count, ncol = used_columns)
+      claim_accum <- if (claim_is_gross) NULL else matrix(0, nrow = claims_count, ncol = used_columns)
+      active_accum <- if (include_active_annuities) {
+         matrix(0, nrow = claims_count, ncol = used_columns)
+      } else NULL
+      future_accum <- if (include_future_annuities) {
+         matrix(0, nrow = claims_count, ncol = used_columns)
+      } else NULL
+      reinsurance_xl_array <- array(data = 0,
+                                    dim = c(claims_count,
+                                            if (narrow_xl) min(used_columns, 250L) else 250L))
+      if (include_ibnr) {
+         ibnr_array <- ibnr_reinsurance_xl_array <- array(data = 0,
+                                                          dim = c(ibnr_count, 250))}
+   }
    if (detailed_export) {
       detailed_cols <- min(250L, tail_years_count + 1L)
       reserve_class_accum <- matrix(0, nrow = claims_count, ncol = detailed_cols)
@@ -707,11 +711,49 @@ sicr <- function(n,
          matrix(0, nrow = claims_count, ncol = detailed_cols)
    }
 
+   if (series) {
+      # one allocation for the whole series: the scratch array has only the requested layers,
+      # and result[ , , r] receives the same sum .series_layer_sum would produce
+      plan <- .sicr_layer_plan(detailed_export, series_layers)
+      series_slot <- plan$slot
+      output_layers <- plan$output_layers
+      max_index <- claims_count +
+         if (!isTRUE(drop_ibnr_claims) && include_ibnr) ibnr_count else 0L
+      first_include_ibnr <- include_ibnr && !(isTRUE(drop_ibnr_claims) && n > 1L)
+      result_rows <- c(prepared$large_claims_list$Claim_id,
+                       if (first_include_ibnr) paste0("IBNR", 1:ibnr_count) else NULL)
+      result_rows <- result_rows[seq_len(max_index)]
+      result_cols <- (prepared$last_orig_year + 1):(prepared$last_orig_year + 250)
+      result <- array(data = 0, dim = c(max_index, 250, n),
+                      dimnames = list(result_rows, result_cols, NULL))
+      series_writer <- .sicr_output_writer(
+         dim = c(max_index, 250, length(output_layers)),
+         dimnames = list(result_rows, result_cols, output_layers),
+         prepared = prepared, detailed_export = detailed_export, slot = series_slot)
+      need_known_quota <- include_reinsurance &&
+         (!is.na(series_slot[7]) || !is.na(series_slot[2]))
+      need_gross_mean <- !is.na(series_slot[1]) || need_known_quota
+      need_gross_used_base <- need_gross_mean || needs_xl
+      need_claim_mean <- !is.na(series_slot[3])
+      need_active_mean <- include_active_annuities && !is.na(series_slot[4])
+      need_future_mean <- include_future_annuities && !is.na(series_slot[5])
+      need_reserve_class_mean <- detailed_export && !is.na(series_slot[8])
+      need_dev_year_mean <- detailed_export && !is.na(series_slot[9])
+      need_future_indices_mean <- detailed_export && tail_years_count > 0L &&
+         any(!is.na(series_slot[10:14]))
+      need_random_mean <- detailed_export && !is.na(series_slot[15])
+      ibnr_rows_written <- !isTRUE(drop_ibnr_claims) && include_ibnr
+      need_ibnr_mean <- ibnr_rows_written &&
+         (!is.na(series_slot[1]) || need_known_quota)
+      need_ibnr_xl_mean <- ibnr_rows_written && include_reinsurance &&
+         (!is.na(series_slot[6]) || !is.na(series_slot[2]))
+   } else {
+      set.seed(seed)
+   }
+
    # ----- results vector to calculate standard error and confidence interval -----
    gross_results <- numeric(n)
    reinsurance_results <- numeric(n)
-
-   set.seed(seed)
 
 
    # ----- progress bar and time stop -----
@@ -722,8 +764,36 @@ sicr <- function(n,
    ##### ---------- SAMPLING ---------- #####
    # The steps draw in the order known claims, active annuities, future annuities, ibnr.
    for (realisation in seq(n)) {
-      # show progress bar
-      if (progress && .progress_due(realisation, n, progress_shown_at)) {
+      if (series) {
+         if (!is.null(before_realisation)) before_realisation(realisation)
+         if (include_active_annuities && is.null(active_plan)) {
+            active_plan <- .active_rollout_plan(
+               prepared$active_annuities_payments, prepared$active_annuities_probabilities,
+               prepared$active_annuities, prepared$large_claims_list)
+         }
+      }
+      # in series mode drop_ibnr skips IBNR draws except in the last realisation, whose draws leave
+      # .Random.seed where the old separate calls left it
+      do_ibnr <- include_ibnr &&
+         !(series && isTRUE(drop_ibnr_claims) && realisation < n)
+      ibnr_count_r <- if (do_ibnr) ibnr_count else 0L
+      needs_gross_full_r <- needs_xl || do_ibnr
+      if (series) {
+         if (do_ibnr && is.null(ibnr_meta)) {
+            ibnr_meta <- .sicr_ibnr_meta(prepared)
+         }
+         # each series realisation is a separate n = 1 seed stream
+         set.seed(seed - 1 + realisation)
+         if (realisation > 1L && detailed_export) {
+            # detailed buffers are accumulated in sample_known_claims; start them at zero again
+            reserve_class_accum[] <- 0
+            dev_year_accum[] <- 0
+            future_annuities_indices_accum[] <- 0
+            random_sampling_index_accum[] <- 0
+         }
+      }
+      # show progress bar (series progress runs before the simulation step in the callback)
+      if (!series && progress && .progress_due(realisation, n, progress_shown_at)) {
          progress_shown_at <- as.numeric(Sys.time())
          progress_percentage <- realisation / n * 100
          duration <- Sys.time() - start_time
@@ -749,26 +819,30 @@ sicr <- function(n,
 
       # sum up claims' and annuities' payments (same order of addition; missing layers are skipped
       # instead of adding 0)
-      gross_used <- if (include_active_annuities) {
-         claim_realisation + active_realisation
-      } else claim_realisation
-      if (include_future_annuities) {
-         gross_used <- gross_used + future_realisation
-      }
-      if (needs_gross_full) {
-         gross_realisation[, used_col_seq] <- gross_used
+      if (!series || need_gross_used_base || do_ibnr) {
+         gross_used <- if (include_active_annuities) {
+            claim_realisation + active_realisation
+         } else claim_realisation
+         if (include_future_annuities) {
+            gross_used <- gross_used + future_realisation
+         }
+         if (needs_gross_full_r) {
+            gross_realisation[, used_col_seq] <- gross_used
+         }
       }
 
       # add result to accumulators
-      gross_accum <- gross_accum + gross_used
-      if (!claim_is_gross) {
-         claim_accum <- claim_accum + claim_realisation
-      }
-      if (include_active_annuities) {
-         active_accum <- active_accum + active_realisation
-      }
-      if (include_future_annuities) {
-         future_accum <- future_accum + future_realisation
+      if (!series) {
+         gross_accum <- gross_accum + gross_used
+         if (!claim_is_gross) {
+            claim_accum <- claim_accum + claim_realisation
+         }
+         if (include_active_annuities) {
+            active_accum <- active_accum + active_realisation
+         }
+         if (include_future_annuities) {
+            future_accum <- future_accum + future_realisation
+         }
       }
 
       # predict reinsurance xl share
@@ -783,27 +857,55 @@ sicr <- function(n,
                                   xl_state = prepared$xl_state,
                                   used_columns = used_columns,
                                   narrow = narrow_xl)
-         reinsurance_xl_array <- reinsurance_xl_array + reinsurance_xl_realisation
+         if (!series) {
+            reinsurance_xl_array <- reinsurance_xl_array + reinsurance_xl_realisation
+         }
       }
 
       # predict ibnr
-      if (include_ibnr) {
+      if (do_ibnr) {
          ibnr_realisation <- .sicr_sample_ibnr(prepared, ibnr_meta, gross_realisation)
-         ibnr_array <- ibnr_array + ibnr_realisation[[1]]
-         if (include_reinsurance) {ibnr_reinsurance_xl_array <- ibnr_reinsurance_xl_array + ibnr_realisation[[2]]}
+         if (!series) {
+            ibnr_array <- ibnr_array + ibnr_realisation[[1]]
+            if (include_reinsurance) {ibnr_reinsurance_xl_array <- ibnr_reinsurance_xl_array + ibnr_realisation[[2]]}
+         }
       }
 
       # add results to vectors for confidence intervals (only the summary reads them)
       if (collect_totals) {
          gross_results[realisation] <-
             .matrix_total(gross_used) +
-            if (include_ibnr) {.matrix_total(ibnr_realisation[[1]])} else {0}
+            if (do_ibnr) {.matrix_total(ibnr_realisation[[1]])} else {0}
          if (needs_xl) {
             reinsurance_results[realisation] <-
                .matrix_total(reinsurance_xl_realisation) +
-               if (include_ibnr) {.matrix_total(ibnr_realisation[[2]])} else {0}}
+               if (do_ibnr) {.matrix_total(ibnr_realisation[[2]])} else {0}}
+      }
+
+      if (series) {
+         # build only the layers the series asks for, with the same 0 + x and / 1 steps as n = 1
+         means <- list()
+         if (need_gross_mean) means$gross <- (0 + gross_used) / 1
+         if (need_claim_mean) means$claim <- (0 + claim_realisation) / 1
+         if (need_active_mean) means$active <- (0 + active_realisation) / 1
+         if (need_future_mean) means$future <- (0 + future_realisation) / 1
+         if (need_reserve_class_mean) means$reserve_class <- reserve_class_accum / 1
+         if (need_dev_year_mean) means$dev_year <- dev_year_accum / 1
+         if (need_future_indices_mean) {
+            means$future_annuities_indices <- future_annuities_indices_accum / 1
+         }
+         if (need_random_mean) means$random_index <- random_sampling_index_accum / 1
+         if (needs_xl) means$xl <- (0 + reinsurance_xl_realisation) / 1
+         if (need_ibnr_mean) means$ibnr <- (0 + ibnr_realisation[[1]]) / 1
+         if (need_ibnr_xl_mean) means$ibnr_xl <- (0 + ibnr_realisation[[2]]) / 1
+         series_writer$fill(means, do_ibnr, ibnr_count_r)
+         result[, , realisation] <- .series_layer_sum(series_writer$get(), max_index, series_layers)
       }
    } ##### ----- END OF SAMPLING ----- #####
+
+   if (series) {
+      return(result)
+   }
 
 
    # calculate mean over all realisations
@@ -1004,13 +1106,7 @@ sicr <- function(n,
 
 
 # The output array of sicr() from the means over all realisations.
-.sicr_build_output <- function(prepared, means, include_ibnr, ibnr_count, detailed_export,
-                               series_layers) {
-   claims_count <- prepared$claims_count
-   used_col_seq <- prepared$used_col_seq
-   include_reinsurance <- prepared$include_reinsurance
-   last_orig_year <- prepared$last_orig_year
-
+.sicr_layer_plan <- function(detailed_export, series_layers) {
    output_dim <- if (detailed_export) 15L else 7L
    # series_layers (internal, sicr_series): build only these layers, because
    # the caller sums them and discards the rest. slot[k] is layer k's place in
@@ -1020,81 +1116,114 @@ sicr <- function(n,
    } else {
       unique(series_layers)
    }
-   slot <- match(.sicr_layer_names, output_layers)
-   output <- array(data = 0,
-                   dim = c(claims_count + ibnr_count,
-                           250,
-                           length(output_layers)),
-                   dimnames = list(c(prepared$large_claims_list$Claim_id,
-                                     if(include_ibnr) {paste0("IBNR", 1:ibnr_count)} else {c()}),
-                                   (last_orig_year + 1):(last_orig_year + 250),
-                                   output_layers))
+   list(output_layers = output_layers,
+        slot = match(.sicr_layer_names, output_layers))
+}
 
-   # Output is an array containing the following matrices:
-   #  1. gross sum
-   #  2. reinsurance sum
-   #  3. claim payments
-   #  4. active annuities' payments
-   #  5. future annuities' payments
-   #  6. reinsurance xl
-   #  7. reinsurance quota share
-   # from here on the arrays are only returned if detailled output has been chosen
-   #  8. reserve classes
-   #  9. development years
-   #  10. future annuities indices 1
-   #  11. future annuities indices 2
-   #  12. future annuities indices 3
-   #  13. future annuities indices 4
-   #  14. future annuities indices 5
-   #  15. random index of the sample matrix
 
-   #  Each matrix has one row per active claim and below that one row per expected ibnr claim named IBNR1...IBNRn
-   #  Each matrix has 250 columns for future years
-   if (!is.na(slot[1])) {output[1:claims_count, used_col_seq, slot[1]] <- means$gross}
-   if (!is.na(slot[3])) {output[1:claims_count, used_col_seq, slot[3]] <- means$claim}
-   if (prepared$include_active_annuities) {
-      if (!is.na(slot[4])) {output[1:claims_count, used_col_seq, slot[4]] <- means$active}
-   }
-   if (prepared$include_future_annuities) {
-      if (!is.na(slot[5])) {output[1:claims_count, used_col_seq, slot[5]] <- means$future}
-   }
-   if (detailed_export) {
-      tail_years_count <- as.integer(prepared$end_of_tail)
-      detailed_col_seq <- seq_len(ncol(means$reserve_class))
-      if (!is.na(slot[8])) {output[1:claims_count, detailed_col_seq, slot[8]] <- means$reserve_class}
-      if (!is.na(slot[9])) {output[1:claims_count, detailed_col_seq, slot[9]] <- means$dev_year}
-      if (tail_years_count > 0L) {
-         tail_cols <- seq_len(tail_years_count)
-         for (layer in 1:5) {
-            if (!is.na(slot[9L + layer])) {
-               output[1:claims_count, tail_cols, slot[9L + layer]] <-
-                  means$future_annuities_indices[
-                     , (layer - 1L) * tail_years_count + tail_cols,
-                     drop = FALSE]
+.sicr_build_output <- function(prepared, means, include_ibnr, ibnr_count, detailed_export,
+                               series_layers) {
+   claims_count <- prepared$claims_count
+   last_orig_year <- prepared$last_orig_year
+   plan <- .sicr_layer_plan(detailed_export, series_layers)
+   output_layers <- plan$output_layers
+   writer <- .sicr_output_writer(
+      dim = c(claims_count + ibnr_count, 250, length(output_layers)),
+      dimnames = list(c(prepared$large_claims_list$Claim_id,
+                        if(include_ibnr) {paste0("IBNR", 1:ibnr_count)} else {c()}),
+                      (last_orig_year + 1):(last_orig_year + 250),
+                      output_layers),
+      prepared = prepared, detailed_export = detailed_export, slot = plan$slot)
+   writer$fill(means, include_ibnr, ibnr_count)
+   writer$get()
+}
+
+
+# Fills the requested output layers. The writer owns the result array and writes into it with <<-,
+# so a reusable series scratch array is updated in place instead of being copied on every realisation.
+# Output is an array containing the following matrices:
+#  1. gross sum
+#  2. reinsurance sum
+#  3. claim payments
+#  4. active annuities' payments
+#  5. future annuities' payments
+#  6. reinsurance xl
+#  7. reinsurance quota share
+# from here on the arrays are only returned if detailled output has been chosen
+#  8. reserve classes
+#  9. development years
+#  10. future annuities indices 1
+#  11. future annuities indices 2
+#  12. future annuities indices 3
+#  13. future annuities indices 4
+#  14. future annuities indices 5
+#  15. random index of the sample matrix
+#  Each matrix has one row per active claim and below that one row per expected ibnr claim named IBNR1...IBNRn
+#  Each matrix has 250 columns for future years
+.sicr_output_writer <- function(dim, dimnames, prepared, detailed_export, slot) {
+   output <- array(data = 0, dim = dim, dimnames = dimnames)
+   claims_count <- prepared$claims_count
+   used_col_seq <- prepared$used_col_seq
+   include_reinsurance <- prepared$include_reinsurance
+   tail_years_count <- as.integer(prepared$end_of_tail)
+   detailed_col_seq <- seq_len(min(250L, tail_years_count + 1L))
+
+   fill <- function(means, include_ibnr, ibnr_count) {
+      if (!is.na(slot[1])) {output[1:claims_count, used_col_seq, slot[1]] <<- means$gross}
+      if (!is.na(slot[3])) {output[1:claims_count, used_col_seq, slot[3]] <<- means$claim}
+      if (prepared$include_active_annuities) {
+         if (!is.na(slot[4])) {output[1:claims_count, used_col_seq, slot[4]] <<- means$active}
+      }
+      if (prepared$include_future_annuities) {
+         if (!is.na(slot[5])) {output[1:claims_count, used_col_seq, slot[5]] <<- means$future}
+      }
+      if (detailed_export) {
+         if (!is.na(slot[8])) {output[1:claims_count, detailed_col_seq, slot[8]] <<- means$reserve_class}
+         if (!is.na(slot[9])) {output[1:claims_count, detailed_col_seq, slot[9]] <<- means$dev_year}
+         if (tail_years_count > 0L) {
+            tail_cols <- seq_len(tail_years_count)
+            for (layer in 1:5) {
+               if (!is.na(slot[9L + layer])) {
+                  output[1:claims_count, tail_cols, slot[9L + layer]] <<-
+                     means$future_annuities_indices[
+                        , (layer - 1L) * tail_years_count + tail_cols,
+                        drop = FALSE]
+               }
+            }
+         }
+         if (!is.na(slot[15])) {output[1:claims_count, detailed_col_seq, slot[15]] <<- means$random_index}
+      }
+      if (include_ibnr) {
+         ibnr_rows <- if (dim[1] > claims_count) {
+            seq.int(claims_count + 1L, dim[1])
+         } else integer(0)
+         if (length(ibnr_rows) > 0L) {
+            if (!is.na(slot[1])) {output[ibnr_rows, , slot[1]] <<- means$ibnr}
+            if (include_reinsurance) {
+               if (!is.na(slot[6])) {output[ibnr_rows, , slot[6]] <<- means$ibnr_xl}
+               if (!is.na(slot[7]) || !is.na(slot[2])) {
+                  ibnr_quota <- means$ibnr * prepared$quota_share_ibnr
+                  if (!is.na(slot[7])) {output[ibnr_rows, , slot[7]] <<- ibnr_quota}
+                  if (!is.na(slot[2])) {output[ibnr_rows, , slot[2]] <<- means$ibnr_xl + ibnr_quota}
+               }
             }
          }
       }
-      if (!is.na(slot[15])) {output[1:claims_count, detailed_col_seq, slot[15]] <- means$random_index}
-   }
-   if (include_ibnr) {
-      ibnr_rows <- seq(claims_count + 1, claims_count + ibnr_count)
-      if (!is.na(slot[1])) {output[ibnr_rows, , slot[1]] <- means$ibnr}
       if (include_reinsurance) {
-         ibnr_quota <- means$ibnr * prepared$quota_share_ibnr
-         if (!is.na(slot[6])) {output[ibnr_rows, , slot[6]] <- means$ibnr_xl}
-         if (!is.na(slot[7])) {output[ibnr_rows, , slot[7]] <- ibnr_quota}
-         if (!is.na(slot[2])) {output[ibnr_rows, , slot[2]] <- means$ibnr_xl + ibnr_quota}
+         if (!is.na(slot[6])) {output[1:claims_count, , slot[6]] <<- means$xl}
+         if (!is.na(slot[7]) || !is.na(slot[2])) {
+            known_quota_used <- means$gross * prepared$quota_share_known
+            if (!is.na(slot[7])) {output[1:claims_count, used_col_seq, slot[7]] <<- known_quota_used}
+            if (!is.na(slot[2])) {
+               known_quota <- matrix(0, nrow = claims_count, ncol = 250)
+               known_quota[, used_col_seq] <- known_quota_used
+               output[1:claims_count, , slot[2]] <<- means$xl + known_quota
+            }
+         }
       }
+      invisible(NULL)
    }
-   if (include_reinsurance) {
-      if (!is.na(slot[6])) {output[1:claims_count, , slot[6]] <- means$xl}
-      known_quota_used <- means$gross * prepared$quota_share_known
-      if (!is.na(slot[7])) {output[1:claims_count, used_col_seq, slot[7]] <- known_quota_used}
-      known_quota <- matrix(0, nrow = claims_count, ncol = 250)
-      known_quota[, used_col_seq] <- known_quota_used
-      if (!is.na(slot[2])) {output[1:claims_count, , slot[2]] <- means$xl + known_quota}
-   }
-   output
+   list(fill = fill, get = function() output)
 }
 
 
