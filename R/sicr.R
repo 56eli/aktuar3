@@ -719,7 +719,7 @@ sicr <- function(n,
    # ----- buffers for one realisation -----
    claim_realisation <- matrix(0, nrow = claims_count, ncol = used_columns)
    # the detailed path keeps the full index matrix; the rollout only needs the sparse positives
-   future_annuities_indices <- if (detailed_export) {
+   future_annuities_indices <- if (needs_annuity_indices && detailed_export) {
       matrix(0, nrow = claims_count, ncol = 5L * tail_years_count)
    } else NULL
    future_annuities_sparse <- if (needs_annuity_indices && !detailed_export) {
