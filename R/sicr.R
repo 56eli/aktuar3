@@ -965,6 +965,24 @@ sicr <- function(n,
 }
 
 
+# Output layer names in output order, shared by sicr() and sicr_series().
+.sicr_layer_names <- c("Gross_sum",
+                       "Reinsurance_sum",
+                       "Claim_payments",
+                       "Active_annuities_payments",
+                       "Future_annuities_payments",
+                       "Reinsurance_xl",
+                       "Reinsurance_quota_share",
+                       "Reserve_class",
+                       "Dev_year",
+                       "Future_annuities_index1",
+                       "Future_annuities_index2",
+                       "Future_annuities_index3",
+                       "Future_annuities_index4",
+                       "Future_annuities_index5",
+                       "Random_sampling_index")
+
+
 # The output array of sicr() from the means over all realisations.
 .sicr_build_output <- function(prepared, means, include_ibnr, ibnr_count, detailed_export,
                                series_layers) {
@@ -973,31 +991,16 @@ sicr <- function(n,
    include_reinsurance <- prepared$include_reinsurance
    last_orig_year <- prepared$last_orig_year
 
-   layer_names <- c("Gross_sum",
-                    "Reinsurance_sum",
-                    "Claim_payments",
-                    "Active_annuities_payments",
-                    "Future_annuities_payments",
-                    "Reinsurance_xl",
-                    "Reinsurance_quota_share",
-                    "Reserve_class",
-                    "Dev_year",
-                    "Future_annuities_index1",
-                    "Future_annuities_index2",
-                    "Future_annuities_index3",
-                    "Future_annuities_index4",
-                    "Future_annuities_index5",
-                    "Random_sampling_index")
    output_dim <- if (detailed_export) 15L else 7L
    # series_layers (internal, sicr_series): build only these layers, because
    # the caller sums them and discards the rest. slot[k] is layer k's place in
    # output, NA when it is not built; without series_layers slot[k] == k.
    output_layers <- if (is.null(series_layers)) {
-      layer_names[seq_len(output_dim)]
+      .sicr_layer_names[seq_len(output_dim)]
    } else {
       unique(series_layers)
    }
-   slot <- match(layer_names, output_layers)
+   slot <- match(.sicr_layer_names, output_layers)
    output <- array(data = 0,
                    dim = c(claims_count + ibnr_count,
                            250,

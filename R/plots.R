@@ -890,35 +890,13 @@ sicr_series <- function(n,
                         progress = TRUE) {
 
    # check if columns contains only valid names
-   valid_column_names <- c("Gross_sum",
-                           "Reinsurance_sum",
-                           "Claim_payments",
-                           "Active_annuities_payments",
-                           "Future_annuities_payments",
-                           "Reinsurance_xl",
-                           "Reinsurance_quota_share",
-                           "Reserve_class",
-                           "Dev_year",
-                           "Future_annuities_index1",
-                           "Future_annuities_index2",
-                           "Future_annuities_index3",
-                           "Future_annuities_index4",
-                           "Future_annuities_index5",
-                           "Random_sampling_index")
-   if (!all(columns %in% valid_column_names)) {
+   if (!all(columns %in% .sicr_layer_names)) {
       stop("Invalid entry in columns, see sicr function help to find the names of the output matrices")
    }
 
    # the detailed layers (8 to 15) are only built if they are requested; otherwise detailed_export = FALSE
    # gives the same result array
-   detailed_column_names <- c("Reserve_class",
-                              "Dev_year",
-                              "Future_annuities_index1",
-                              "Future_annuities_index2",
-                              "Future_annuities_index3",
-                              "Future_annuities_index4",
-                              "Future_annuities_index5",
-                              "Random_sampling_index")
+   detailed_column_names <- .sicr_layer_names[8:15]
    needs_detailed_export <- any(columns %in% detailed_column_names)
 
    # Separate sicr() calls in the previous implementation would have used this
