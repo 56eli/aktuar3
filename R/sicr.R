@@ -1130,7 +1130,7 @@ sicr <- function(n,
 
 
 # Standard error of the mean of results, as text for the summary
-.sicr_standard_error <- function(results, alpha = 0.05, reinsurance = FALSE) {
+.sicr_standard_error <- function(results, reinsurance = FALSE) {
    len <- length(results)
    mean_result <-  mean(results)
    standard_error <- sd(results) / sqrt(len)
