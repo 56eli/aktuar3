@@ -1,17 +1,13 @@
 # aktuar3: sicr 1.1.1 in schnellerem R
 
-**Status: abgeschlossen.** Grundlage von [aktuar4](https://github.com/56eli/aktuar4) (C++-Kern); wie die
+**Status: aktiv.** Grundlage von [aktuar4](https://github.com/56eli/aktuar4) (C++-Kern); wie die
 aktuar-Repositories zusammenhängen, steht in der
 [Projektkarte](https://github.com/56eli/aktuar4/blob/main/doku/PROJEKTKARTE.md).
-Abgeglichen am 2026-12-21 mit `main` `82c1bf3`.
+Abgeglichen am 2026-12-21 mit `main` `49421fb`.
 
 aktuar3 ist das R-Paket [sicr](https://github.com/dskowasch/sicr) 1.1.1 (Commit `c0ad2ad`, stochastische
-Einzelschadenreservierung nach Skowasch/Grabarz), in reinem R beschleunigt. Bis Stand
-[`f5a48ed`](https://github.com/56eli/aktuar3/commit/f5a48ed) waren die Ergebnisse **bitgleich** zu sicr 1.1.1:
-gleiche Werte, Attribute, Zufallszahlenströme, Warnungen und Fehlertexte (82 Vergleichsszenarien). Die
-Beschleunigungen aus [Issue #18](https://github.com/56eli/aktuar3/issues/18) dürfen Werte um höchstens 1e-4
-relativ verschieben; gemessen am 19.12.2026 mit `sicr()` auf dem vollen Beispieldatensatz: höchstens 1,9e-10.
-Aufruf und Benutzung wie im Original, siehe die [Vignette](https://dskowasch.github.io/sicr/articles/sicr.html).
+Einzelschadenreservierung nach Skowasch/Grabarz), in reinem R beschleunigt und von Fehlern bereinigt. Aufruf und
+Benutzung wie im Original, siehe die [Vignette](https://dskowasch.github.io/sicr/articles/sicr.html).
 
 ## Installation
 
@@ -20,7 +16,22 @@ Aufruf und Benutzung wie im Original, siehe die [Vignette](https://dskowasch.git
 remotes::install_github("56eli/aktuar3", dependencies = TRUE)
 ```
 
-Das Paket heißt wie das Original `sicr` und ersetzt es beim Installieren.
+Das Paket heißt wie das Original `sicr` und ersetzt es beim Installieren. Welches installiert ist, zeigt
+`packageVersion("sicr")`: `1.1.1` ist das Original oder ein älterer aktuar3-Stand, `1.1.1.3001` und höher ist aktuar3.
+
+## Unterschiede zu sicr 1.1.1
+
+- **Ergebnisse:** Bei gültigen Eingaben und gleichem Seed dieselben Zahlen bis auf Rundung. Geprüft mit 40
+  Portfolios, größte relative Abweichung 1,1e-10 ([Differentialtest](benchmarks/differential/README.md)).
+  Zugesagt sind höchstens 1e-4.
+- **Behobene Fehler:** Zwei davon ändern Ergebnisse. Ein vertippter `Rollout_type` ergab künftige Zahlungen von 0
+  und wird jetzt linear abgewickelt; Kleinschäden ohne Rückversicherung liefern eine Nullmatrix statt eines leeren
+  Vektors. Außerdem wird der Excel-Export aus der Vignette jetzt fertig.
+- **Strengere Eingaben:** `start_of_tail` muss mindestens 3 sein, und ungültige Daten brechen mit einer klaren Meldung
+  ab, statt stillschweigend NA zu ergeben.
+
+Alle Punkte einzeln in [`NEWS.md`](NEWS.md), die Änderungen je Funktion in der
+[Funktionskarte](https://56eli.github.io/aktuar3/).
 
 ## Geschwindigkeit
 
@@ -69,6 +80,9 @@ Bei einer einzelnen Simulation liegen die Unterschiede bis PR #31 in der Streuun
 
 | Datei | Inhalt |
 |---|---|
+| [`NEWS.md`](NEWS.md) | Versionen, behobene Fehler, strengere Eingaben |
+| [Funktionskarte](https://56eli.github.io/aktuar3/) | Jede Funktion in sicr 1.1.1, nach PR #15 und heute |
+| [`benchmarks/differential/`](benchmarks/differential/README.md) | Vergleich mit sicr 1.1.1 auf 40 Portfolios |
 | [`doku/GESCHWINDIGKEIT.md`](doku/GESCHWINDIGKEIT.md) | Schritte 1–5 aus Issue #10, Abschlussmessung, Verlauf aus Issue #3 |
 | [`doku/CPP-NOTIZ.md`](doku/CPP-NOTIZ.md) | C++-Abwägung aus Issue #16, Auftrag für aktuar4 |
 | [`benchmarks/issue-10/final/`](benchmarks/issue-10/final/README.md) | Rohdaten und Vergleichsskript der Abschlussmessung |
