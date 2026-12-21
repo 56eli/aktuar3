@@ -670,7 +670,9 @@ sicr <- function(n,
 
    # ----- objects to save sums over realisations -----
    gross_accum <- matrix(0, nrow = claims_count, ncol = used_columns)
-   claim_accum <- matrix(0, nrow = claims_count, ncol = used_columns)
+   # without annuity layers the gross sum is the claim sum: it is accumulated once and copied after the loop
+   claim_is_gross <- !include_active_annuities && !include_future_annuities
+   claim_accum <- if (claim_is_gross) NULL else matrix(0, nrow = claims_count, ncol = used_columns)
    active_accum <- if (include_active_annuities) {
       matrix(0, nrow = claims_count, ncol = used_columns)
    } else NULL
@@ -747,7 +749,9 @@ sicr <- function(n,
 
       # add result to accumulators
       gross_accum <- gross_accum + gross_used
-      claim_accum <- claim_accum + claim_realisation
+      if (!claim_is_gross) {
+         claim_accum <- claim_accum + claim_realisation
+      }
       if (include_active_annuities) {
          active_accum <- active_accum + active_realisation
       }
@@ -791,6 +795,9 @@ sicr <- function(n,
 
 
    # calculate mean over all realisations
+   if (claim_is_gross) {
+      claim_accum <- gross_accum
+   }
    means <- list(gross = gross_accum / n,
                  claim = claim_accum / n,
                  active = if (include_active_annuities) active_accum / n,
@@ -915,15 +922,16 @@ sicr <- function(n,
    if (any(h_len > 0)) {
       rr <- rep.int(seq_len(n_ibnr), h_len)
       cc <- sequence(h_len)
-      ibnr_payments[cbind(rr, shift[rr] + cc)] <-
-         history[cbind(ibnr_indices[rr], cc)]
+      # linear cell indices: the same cells as matrix indexing with cbind(row, col), without the index matrices
+      ibnr_payments[rr + (shift[rr] + cc - 1L) * n_ibnr] <-
+         history[ibnr_indices[rr] + (cc - 1L) * nrow(history)]
    }
    g_len <- pmax(dev_years_count - (shift + hist_dev_years_count), 0)
    if (any(g_len > 0)) {
       rr <- rep.int(seq_len(n_ibnr), g_len)
       cc <- sequence(g_len)
-      ibnr_payments[cbind(rr, shift[rr] + hist_dev_years_count + cc)] <-
-         gross_result_known_claims[cbind(ibnr_indices[rr], cc)]
+      ibnr_payments[rr + (shift[rr] + hist_dev_years_count + cc - 1L) * n_ibnr] <-
+         gross_result_known_claims[ibnr_indices[rr] + (cc - 1L) * nrow(gross_result_known_claims)]
    }
    rownames(ibnr_payments) <- meta$row_names
    colnames(ibnr_payments) <- meta$col_names
