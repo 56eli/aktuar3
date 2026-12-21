@@ -1057,6 +1057,8 @@ sicr <- function(n,
          Origin_year = meta$orig_year_ibnr,
          Claim_id = meta$row_names
       )
+      meta$xl_treaty <- .xl_treaty(meta$claims_list, prepared$reinsurance, prepared$ibnr_xl_indices_per_claim)
+      meta$xl_indices_history <- prepared$ibnr_xl_indices_per_claim[, meta$history_cols, drop = FALSE]
    }
 
    # transition factor of each calendar year of the result columns, so indexation is a lookup by column
@@ -1076,8 +1078,6 @@ sicr <- function(n,
    history <- prepared$history
    dev_years_count <- prepared$dev_years_count
    hist_dev_years_count <- prepared$hist_dev_years_count
-   first_orig_year <- prepared$first_orig_year
-   indices <- prepared$indices
 
    # sample indices of historic claims which became large at the same development year as in ibnr_list
    # Same draws as sapply(..., sample_1(pool, 1)) of sicr 1.1.1 without its per-element
@@ -1115,7 +1115,8 @@ sicr <- function(n,
       ibnr_payments[rr + (shift[rr] + cc - 1L) * n_ibnr] <-
          history[ibnr_indices[rr] + (cc - 1L) * nrow(history)]
    }
-   g_len <- pmax(dev_years_count - (shift + hist_dev_years_count), 0)
+   # the known claims have no payments after used_columns, and a copy moves them by shift years
+   g_len <- pmin(pmax(dev_years_count - (shift + hist_dev_years_count), 0), prepared$used_columns)
    if (any(g_len > 0)) {
       rr <- rep.int(seq_len(n_ibnr), g_len)
       cc <- sequence(g_len)
@@ -1148,13 +1149,17 @@ sicr <- function(n,
 
    # generating xl reinsurance share
    if (prepared$include_reinsurance) {
-      ibnr_reinsurance <- xl_cashflow(
+      ibnr_history <- ibnr_payments[, meta$history_cols, drop = FALSE]
+      ibnr_reinsurance <- .xl_cashflow_internal(
          future_payments = ibnr_future_payments,
          claims_list = meta$claims_list,
-         history = ibnr_payments[, meta$history_cols, drop = FALSE],
+         history = ibnr_history,
          reinsurance = prepared$reinsurance,
-         indices = indices,
-         xl_indices_per_claim = prepared$ibnr_xl_indices_per_claim)
+         xl_indices_per_claim = prepared$ibnr_xl_indices_per_claim,
+         output = "future",
+         xl_state = c(meta$xl_treaty,
+                      .xl_history_end(ibnr_history, meta$xl_indices_history, meta$xl_treaty)),
+         used_columns = min(250L, prepared$used_columns + max(shift)))
    } else ibnr_reinsurance <- matrix(0, nrow(ibnr_list), 250)
 
    return(list("ibnr_large_claim_payments" = ibnr_large_claim_payments,
