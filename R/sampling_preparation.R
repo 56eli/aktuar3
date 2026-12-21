@@ -103,30 +103,31 @@ pools2matrix <- function(pools) {
                            ncol = 7)
 
    # each pool's first seven columns are copied straight into the preallocated matrix
-   # (generate_pools() never returns an empty pool, it adds a dummy row instead)
-   fill_block <- function(sample_matrix, pool_block, start_row) {
+   # (generate_pools() never returns an empty pool, it adds a dummy row instead);
+   # the helper returns only the block, so the assignment below changes sample_matrix in place
+   block_values <- function(pool_block) {
       block_columns <- unclass(pool_block)[1:7]
       if (NROW(pool_block) < 1 || length(pool_block) < 7 ||
           !all(vapply(block_columns, is.numeric, logical(1)))) {
          stop("each pool must have at least one row and seven numeric columns")
       }
-      block_values <- unlist(block_columns, use.names = FALSE)
-      dim(block_values) <- c(NROW(pool_block), 7L)
-      sample_matrix[start_row:(start_row + NROW(pool_block) - 1), ] <- block_values
-      sample_matrix
+      values <- unlist(block_columns, use.names = FALSE)
+      dim(values) <- c(NROW(pool_block), 7L)
+      values
    }
    for (reserve_class in 0:(number_of_reserve_classes - 1)) {
       # start with pretail pools of reserve_class
       for (dev_year in 2:(start_of_tail - 1)) {
          start_row <- (reserve_class * pretail_pools_count + dev_year - 2) * max_pool_size + 1
-         sample_matrix <- fill_block(sample_matrix,
-                                     pools[[1]][[reserve_class + 1]][[dev_year - 1]], start_row)
+         values <- block_values(pools[[1]][[reserve_class + 1]][[dev_year - 1]])
+         sample_matrix[start_row - 1 + seq_len(nrow(values)), ] <- values
       }
 
       # tail pools of reserve_class
       start_row <- (number_of_reserve_classes * pretail_pools_count + reserve_class) *
          max_pool_size + 1
-      sample_matrix <- fill_block(sample_matrix, pools[[2]][[reserve_class + 1]], start_row)
+      values <- block_values(pools[[2]][[reserve_class + 1]])
+      sample_matrix[start_row - 1 + seq_len(nrow(values)), ] <- values
    }
 
    ### Output: created objects plus unchanged pool of annuities
