@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>aktuar3 – was aus sicr 1.1.1 wurde</title>
+<style>
+:root{--ink:#1d2330;--mute:#667085;--line:#e4e7ec;--bg:#f6f7f9;--card:#fff;--acc:#1f9d6b}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--bg)}
+a{color:#3367d6}
+.wrap{max-width:1180px;margin:0 auto;padding:0 24px}
+header{background:linear-gradient(135deg,#14202e,#1f3b4d);color:#fff;padding:44px 0 36px}
+header h1{font-size:32px;line-height:1.2;margin:0 0 10px;font-weight:700;letter-spacing:-.01em}
+header p{margin:0;max-width:760px;color:#c9d6e2;font-size:16.5px}
+header .big{display:flex;gap:36px;margin-top:26px;flex-wrap:wrap}
+header .big div{font-size:13px;color:#9fb3c6}
+header .big b{display:block;font-size:30px;color:#fff;font-weight:700}
+section{margin:34px 0}
+h2{font-size:21px;margin:0 0 6px}
+.lead{color:var(--mute);margin:0 0 16px;max-width:820px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px}
+.vc h3{margin:0 0 2px;font-size:16px}.vc .sub{color:var(--mute);font-size:13px;margin-bottom:12px}
+.vc dl{display:grid;grid-template-columns:1fr auto;margin:0;row-gap:6px;font-size:14px}
+.vc dt{color:var(--mute)}.vc dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.vc.now{border:2px solid var(--acc)}
+.cxbar{height:8px;border-radius:4px;background:#eef0f3;margin:10px 0 2px;overflow:hidden}
+.cxbar span{display:block;height:100%;background:linear-gradient(90deg,#c9a400,#d0342c)}
+.speedrow{display:grid;grid-template-columns:600px 1fr;gap:20px;align-items:start}
+.speed .grid{stroke:#eceef2}.speed .ax{font-size:11.5px;fill:#667085}.speed .fac{font-size:12px;font-weight:700;fill:#1f9d6b}
+.keys{display:flex;gap:14px;font-size:13px;color:var(--mute);margin-top:6px}.keys i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.rules{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.rule{background:var(--card);border:1px solid var(--line);border-left:4px solid #3367d6;border-radius:8px;padding:10px 14px;font-size:14px}
+.rule b{display:block;margin-bottom:2px}.rule small{color:var(--mute)}
+.mapbox{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow-x:auto}
+.lanebox{border-top:1px solid var(--line);min-width:1132px}.lanebox summary{cursor:pointer;padding:12px 16px;list-style:none;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.lanebox summary::before{content:"▸";color:#98a2b3;width:12px}.lanebox[open] summary::before{content:"▾"}
+.lanebox summary b{font-size:14px;margin-right:6px}.lanebox summary:hover{background:#fafbfc}
+.c{font-size:12px;border-radius:10px;padding:1px 9px}.c.ch{background:#e7f6ef;color:#167a53}.c.nw{background:#e9effd;color:#2c58c0}
+.c.wg{background:#fdecea;color:#b42318}.c.sm{background:#f2f4f7;color:#667085}
+.lanescroll{background:#fafbfc;border-top:1px dashed var(--line)}
+.colheads{position:sticky;top:0;z-index:2;display:flex;background:rgba(255,255,255,.96);border-bottom:1px solid var(--line);min-width:1132px}
+.colheads div{font-weight:700;font-size:14px;padding:12px 0}
+.legend{display:flex;flex-wrap:wrap;gap:16px;font-size:13px;color:var(--mute);margin:10px 0 12px}
+.legend i{display:inline-block;width:22px;height:4px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.legend .dot{width:10px;height:10px;border-radius:50%}
+#mapwrap .n rect.box{fill:#fff;stroke:#d0d5dd}
+#mapwrap .n.neu rect.box{fill:#f2f6ff;stroke:#a9c0f2}
+#mapwrap .n.weg rect.box{fill:#fff5f5;stroke:#f0b4b0}
+#mapwrap .n{cursor:pointer}
+#mapwrap .n:hover rect.box,#mapwrap .n.sel rect.box{stroke:#1d2330;stroke-width:2}
+#mapwrap .locbar{fill:#d6dbe3}
+#mapwrap .fn{font:12.5px ui-monospace,SFMono-Regular,Menlo,monospace;fill:#1d2330}
+#mapwrap .meta{font-size:11px;fill:#98a2b3}
+#mapwrap .meta.gone{fill:#d0342c;font-weight:600}
+#mapwrap .e{fill:none;transition:opacity .15s}
+#mapwrap .same rect{fill:#f2f4f7;stroke:#e4e7ec}#mapwrap .same text{font-size:12px;fill:#667085}#mapwrap .same{cursor:help}
+#mapwrap.focus .e{opacity:.08}#mapwrap.focus .n{opacity:.25}#mapwrap.focus .e.on,#mapwrap.focus .n.on{opacity:1}
+#panel{position:fixed;right:20px;bottom:20px;width:380px;max-height:70vh;overflow:auto;background:#fff;border:1px solid var(--line);
+  border-radius:12px;box-shadow:0 12px 40px rgba(16,24,40,.18);padding:16px 18px;display:none;z-index:5;font-size:14px}
+#panel h4{margin:0;font:600 15px ui-monospace,monospace}#panel .x{float:right;cursor:pointer;color:var(--mute);border:0;background:none;font-size:18px}
+#panel .m{color:var(--mute);font-size:12.5px;margin:2px 0 10px}
+#panel .pr{border-top:1px solid var(--line);padding:8px 0}
+#panel .pr b{font-size:13.5px}#panel .tag{display:inline-block;font-size:11px;border-radius:9px;padding:0 7px;margin-left:6px;color:#fff}
+#panel .gain{color:#1f9d6b;font-weight:600;font-size:13px}
+#tip{position:fixed;pointer-events:none;background:#1d2330;color:#fff;font-size:12px;padding:6px 9px;border-radius:6px;max-width:420px;display:none;z-index:9}
+.bugs{columns:2;column-gap:32px;font-size:14px;padding-left:18px}.bugs li{margin-bottom:6px;break-inside:avoid}
+footer{color:var(--mute);font-size:13px;padding:24px 0 50px;border-top:1px solid var(--line);margin-top:40px}
+@media(max-width:900px){.grid3,.speedrow{grid-template-columns:1fr}.bugs{columns:1}}
+</style></head><body>
+
+<header><div class="wrap">
+<h1>sicr 1.1.1 → aktuar3: was aus den Funktionen wurde</h1>
+<p>aktuar3 ist <a style="color:#9fd3ff" href="https://github.com/dskowasch/sicr">sicr 1.1.1</a> von Dirk Skowasch,
+in reinem R beschleunigt. Diese Seite zeigt auf einen Blick, welche Funktion was geworden ist, warum, was es gebracht hat
+und welche Fehler unterwegs behoben wurden.</p>
+<div class="big">
+<div><b>≈ 10×</b>schneller bei 10.000 Simulationen</div>
+<div><b>28:30 → 2:54</b>Minuten Laufzeit</div>
+<div><b>%%NBUGS%%</b>Fehler aus 1.1.1 behoben</div>
+<div><b>R</b>nur R, kein C++</div>
+</div></div></header>
+
+<main class="wrap">
+
+<section><h2>Drei Stände</h2>
+<p class="lead">Links das Original, in der Mitte das Ende der ersten Phase (Ergebnisse bitgleich zum Original), rechts der
+heutige Stand.</p>
+<div class="grid3" id="vcards"></div></section>
+
+<section><h2>Geschwindigkeit</h2>
+<p class="lead"><code>sicr()</code> auf dem vollen Beispieldatensatz, Seed 12345, Wanduhrzeit auf br1 (aarch64, 2 Kerne).
+Logarithmische Skala; über jeder Gruppe der Faktor gegenüber sicr 1.1.1.</p>
+<div class="speedrow"><div class="card">%%SPEED%%
+<div class="keys"><span><i style="background:#c8c8c8"></i>sicr 1.1.1</span><span><i style="background:#7fb3e6"></i>nach PR #15</span><span><i style="background:#1f9d6b"></i>aktuell</span></div></div>
+<div class="card" style="font-size:14px"><b>Wo die Zeit hinging</b><p style="margin:6px 0 0;color:#475467">Je größer n, desto mehr
+zählt die Simulationsschleife; dort lag der Schwerpunkt der Arbeit. Bei einer einzelnen Simulation dominiert das Laden und
+Vorbereiten, deshalb ist der Gewinn dort kleiner. Das war gewollt: <i>große n gehen vor kleinen n</i>.</p></div></div>
+</section>
+
+<section><h2>Regeln der Entwicklung</h2>
+<div class="rules">
+<div class="rule"><b>Phase 1 (PR #4–#15): bitgleich</b>Gleiche Werte, Attribute, Zufallszahlen, Warnungen und Fehlertexte wie 1.1.1, geprüft an 82 Szenarien.<br><small>README</small></div>
+<div class="rule" style="border-left-color:#8a63d2"><b>Phase 2 (ab PR #19): konvergent</b>Werte dürfen sich um höchstens 1e-4 relativ verschieben und müssen mit großem n konvergieren; gemessen: 1,9e-10.<br><small>README; Eigentümer 20.12.2026</small></div>
+<div class="rule" style="border-left-color:#1f9d6b"><b>Große n zuerst</b>Gewinne bei 100 bis 10.000 Simulationen wiegen schwerer als kleine Verluste bei 1 bis 10.<br><small>Eigentümer 20.12.2026</small></div>
+<div class="rule" style="border-left-color:#e08a00"><b>Fehler werden behoben</b>Ein Fehler aus 1.1.1 wird korrigiert, nicht nachgebaut.<br><small>Eigentümer 20.12.2026</small></div>
+<div class="rule" style="border-left-color:#475467"><b>Nur R</b>Kein C++; der C++-Kern ist das eigene Projekt aktuar4.<br><small>Eigentümer 21.12.2026</small></div>
+</div></section>
+
+<section><h2>Funktionskarte</h2>
+<p class="lead">Jede Box ist eine Funktion, nach Fachgebiet gruppiert. Linien zeigen, was aus ihr wurde. Klick auf eine Box
+zeigt die Herkunft, die PRs und den Grund. Der Punkt zeigt die Komplexität grob (grün einfach, rot verschachtelt), der graue
+Balken unten die Länge.</p>
+<div class="legend">%%LEGEND%%<span><i class="dot" style="background:#2a9d5c"></i>einfach</span><span><i class="dot" style="background:#e07b00"></i>komplex</span><span><i class="dot" style="background:#d0342c"></i>sehr komplex</span></div>
+<div class="mapbox" id="mapwrap">
+<div class="colheads"><div style="margin-left:28px;width:408px">sicr 1.1.1</div><div style="width:408px">aktuar3 nach PR #15</div><div>aktuar3 aktuell</div></div>
+%%MAP%%
+</div></section>
+
+<section><h2>Fehler aus sicr 1.1.1, die aktuar3 behoben hat</h2>
+<p class="lead">Unterwegs gefunden und korrigiert, jeweils mit Test. Die Links führen zum PR mit Fundstelle und Nachweis.</p>
+<ol class="bugs">%%BUGS%%</ol></section>
+
+</main>
+<div id="panel"></div><div id="tip"></div>
+<footer><div class="wrap">Methode: Funktionen aus <code>R/*.R</code> der drei Stände geparst; „geändert“ heißt, der Funktionskörper
+unterscheidet sich (Formatierung und Kommentare zählen nicht). Welche PR welche Funktion berührt hat, ist aus jedem Merge auf
+main gemessen. Komplexität: zyklomatisch, grob gezählt (Verzweigungen + 1). Geschwindigkeit: README von aktuar3.
+Quelle: <a href="https://github.com/56eli/aktuar3">56eli/aktuar3</a>.</div></footer>
+
+<script>
+const D=%%DETAIL%%, S=%%STAT%%;
+const VL={v111:["sicr 1.1.1","Original, Commit c0ad2ad"],pr15:["aktuar3 nach PR #15","Ende Phase 1, bitgleich"],now:["aktuar3 aktuell","heute, konvergent ≤ 1e-4"]};
+const fmt=n=>n.toLocaleString("de-DE"), maxcc=Math.max(...Object.values(S.stat).map(s=>s.cc));
+document.getElementById("vcards").innerHTML=Object.keys(VL).map(v=>{const s=S.stat[v];return `<div class="card vc ${v}">
+<h3>${VL[v][0]}</h3><div class="sub">${VL[v][1]}</div><dl>
+<dt>10.000 Simulationen</dt><dd>${S.speed[v][4]}</dd><dt>R-Zeilen gesamt</dt><dd>${fmt(S.lines[v])}</dd>
+<dt>davon Code</dt><dd>${fmt(s.code)}</dd><dt>Funktionen</dt><dd>${s.fns}</dd><dt>sehr verschachtelte</dt><dd>${s.big}</dd></dl>
+<div class="cxbar"><span style="width:${100*s.cc/maxcc}%"></span></div><div style="font-size:12px;color:#667085">Komplexität gesamt, grob: ${s.cc}</div></div>`}).join("");
+const map=document.getElementById("mapwrap"), panel=document.getElementById("panel"), tip=document.getElementById("tip");
+const edges=[...map.querySelectorAll(".e")], nodes=[...map.querySelectorAll(".n")];
+function lineage(id){const on=new Set([id]);let grow=true;
+ const walk=(a,b)=>{let ch=true;while(ch){ch=false;for(const e of edges){if(on.has(e.dataset[a])&&!on.has(e.dataset[b])){on.add(e.dataset[b]);ch=true}}}};
+ walk("s","d");const down=new Set(on);const up=new Set([id]);on.clear();on.add(id);walk("d","s");for(const x of down)on.add(x);return on}
+const AC={tempo:"#1f9d6b",umbau:"#3367d6",fehler:"#e08a00",aufraeumen:"#8a63d2"};
+const AL={tempo:"schneller",umbau:"Umbau",fehler:"Fehler",aufraeumen:"aufgeräumt"};
+function show(id){const on=lineage(id);map.classList.add("focus");
+ nodes.forEach(n=>{n.classList.toggle("on",on.has(n.dataset.id));n.classList.toggle("sel",n.dataset.id===id)});
+ edges.forEach(e=>e.classList.toggle("on",on.has(e.dataset.s)&&on.has(e.dataset.d)));
+ const d=D[id];let h=`<button class="x" onclick="hide()">×</button><h4>${d.fn}()</h4><div class="m">${d.ver} · ${d.file} · ${d.loc} Zeilen · Komplexität ${d.cc}</div>`;
+ if(d.von.length)h+=`<div>${d.von.map(v=>`${v.k} aus <code>${v.fn}()</code>`).join("<br>")}</div>`;
+ if(d.weg!==null&&d.weg!==undefined)h+=`<div style="color:#d0342c">entfernt${d.weg?` in <a href="https://github.com/56eli/aktuar3/pull/${d.weg}">#${d.weg}</a>`:""}</div>`;
+ for(const p of d.prs)h+=`<div class="pr"><b><a href="https://github.com/56eli/aktuar3/pull/${p.pr}">#${p.pr}</a> ${p.titel}</b>${p.art?`<span class="tag" style="background:${AC[p.art]}">${AL[p.art]}</span>`:""}
+ ${p.fn?`<div>${p.fn}</div>`:""}${p.warum?`<div style="color:#475467">${p.warum}</div>`:""}${p.gewinn?`<div class="gain">${p.gewinn}</div>`:""}</div>`;
+ if(!d.prs.length&&!d.von.length)h+=`<div class="m">Im Original; danach wie die Linien zeigen.</div>`;
+ panel.innerHTML=h;panel.style.display="block"}
+function hide(){panel.style.display="none";map.classList.remove("focus");nodes.forEach(n=>n.classList.remove("sel"))}
+nodes.forEach(n=>n.addEventListener("click",ev=>{ev.stopPropagation();show(n.dataset.id)}));
+document.addEventListener("click",e=>{if(!panel.contains(e.target)&&!e.target.closest(".n"))hide()});
+map.querySelectorAll(".same").forEach(g=>{g.addEventListener("mousemove",e=>{tip.textContent=g.dataset.tip;tip.style.display="block";tip.style.left=(e.clientX+14)+"px";tip.style.top=(e.clientY+14)+"px"});g.addEventListener("mouseleave",()=>tip.style.display="none")});
+</script></body></html>

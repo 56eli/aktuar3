@@ -1,0 +1,17 @@
+# Funktionskarte (GitHub Pages)
+
+`docs/index.html` ist die Pages-Seite: was aus den Funktionen von sicr 1.1.1 wurde. Sie wird erzeugt mit
+
+```sh
+python3 doku/karte/gen.py docs/index.html
+```
+
+Eingaben in diesem Ordner:
+
+- `fns.tsv`: alle Funktionen der drei Stände (sicr 1.1.1 `8401485`, nach PR #15 `f5a48ed`, aktuell), aus `extract.R`
+  (Zeilen, Komplexität grob, Fingerabdruck des Funktionskörpers, aufgerufene Namen).
+- `touch.json`: je gemergtem PR die Funktionen, die er neu angelegt, geändert oder entfernt hat; gemessen durch
+  `extract.R` an jedem Merge auf main und dem Vergleich mit dem Merge davor.
+- `prtitles.json`: PR-Titel. `prnotes.json`: deutsche Kurznotizen je PR (Art, Grund, gemessener Gewinn mit Umfang und
+  der Zeile im PR-Text, aus der er stammt, behobene 1.1.1-Fehler).
+- `page.html`: Vorlage. Geschwindigkeit: Tabelle „Geschwindigkeit“ im README, in `gen.py` eingetragen.
