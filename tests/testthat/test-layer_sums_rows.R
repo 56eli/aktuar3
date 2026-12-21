@@ -1,4 +1,5 @@
-# Golden hashes (.golden_md5, helper-golden.R) come from main 09b8a7c with the same calls.
+# Golden hashes (.golden_md5, helper-golden.R) come from main 09b8a7c with the same calls. The series hash
+# is taken from .golden_canonical() of the same result, because R 4.6 orders the attributes differently.
 test_that("restricted layer sums keep results and seeds bit-identical", {
    extended_claims_data <- prepare_data(claims_data = claims_data_xmpl,
                                         indices = indices_xmpl,
@@ -82,7 +83,7 @@ test_that("restricted layer sums keep results and seeds bit-identical", {
                                                    "Active_annuities_payments",
                                                    "Future_annuities_payments"),
                                        seed = 12345, progress = FALSE)))
-   expect_identical(.golden_md5(series), "aa6a7c24c46e4574eea534ecf05966c2",
+   expect_identical(.golden_md5(.golden_canonical(series)), "d66e1af55ebba9ce1a60eb0ae7db5fc7",
                     info = "series_n3 output")
    expect_identical(.golden_md5(.Random.seed), "65983e54ad95cb788a2d9ef623ae8a8a",
                     info = "series_n3 seed")

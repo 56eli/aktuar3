@@ -720,7 +720,8 @@ test_that("plot_pools_overview data matches the 1.1.1 baseline", {
    plot_text_hash <- function(x) {
       path <- tempfile()
       on.exit(unlink(path), add = TRUE)
-      writeLines(capture.output(dput(x)), path)
+      # binary, so Windows does not write CRLF
+      writeBin(charToRaw(paste0(capture.output(dput(x)), "\n", collapse = "")), path)
       unname(tools::md5sum(path))
    }
    plots <- plot_pools_overview(pools, large_claims_list)
