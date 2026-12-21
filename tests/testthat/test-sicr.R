@@ -753,7 +753,7 @@ test_that("data path golden outputs match the 1.1.1 baseline", {
       "54c567cc16acc7fad2adda4359e0cb99")
 })
 
-test_that("aktuar2-derived fast paths and fallbacks match the 1.1.1 baseline", {
+test_that("ibnr and future-annuity edge cases match the 1.1.1 baseline or stop", {
    prep_full <- sicr:::.sicr_prepare(
       large_claims_list = large_claims_list,
       first_orig_year = 1989,
@@ -774,7 +774,7 @@ test_that("aktuar2-derived fast paths and fallbacks match the 1.1.1 baseline", {
                             detailed_export = detailed)
    }
 
-   # Candidate A: unsorted Calendar_year rows use the direct lookup sorted by year.
+   # Candidate A: unsorted Calendar_year rows give the same result.
    pa <- prep_full
    pa$indices <- pa$indices[rev(seq_len(nrow(pa$indices))), , drop = FALSE]
    result_a_unsorted <- run_prep(pa)
@@ -783,7 +783,7 @@ test_that("aktuar2-derived fast paths and fallbacks match the 1.1.1 baseline", {
    expect_identical(golden_hash(.Random.seed),
                     "a511dd5df188a5c124ff634d09ec1c83")
 
-   # Candidate A: duplicate index year falls back to apply_index().
+   # Candidate A: a duplicate index year takes the first row, as match() in apply_index() does.
    pa <- prep_full
    dup_row <- pa$indices[match(2020, pa$indices$Calendar_year), , drop = FALSE]
    dup_row$Transition_factor <- dup_row$Transition_factor * 1.5
@@ -803,57 +803,26 @@ test_that("aktuar2-derived fast paths and fallbacks match the 1.1.1 baseline", {
    expect_identical(golden_hash(result_a_zero_shift),
                     "bdc2bd764771f1dbca62f4630f0e325c")
 
-   # Candidate A: leading zeros = 0 keeps the historical seq(0) fallback.
-   pa <- prep_full
-   pa$large_claims_list$Origin_year <-
-      rep(1980, nrow(pa$large_claims_list))
-   pa$ibnr_list$Dev_year_of_growing_large <- rep(2L, nrow(pa$ibnr_list))
-   pa$ibnr_list$Origin_year <- rep(1988, nrow(pa$ibnr_list))
-   # 1.1.1 gave NA xl shares for 1988, which has no row in reinsurance; that now
-   # stops, so 1988 gets 1989's treaty (hash of main dc967ae, same input)
-   reinsurance_1988 <- pa$reinsurance[pa$reinsurance$Origin_year == 1989, ]
-   reinsurance_1988$Origin_year <- 1988
-   pa$reinsurance <- rbind(reinsurance_1988, pa$reinsurance)
-   result_a_lz0 <- run_prep(pa, n = 2)
-   expect_identical(golden_hash(result_a_lz0),
-                    "2de2a7679a5ce7843378860c5eb58034")
-   expect_identical(golden_hash(.Random.seed),
-                    "6995508510299c15ee1687ab1ce142c7")
+   # Candidate A: ibnr origin years before first_orig_year or not whole stop (1.1.1 zeroed the
+   # wrong columns or failed in seq() or rep())
+   lz_error <- "ibnr claims need whole origin years from first_orig_year on"
+   for (origin_year in c(1988, 1985, 1900, 2000.5)) {
+      pa <- prep_full
+      pa$large_claims_list$Origin_year <- rep(1980, nrow(pa$large_claims_list))
+      pa$ibnr_list$Dev_year_of_growing_large <- rep(2L, nrow(pa$ibnr_list))
+      pa$ibnr_list$Origin_year <- rep(origin_year, nrow(pa$ibnr_list))
+      expect_error(run_prep(pa), lz_error)
+   }
 
-   # Candidate A: negative leading zeros keep the historical seq() error.
+   # Candidate A: an ibnr claim cannot copy a younger historic claim
    pa <- prep_full
-   pa$large_claims_list$Origin_year <-
-      rep(1980, nrow(pa$large_claims_list))
-   pa$ibnr_list$Dev_year_of_growing_large <- rep(2L, nrow(pa$ibnr_list))
-   pa$ibnr_list$Origin_year <- rep(1985, nrow(pa$ibnr_list))
-   err_lz <- tryCatch(run_prep(pa), error = function(e) e)
-   expect_true(inherits(err_lz, "error"))
-   expect_identical(conditionMessage(err_lz),
-                    "only 0's may be mixed with negative subscripts")
-   expect_identical(as.character(conditionCall(err_lz)[[1]]), "[<-")
+   pa$large_claims_list$Origin_year <- rep(2100, nrow(pa$large_claims_list))
+   expect_error(run_prep(pa), "an ibnr claim can only copy a historic claim of the same or an earlier")
 
-   # Candidate A: missing used year preserves apply_index() error path/call.
+   # Candidate A: a missing index year stops
    pa <- prep_full
    pa$indices <- pa$indices[pa$indices$Calendar_year != 1990, , drop = FALSE]
-   err_a <- tryCatch(run_prep(pa), error = function(e) e)
-   expect_true(inherits(err_a, "error"))
-   expect_identical(conditionMessage(err_a),
-                    "Each year of original_cal_years and new_cal_years must appear in indices")
-   expect_identical(as.character(conditionCall(err_a)[[1]]), "apply_index")
-
-   # Candidate A: non-integer shift falls back to Vectorize(); negative shift
-   # keeps the original rep() error.
-   pa <- prep_full
-   pa$ibnr_list$Origin_year[1] <- pa$ibnr_list$Origin_year[1] + 0.5
-   err_shift <- tryCatch(run_prep(pa), error = function(e) e)
-   expect_true(inherits(err_shift, "error"))
-   expect_identical(as.character(conditionCall(err_shift)[[1]]), "apply_index")
-   pa <- prep_full
-   pa$ibnr_list$Origin_year[1] <- 1900
-   err_rep <- tryCatch(run_prep(pa), error = function(e) e)
-   expect_true(inherits(err_rep, "error"))
-   expect_identical(conditionMessage(err_rep), "invalid 'times' argument")
-   expect_identical(as.character(conditionCall(err_rep)[[1]]), "rep")
+   expect_error(run_prep(pa), "Each calendar year from first_orig_year to last_orig_year \\+ 250 must appear")
 
    # Candidate C: prepared without IBNR isolates future-annuity scan.
    no_ibnr_idx <- which(large_claims_list$Dev_year_of_growing_large == 1)
@@ -876,7 +845,7 @@ test_that("aktuar2-derived fast paths and fallbacks match the 1.1.1 baseline", {
    expect_identical(golden_hash(.Random.seed),
                     "d4dfda56d0f11e498b8944c0b2b74661")
 
-   # Candidate C: named Transition_factor forces dynamic apply_index() path.
+   # Candidate C: names on Transition_factor do not change the result.
    pc <- prep_full
    names(pc$indices$Transition_factor) <-
       paste0("f", seq_len(nrow(pc$indices)))
@@ -897,7 +866,7 @@ test_that("aktuar2-derived fast paths and fallbacks match the 1.1.1 baseline", {
                     "Each calendar year of a future annuity must appear in indices")
 })
 
-test_that("sicr Schritt-2-Schnellpfade: Golden- und RNG-Nachweise fuer n=5 und Schichtvarianten", {
+test_that("sicr golden and RNG hashes for n = 5 and layer variants", {
    full_args <- list(
       large_claims_list = large_claims_list,
       first_orig_year = 1989,
@@ -1019,7 +988,7 @@ test_that("sicr stops on a Quota_share outside 0 to 1", {
    }
 })
 
-test_that("precomputed year steps match the per-year fallback (issue 18 item 3)", {
+test_that("year steps cover open and closed claims (issue 18 item 3)", {
    prep <- sicr:::.sicr_prepare(
       large_claims_list = large_claims_list,
       first_orig_year = 1989,
@@ -1033,23 +1002,24 @@ test_that("precomputed year steps match the per-year fallback (issue 18 item 3)"
       age_shift = age_shift_xmpl,
       mortality = mortality_xmpl,
       reinsurance = reinsurance_xmpl)
-   # Both loop branches must be exercised: years where every claim is still
-   # open and years where some have passed end_of_tail.
+   # both branches of the known-claims draw must be exercised: years where every claim is still
+   # open and years where some have passed end_of_tail
    all_active <- vapply(prep$year_steps, `[[`, logical(1), "all_active")
+   expect_length(all_active, attr(pools, "end_of_tail"))
    expect_true(any(all_active))
    expect_true(any(!all_active))
+})
 
-   fallback <- prep
-   fallback$year_steps <- NULL
-   run_prep <- function(p, detailed) {
-      set.seed(999)
-      res <- sicr:::.sicr_simulate(prepared = p, n = 3, seed = 4711,
-                                   progress = FALSE, summary = FALSE,
-                                   detailed_export = detailed)
-      list(res = res, seed = .Random.seed)
-   }
-   for (detailed in c(FALSE, TRUE)) {
-      expect_identical(run_prep(prep, detailed), run_prep(fallback, detailed))
+test_that("sicr stops on invalid tail years in pools", {
+   for (tail_years in list(c(17, 50.5), c(17, NA), c(2, 50), c(17, 16))) {
+      bad_pools <- pools
+      attr(bad_pools, "start_of_tail") <- tail_years[1]
+      attr(bad_pools, "end_of_tail") <- tail_years[2]
+      expect_error(sicr(n = 1, large_claims_list = large_claims_list,
+                        first_orig_year = 1989, last_orig_year = 2023,
+                        pools = bad_pools, indices = indices_xmpl, history = history,
+                        seed = 1, progress = FALSE, summary = FALSE),
+                   "start_of_tail must be a whole number of at least 3")
    }
 })
 

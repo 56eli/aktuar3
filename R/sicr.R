@@ -186,6 +186,7 @@ sicr <- function(n,
    # ----- pools as matrix for faster simulation -----
    start_of_tail <- attr(pools, "start_of_tail")
    end_of_tail <- attr(pools, "end_of_tail")
+   .check_tail_years(start_of_tail, end_of_tail)
    number_of_reserve_classes <- length(attr(pools, "reserve_classes")) + 1
    pools_as_matrix <- pools2matrix(pools)
 
@@ -397,26 +398,21 @@ sicr <- function(n,
 
    # The development year of each claim is fixed per simulation year (initial_dev_year + year - 1); only
    # the reserve class is random. So the lookup base, the active claims and the tail factor are computed
-   # once per year, with the same expressions as in .sicr_sample_next_year().
-   year_steps <- NULL
-   if (is.numeric(end_of_tail) && length(end_of_tail) == 1L &&
-       is.finite(end_of_tail) && end_of_tail >= 1 &&
-       end_of_tail == floor(end_of_tail)) {
-      year_steps <- vector("list", end_of_tail)
-      dev_year_before <- initial_dev_year
-      for (year in seq_along(year_steps)) {
-         lookup_dev_year <- pmin(dev_year_before + 1, start_of_tail)
-         active <- which(dev_year_before + 1 <= end_of_tail)
-         year_steps[[year]] <- list(
-            lookup_prefix = (lookup_dev_year - 2) * number_of_reserve_classes,
-            active = active,
-            all_active = length(active) == claims_count,
-            tail_factor = tail_factor(dev_year = dev_year_before + 1,
-                                      start_of_tail = start_of_tail,
-                                      end_of_tail = end_of_tail))
-         # the same update as in the simulation loop
-         dev_year_before <- dev_year_before + 1
-      }
+   # once per year.
+   year_steps <- vector("list", end_of_tail)
+   dev_year_before <- initial_dev_year
+   for (year in seq_along(year_steps)) {
+      lookup_dev_year <- pmin(dev_year_before + 1, start_of_tail)
+      active <- which(dev_year_before + 1 <= end_of_tail)
+      year_steps[[year]] <- list(
+         lookup_prefix = (lookup_dev_year - 2) * number_of_reserve_classes,
+         active = active,
+         all_active = length(active) == claims_count,
+         tail_factor = tail_factor(dev_year = dev_year_before + 1,
+                                   start_of_tail = start_of_tail,
+                                   end_of_tail = end_of_tail))
+      # the same update as in the simulation loop
+      dev_year_before <- dev_year_before + 1
    }
    pool_matrix <- pools_as_matrix[[2]]
    storage.mode(pool_matrix) <- "double"
@@ -432,7 +428,6 @@ sicr <- function(n,
       start_of_tail = start_of_tail,
       end_of_tail = end_of_tail,
       number_of_reserve_classes = number_of_reserve_classes,
-      pools_as_matrix = pools_as_matrix,
       pool_lookup_start = pool_lookup_start,
       pool_lookup_size = pool_lookup_size,
       ibnr_list = ibnr_list,
@@ -530,50 +525,39 @@ sicr <- function(n,
 
       # fill up result year by year
       for (year in seq(end_of_tail)) {
-         if (is.null(year_steps)) {
-            known_claims_one_year <- .sicr_sample_next_year(prepared,
-                                                            classes_vector_before = current_reserve_class,
-                                                            dev_year_vector_before = current_dev_year)
-            payment <- known_claims_one_year[, 1]
-            next_class <- known_claims_one_year[, 2]
-            annuity_indices <- known_claims_one_year[, 3:7, drop = FALSE]
-            random_index <- known_claims_one_year[, 8]
+         # draw one pool row per claim with the values prepared per year, using only the pool columns needed
+         step <- year_steps[[year]]
+         lookup_index <- step$lookup_prefix + current_reserve_class + 1
+         start_of_pool_in_matrix <- pool_lookup_start[lookup_index]
+         sample_sizes <- pool_lookup_size[lookup_index]
+         random_row <- floor(runif(claims_count,
+                                   1,
+                                   sample_sizes + 1))
+         if (step$all_active) {
+            pool_rows <- start_of_pool_in_matrix - 1 + random_row
+            payment <- pool_payment[pool_rows] * step$tail_factor
+            next_class <- pool_class[pool_rows]
+            if (needs_annuity_indices) {
+               annuity_indices <- pool_annuity_indices[pool_rows, , drop = FALSE]
+            }
+            random_index <- random_row
          } else {
-            # same draw as .sicr_sample_next_year(), but with the values prepared per year and only the
-            # pool columns needed
-            step <- year_steps[[year]]
-            lookup_index <- step$lookup_prefix + current_reserve_class + 1
-            start_of_pool_in_matrix <- pool_lookup_start[lookup_index]
-            sample_sizes <- pool_lookup_size[lookup_index]
-            random_row <- floor(runif(claims_count,
-                                      1,
-                                      sample_sizes + 1))
-            if (step$all_active) {
-               pool_rows <- start_of_pool_in_matrix - 1 + random_row
-               payment <- pool_payment[pool_rows] * step$tail_factor
-               next_class <- pool_class[pool_rows]
-               if (needs_annuity_indices) {
-                  annuity_indices <- pool_annuity_indices[pool_rows, , drop = FALSE]
-               }
-               random_index <- random_row
-            } else {
-               active_claims <- step$active
-               pool_rows <- start_of_pool_in_matrix[active_claims] - 1 +
-                  random_row[active_claims]
-               payment <- numeric(claims_count)
-               payment[active_claims] <- pool_payment[pool_rows]
-               payment <- payment * step$tail_factor
-               next_class <- numeric(claims_count)
-               next_class[active_claims] <- pool_class[pool_rows]
-               if (needs_annuity_indices) {
-                  annuity_indices <- matrix(0, nrow = claims_count, ncol = 5)
-                  annuity_indices[active_claims, ] <-
-                     pool_annuity_indices[pool_rows, , drop = FALSE]
-               }
-               if (detailed_export) {
-                  random_index <- numeric(claims_count)
-                  random_index[active_claims] <- random_row[active_claims]
-               }
+            active_claims <- step$active
+            pool_rows <- start_of_pool_in_matrix[active_claims] - 1 +
+               random_row[active_claims]
+            payment <- numeric(claims_count)
+            payment[active_claims] <- pool_payment[pool_rows]
+            payment <- payment * step$tail_factor
+            next_class <- numeric(claims_count)
+            next_class[active_claims] <- pool_class[pool_rows]
+            if (needs_annuity_indices) {
+               annuity_indices <- matrix(0, nrow = claims_count, ncol = 5)
+               annuity_indices[active_claims, ] <-
+                  pool_annuity_indices[pool_rows, , drop = FALSE]
+            }
+            if (detailed_export) {
+               random_index <- numeric(claims_count)
+               random_index[active_claims] <- random_row[active_claims]
             }
          }
 
@@ -843,41 +827,6 @@ sicr <- function(n,
 }
 
 
-# One year of the known claims without prepared year_steps: payment, next reserve class, the 5 annuity
-# indices and the random row of the pool, one row per claim (claims_count x 8).
-.sicr_sample_next_year <- function(prepared, classes_vector_before, dev_year_vector_before) {
-   claims_count <- prepared$claims_count
-   start_of_tail <- prepared$start_of_tail
-   end_of_tail <- prepared$end_of_tail
-   # The pools have been transitioned to a matrix, so the segment of the matrix that belongs to each
-   # pool has to be identified via the prepared lookup vectors.
-   lookup_dev_year <- pmin(dev_year_vector_before + 1, start_of_tail)
-   lookup_index <- (lookup_dev_year - 2) * prepared$number_of_reserve_classes +
-      classes_vector_before + 1
-   # First the starting point of the pool...
-   start_of_pool_in_matrix <- prepared$pool_lookup_start[lookup_index]
-   # then the number of historic observations in the pool.
-   sample_sizes <- prepared$pool_lookup_size[lookup_index]
-   # For each claim a random row of the pool is sampled:
-   random_row <- floor(runif(claims_count,
-                             1,
-                             sample_sizes + 1))
-
-   # initiate result matrix
-   result <- matrix(0, nrow = claims_count, ncol = 8)
-
-   # determine claims that have not yet reached the end of tail
-   active_claims <- which(dev_year_vector_before + 1 <= end_of_tail)
-   result[active_claims, 1:7] <- prepared$pools_as_matrix[[2]][start_of_pool_in_matrix[active_claims] - 1 + random_row[active_claims],]
-   result[,1] <- result[,1] * tail_factor(dev_year = dev_year_vector_before + 1,
-                                          start_of_tail = start_of_tail,
-                                          end_of_tail = end_of_tail)
-   result[active_claims, 8] <- random_row[active_claims]
-
-   return(result)
-}
-
-
 # Everything .sicr_sample_ibnr() needs that does not depend on the random draw, computed once per
 # simulation.
 .sicr_ibnr_meta <- function(prepared) {
@@ -892,29 +841,16 @@ sicr <- function(n,
    meta$orig_year_ibnr <- ibnr_list$Origin_year
    leading_zeros <- ibnr_list$Origin_year - first_orig_year +
       ibnr_list$Dev_year_of_growing_large - 1
-   meta$leading_zeros <- leading_zeros
-   meta$future_cols <- (dev_years_count - 249L):dev_years_count
-   meta$future_contig <- identical(
-      meta$future_cols,
-      seq.int(hist_dev_years_count + 1L, dev_years_count)
-   )
-   n_future <- length(meta$future_cols)
-   meta$leading_zeros_ok <- is.numeric(leading_zeros) &&
-      length(leading_zeros) == meta$n_ibnr &&
-      !anyNA(leading_zeros) && all(leading_zeros >= 1) &&
-      all(leading_zeros == floor(leading_zeros)) &&
-      all(leading_zeros <= dev_years_count)
+   if (anyNA(leading_zeros) || any(leading_zeros < 1 | leading_zeros > dev_years_count |
+                                   leading_zeros != floor(leading_zeros))) {
+      stop("ibnr claims need whole origin years from first_orig_year on and Dev_year_of_growing_large of at least 2")
+   }
+   meta$future_cols <- seq.int(hist_dev_years_count + 1L, dev_years_count)
    # cells of the future columns that are still small-claim payments
+   lzf <- as.integer(pmin(pmax(leading_zeros - hist_dev_years_count, 0), 250L))
    meta$lzf_mask <- NULL
-   if (isTRUE(meta$leading_zeros_ok)) {
-      lzf <- as.integer(pmin(pmax(leading_zeros -
-                                     hist_dev_years_count, 0),
-                             n_future))
-      if (any(lzf > 0L)) {
-         rr <- rep(seq_len(meta$n_ibnr), times = lzf)
-         cc <- sequence(lzf)
-         meta$lzf_mask <- cbind(rr, cc)
-      }
+   if (any(lzf > 0L)) {
+      meta$lzf_mask <- cbind(rep(seq_len(meta$n_ibnr), times = lzf), sequence(lzf))
    }
    meta$history_cols <- seq(hist_dev_years_count)
    meta$row_names <- paste0("IBNR", 1:meta$n_ibnr)
@@ -927,21 +863,10 @@ sicr <- function(n,
       )
    }
 
-   # transition factors by calendar year, if the years are consecutive integers
-   meta$factor_lookup <- FALSE
-   cy <- indices$Calendar_year
-   if (is.numeric(cy) && length(cy) > 0L && !anyNA(cy) &&
-       all(is.finite(cy)) && all(cy == floor(cy)) &&
-       !anyDuplicated(cy) &&
-       is.numeric(indices$Transition_factor) &&
-       length(indices$Transition_factor) == length(cy) &&
-       is.null(names(indices$Transition_factor))) {
-      rng <- range(cy)
-      if (length(cy) == rng[2] - rng[1] + 1L) {
-         meta$factor_offset <- as.numeric(rng[1])
-         meta$factors <- indices$Transition_factor[order(cy)]
-         meta$factor_lookup <- TRUE
-      }
+   # transition factor of each calendar year of the result columns, so indexation is a lookup by column
+   meta$factors <- unname(indices$Transition_factor[match(meta$col_names, indices$Calendar_year)])
+   if (anyNA(meta$factors)) {
+      stop("Each calendar year from first_orig_year to last_orig_year + 250 must appear in indices")
    }
    meta
 }
@@ -976,42 +901,29 @@ sicr <- function(n,
    # generating ibnr payments
    shift <- meta$orig_year_ibnr -
       prepared$large_claims_list$Origin_year[ibnr_indices]
-   invalid_shift <- !is.numeric(shift) ||
-      length(shift) != NROW(ibnr_list) || anyNA(shift) ||
-      any(!is.finite(shift)) || any(shift < 0) ||
-      any(shift != floor(shift))
-   if (invalid_shift) {
-      # this function returns the payments vector of a chosen historic ibnr claim (history and sampled future)
-      non_vec_history <- function(shift, index) {
-         return(c(rep(0, shift),
-                  history[index,],
-                  gross_result_known_claims[index,])[seq(dev_years_count)])
-      }
-      vec_history <- Vectorize(non_vec_history,
-                               vectorize.args = c("shift", "index"))
-      ibnr_payments <- t(vec_history(shift = shift,
-                                     index = ibnr_indices))
-   } else {
-      n_ibnr <- length(shift)
-      ibnr_payments <- matrix(0, nrow = n_ibnr,
-                              ncol = dev_years_count)
-      # Vectorised copy of the history and sampled-future segments; each
-      # cell is a plain copy, so the result is bit-identical to a row loop.
-      h_len <- pmax(pmin(dev_years_count, shift + hist_dev_years_count) -
-                       shift, 0)
-      if (any(h_len > 0)) {
-         rr <- rep.int(seq_len(n_ibnr), h_len)
-         cc <- sequence(h_len)
-         ibnr_payments[cbind(rr, shift[rr] + cc)] <-
-            history[cbind(ibnr_indices[rr], cc)]
-      }
-      g_len <- pmax(dev_years_count - (shift + hist_dev_years_count), 0)
-      if (any(g_len > 0)) {
-         rr <- rep.int(seq_len(n_ibnr), g_len)
-         cc <- sequence(g_len)
-         ibnr_payments[cbind(rr, shift[rr] + hist_dev_years_count + cc)] <-
-            gross_result_known_claims[cbind(ibnr_indices[rr], cc)]
-      }
+   # a copied historic claim is never younger than the ibnr claim
+   if (anyNA(shift) || any(shift < 0 | shift != floor(shift))) {
+      stop("an ibnr claim can only copy a historic claim of the same or an earlier whole origin year")
+   }
+   n_ibnr <- length(shift)
+   ibnr_payments <- matrix(0, nrow = n_ibnr,
+                           ncol = dev_years_count)
+   # Vectorised copy of the history and sampled-future segments; each
+   # cell is a plain copy, so the result is bit-identical to a row loop.
+   h_len <- pmax(pmin(dev_years_count, shift + hist_dev_years_count) -
+                    shift, 0)
+   if (any(h_len > 0)) {
+      rr <- rep.int(seq_len(n_ibnr), h_len)
+      cc <- sequence(h_len)
+      ibnr_payments[cbind(rr, shift[rr] + cc)] <-
+         history[cbind(ibnr_indices[rr], cc)]
+   }
+   g_len <- pmax(dev_years_count - (shift + hist_dev_years_count), 0)
+   if (any(g_len > 0)) {
+      rr <- rep.int(seq_len(n_ibnr), g_len)
+      cc <- sequence(g_len)
+      ibnr_payments[cbind(rr, shift[rr] + hist_dev_years_count + cc)] <-
+         gross_result_known_claims[cbind(ibnr_indices[rr], cc)]
    }
    rownames(ibnr_payments) <- meta$row_names
    colnames(ibnr_payments) <- meta$col_names
@@ -1023,55 +935,17 @@ sicr <- function(n,
       ip_nrow <- nrow(ibnr_payments)
       nonzero_col <- (nonzero - 1L) %/% ip_nrow + 1L
       nonzero_row <- (nonzero - 1L) %% ip_nrow + 1L
-      new_cal_years <- first_orig_year - 1 + nonzero_col
-      original_cal_years <- new_cal_years - shift[nonzero_row]
-      use_direct <- isTRUE(meta$factor_lookup) && !invalid_shift &&
-         is.numeric(first_orig_year) && length(first_orig_year) == 1L &&
-         is.finite(first_orig_year) &&
-         first_orig_year == floor(first_orig_year)
-      if (use_direct) {
-         offset <- meta$factor_offset
-         factors <- meta$factors
-         nf <- length(factors)
-         idx_new <- new_cal_years - offset + 1
-         idx_old <- original_cal_years - offset + 1
-         if (anyNA(idx_new) || anyNA(idx_old) ||
-             any(idx_new < 1 | idx_new > nf |
-                 idx_old < 1 | idx_old > nf)) {
-            use_direct <- FALSE
-         } else {
-            index_ratio <- factors[idx_new] / factors[idx_old]
-         }
-      }
-      if (use_direct) {
-         ibnr_payments[nonzero] <-
-            ibnr_payments[nonzero] * index_ratio
-      } else {
-         ibnr_payments[nonzero] <- apply_index(
-            payments = ibnr_payments[nonzero],
-            original_cal_years = original_cal_years,
-            new_cal_years = new_cal_years,
-            indices = indices)
-      }
+      # column c is calendar year first_orig_year - 1 + c; the copied payment was made shift years earlier
+      factors <- meta$factors
+      ibnr_payments[nonzero] <- ibnr_payments[nonzero] *
+         (factors[nonzero_col] / factors[nonzero_col - shift[nonzero_row]])
    }
 
    # setting all payments as small claim to 0
-   leading_zeros <- meta$leading_zeros
-   future_cols <- meta$future_cols
-   ibnr_future_payments <- ibnr_payments[, future_cols, drop = FALSE]
-   if (isTRUE(meta$future_contig) && isTRUE(meta$leading_zeros_ok)) {
-      ibnr_large_claim_payments <- ibnr_future_payments
-      if (!is.null(meta$lzf_mask)) {
-         ibnr_large_claim_payments[meta$lzf_mask] <- 0
-      }
-   } else {
-      ibnr_large_claim_payments <- ibnr_payments
-      for (current_row in seq(nrow(ibnr_large_claim_payments))) {
-         ibnr_large_claim_payments[current_row,
-            seq(leading_zeros[current_row])] <- 0
-      }
-      ibnr_large_claim_payments <-
-         ibnr_large_claim_payments[, future_cols, drop = FALSE]
+   ibnr_future_payments <- ibnr_payments[, meta$future_cols, drop = FALSE]
+   ibnr_large_claim_payments <- ibnr_future_payments
+   if (!is.null(meta$lzf_mask)) {
+      ibnr_large_claim_payments[meta$lzf_mask] <- 0
    }
 
 

@@ -97,3 +97,24 @@ test_that("generate_pools and pools2dataframe match baseline golden outputs", {
    expect_identical(golden_hash(pools2dataframe(pools_empty)),
                     "876282ab8d74118c0b61ce5b55f5f517")
 })
+
+
+test_that("generate_pools stops on invalid tail years", {
+   new_data <- prepare_data(claims_data = minimal_claims_data_xmpl,
+                            indices = indices_xmpl,
+                            threshold = 400000,
+                            first_orig_year = 1989,
+                            last_orig_year = 2023,
+                            expected_year_of_growing_large = 3,
+                            reserve_classes = c(1, 200001, 400001, 700001, 1400001),
+                            pool_of_annuities = minimal_pool_of_annuities_xmpl)
+   for (tail_years in list(c(2, 50), c(17.5, 50), c(17, 16), c(17, Inf))) {
+      expect_error(generate_pools(extended_claims_data = new_data,
+                                  reserve_classes = c(1, 200001, 400001, 700001, 1400001),
+                                  years_for_pools = 2014:2023,
+                                  start_of_tail = tail_years[1],
+                                  end_of_tail = tail_years[2],
+                                  pool_of_annuities = minimal_pool_of_annuities_xmpl),
+                   "start_of_tail must be a whole number of at least 3")
+   }
+})
