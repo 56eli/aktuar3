@@ -393,5 +393,14 @@
 ".sicr_simulate"
 ],
 "entfernt": []
+},
+"#58": {
+"neu": [],
+"geändert": [
+"add_sicr_worksheet",
+"add_sicr_aggr_worksheet",
+".xl_prepare_state"
+],
+"entfernt": []
 }
 }

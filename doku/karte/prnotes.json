@@ -672,5 +672,28 @@
     "fn": {
       ".sicr_simulate": "Addiert Rentenschichten nur über geschriebene Zeilen und Spalten"
     }
+  },
+  "58": {
+    "art": "fehler",
+    "titel": "Excel-Export hängt nicht mehr, Priority Inf wieder erlaubt",
+    "warum": "In langen Pipes verschachtelten sich die Excel-Schritte bis zur Stackgrenze. Priority Inf heißt wie in 1.1.1: kein XL-Schutz für das Anfalljahr.",
+    "gewinn": "",
+    "umfang": "",
+    "quelle": "",
+    "bitgleich": false,
+    "fehler111": [
+      {
+        "text": "Der Excel-Export wurde in einer langen Pipe nicht fertig",
+        "fn": [
+          "add_sicr_worksheet",
+          "add_sicr_aggr_worksheet"
+        ]
+      }
+    ],
+    "fn": {
+      "add_sicr_worksheet": "Wertet das Workbook zuerst aus",
+      "add_sicr_aggr_worksheet": "Wertet das Workbook zuerst aus",
+      ".xl_prepare_state": "Lässt Priority Inf zu; NA und -Inf stoppen weiterhin"
+    }
   }
 }

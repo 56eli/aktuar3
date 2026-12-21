@@ -149,3 +149,36 @@ test_that("age_shift_ok and mortality_ok find gaps per gender in one line", {
    expect_output(result <- mortality_ok(gap_mortality), "Please check for gaps.")
    expect_false(result)
 })
+
+test_that("reinsurance_ok requires Limit and rejects negative Priority and Limit", {
+   ok <- function(df) reinsurance_ok(df, indices_xmpl, 1989, 2023)
+   expect_output(result <- ok(reinsurance_xmpl[names(reinsurance_xmpl) != "Limit"]), "Column Limit is missing.")
+   expect_false(result)
+   for (column in c("Priority", "Limit")) {
+      changed <- reinsurance_xmpl
+      changed[[column]][2] <- -1
+      expect_output(result <- ok(changed), "Priority or Limit is negative.")
+      expect_false(result)
+      changed[[column]][2] <- Inf
+      expect_true(ok(changed))
+   }
+})
+
+test_that("exposure_ok rejects negative and infinite Exposure", {
+   for (bad in c(-1, Inf)) {
+      changed <- exposure_xmpl
+      changed$Exposure[2] <- bad
+      expect_output(result <- exposure_ok(changed, 1989, 2023), "Exposure is negative or infinite.")
+      expect_false(result)
+   }
+})
+
+test_that("mortality_ok and age_shift_ok report a missing gender", {
+   expect_identical(capture.output(result <- mortality_ok(mortality_xmpl[mortality_xmpl$Gender == "m", ])),
+                    "Gender f is missing in mortality.")
+   expect_false(result)
+   expect_identical(capture.output(result <- age_shift_ok(age_shift_xmpl[age_shift_xmpl$Gender == "f", ])),
+                    "Gender m is missing in age_shift.")
+   expect_false(result)
+   expect_output(expect_false(age_shift_ok(age_shift_xmpl[0, ])), "Gender f and m is missing in age_shift.")
+})

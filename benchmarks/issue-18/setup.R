@@ -123,6 +123,9 @@ call_series <- function(args, n, seed, columns = c("Claim_payments")) {
 minimal_small_args <- minimal_args
 minimal_small_args$large_claims_list <- large_claims_list_minimal
 minimal_small_args$pools <- pools_minimal
+# history of the same claims, sicr() stops if a claim is missing in it
+minimal_small_args$history <- generate_history_per_claim(extended_minimal_data,
+                                                         "Cl_payment_cal", 1989, 2023)
 scenarios <- list(
    sicr_full_n200 = function() call_sicr(full_args, 200, 12345),
    sicr_full_n200_seed42 = function() call_sicr(full_args, 200, 42),

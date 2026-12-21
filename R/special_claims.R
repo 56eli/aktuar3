@@ -383,7 +383,7 @@ compute_special_claims <- function(special_claims,
    # calculate quota share
    if (with_reinsurance) {
       special_ceded_quota_payments <- (special_claims_payments + special_annuities_payments) *
-         reinsurance$Quota_share[reinsurance$Origin_year %in% first_orig_year:last_orig_year]}
+         .quota_share_per_origin_year(reinsurance, first_orig_year, last_orig_year)}
 
    return(list(special_claims_payments = special_claims_payments,
                special_claims_reserved = special_claims_reserved,
