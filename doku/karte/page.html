@@ -50,6 +50,7 @@ h2{font-size:21px;margin:0 0 6px}
 #panel .m{color:var(--mute);font-size:12.5px;margin:2px 0 10px}
 #panel .pr{border-top:1px solid var(--line);padding:8px 0}
 #panel .pr b{font-size:13.5px}#panel .tag{display:inline-block;font-size:11px;border-radius:9px;padding:0 7px;margin-left:6px;color:#fff}
+#panel .src{border-top:1px solid var(--line);padding:8px 0;font-size:13px}#panel .src div{display:grid;grid-template-columns:86px 1fr;gap:8px;margin:3px 0}#panel .src span{color:var(--mute)}
 #panel .gain{color:#1f9d6b;font-weight:600;font-size:13px}
 #tip{position:fixed;pointer-events:none;background:#1d2330;color:#fff;font-size:12px;padding:6px 9px;border-radius:6px;max-width:420px;display:none;z-index:9}
 .bugs{columns:2;column-gap:32px;font-size:14px;padding-left:18px}.bugs li{margin-bottom:6px;break-inside:avoid}
@@ -109,6 +110,7 @@ const edges=[...map.querySelectorAll(".e")], nodes=[...map.querySelectorAll(".n"
 function lineage(id){const on=new Set([id]);let grow=true;
  const walk=(a,b)=>{let ch=true;while(ch){ch=false;for(const e of edges){if(on.has(e.dataset[a])&&!on.has(e.dataset[b])){on.add(e.dataset[b]);ch=true}}}};
  walk("s","d");const down=new Set(on);const up=new Set([id]);on.clear();on.add(id);walk("d","s");for(const x of down)on.add(x);return on}
+const SV={v111:"sicr 1.1.1",pr15:"nach PR #15",now:"aktuell"};
 const AC={tempo:"#1f9d6b",umbau:"#3367d6",fehler:"#e08a00",aufraeumen:"#8a63d2"};
 const AL={tempo:"schneller",umbau:"Umbau",fehler:"Fehler",aufraeumen:"aufgeräumt"};
 function show(id){const on=lineage(id);map.classList.add("focus");
@@ -120,6 +122,10 @@ function show(id){const on=lineage(id);map.classList.add("focus");
  for(const p of d.prs)h+=`<div class="pr"><b><a href="https://github.com/56eli/aktuar3/pull/${p.pr}">#${p.pr}</a> ${p.titel}</b>${p.art?`<span class="tag" style="background:${AC[p.art]}">${AL[p.art]}</span>`:""}
  ${p.fn?`<div>${p.fn}</div>`:""}${p.warum?`<div style="color:#475467">${p.warum}</div>`:""}${p.gewinn?`<div class="gain">${p.gewinn}</div>`:""}</div>`;
  if(!d.prs.length&&!d.von.length)h+=`<div class="m">Im Original; danach wie die Linien zeigen.</div>`;
+ // source: this function and its direct neighbours on the map, one row per version
+ const nb=new Set([id]);for(const e of edges){if(e.dataset.s===id)nb.add(e.dataset.d);if(e.dataset.d===id)nb.add(e.dataset.s)}
+ h+=`<div class="src"><b>Quelltext auf GitHub</b>`+Object.keys(VL).map(v=>{const ls=[...nb].filter(x=>D[x]&&D[x].v===v);
+  return ls.length?`<div><span>${SV[v]}</span><p style="margin:0">${ls.map(x=>`<a href="${D[x].src}" target="_blank"${x===id?' style="font-weight:600"':""}><code>${D[x].fn}()</code></a>`).join(", ")}</p></div>`:""}).join("")+`</div>`;
  panel.innerHTML=h;panel.style.display="block"}
 function hide(){panel.style.display="none";map.classList.remove("focus");nodes.forEach(n=>n.classList.remove("sel"))}
 nodes.forEach(n=>n.addEventListener("click",ev=>{ev.stopPropagation();show(n.dataset.id)}));

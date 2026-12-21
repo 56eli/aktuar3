@@ -12,6 +12,9 @@ P = lambda f: os.path.join(HERE, f)
 VERS = ["v111", "pr15", "now"]
 VLABEL = {"v111": "sicr 1.1.1", "pr15": "aktuar3 nach PR #15", "now": "aktuar3 aktuell"}
 PHASE = {"pr15": range(1, 16), "now": range(16, 1000)}
+# commits whose R/ was extracted into fns.tsv; source links point at these exact lines
+SHA = {"v111": "84014856a61ba36bab255d11fbbf1dcc43a441ee", "pr15": "f5a48ed54f352647956ebc7e8694228c1de13ea5",
+       "now": "8e66c92a26f27ad50f05d8d0c66bd7f41489ac74"}
 
 AREA = [  # lane, files (current file decides the lane)
     ("Hauptlauf sicr()", ["sicr.R"]),
@@ -77,7 +80,8 @@ def nid(v, fn):
 
 for v in VERS:
     for fn, r in F[v].items():
-        nodes[nid(v, fn)] = dict(id=nid(v, fn), ver=v, fn=fn, file=r["file"], loc=r["loc"], cc=r["cc"])
+        nodes[nid(v, fn)] = dict(id=nid(v, fn), ver=v, fn=fn, file=r["file"], loc=r["loc"], cc=r["cc"],
+                                 src=f'https://github.com/56eli/aktuar3/blob/{SHA[v]}/R/{r["file"]}#L{r["l0"]}-L{r["l1"]}')
 
 
 def kind_of(prs):
@@ -267,7 +271,7 @@ for i, n in nodes.items():
             items.append(dict(pr=p, art=nt.get("art", ""), titel=nt.get("titel") or titles.get(str(p), {}).get("t", ""),
                               warum=nt.get("warum", ""), gewinn=nt.get("gewinn", ""),
                               fn=(nt.get("fn") or {}).get(n["fn"], "")))
-    detail[i] = dict(fn=n["fn"], ver=VLABEL[n["ver"]], file=n["file"], loc=n["loc"], cc=n["cc"],
+    detail[i] = dict(fn=n["fn"], ver=VLABEL[n["ver"]], v=n["ver"], src=n["src"], file=n["file"], loc=n["loc"], cc=n["cc"],
                      von=[dict(fn=nodes[s]["fn"], k=KLABEL[k]) for s, k, _ in inc], prs=items,
                      weg=n.get("weg", "") if "weg" in n else None)
 

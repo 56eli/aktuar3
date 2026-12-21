@@ -9,7 +9,8 @@ python3 doku/karte/gen.py docs/index.html
 Eingaben in diesem Ordner:
 
 - `fns.tsv`: alle Funktionen der drei Stände (sicr 1.1.1 `8401485`, nach PR #15 `f5a48ed`, aktuell), aus `extract.R`
-  (Zeilen, Komplexität grob, Fingerabdruck des Funktionskörpers, aufgerufene Namen).
+  (Zeilen, Komplexität grob, Fingerabdruck des Funktionskörpers, aufgerufene Namen, erste und letzte Quelltextzeile
+  für die GitHub-Links; die Commits stehen in `gen.py` unter `SHA`).
 - `touch.json`: je gemergtem PR die Funktionen, die er neu angelegt, geändert oder entfernt hat; gemessen durch
   `extract.R` an jedem Merge auf main und dem Vergleich mit dem Merge davor.
 - `prtitles.json`: PR-Titel. `prnotes.json`: deutsche Kurznotizen je PR (Art, Grund, gemessener Gewinn mit Umfang und
