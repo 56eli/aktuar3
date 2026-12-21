@@ -131,9 +131,12 @@ test_that("generate_history_per_claim preserves table structure in edge cases", 
                             Origin_year = integer(0),
                             Calendar_year = integer(0),
                             Cl_payment_cal = numeric(0))
-   expect_identical(
-      golden_hash(generate_history_per_claim(empty_data, "Cl_payment_cal", 2010, 2012)),
-      "038e2a24a288071918b919248bda1d40")
+   # 1.1.1 returned a 0 x 0 table here; now no claims still have the calendar year columns
+   empty_history <- generate_history_per_claim(empty_data, "Cl_payment_cal", 2010, 2012)
+   expect_identical(dim(empty_history), c(0L, 3L))
+   expect_identical(dimnames(empty_history),
+                    list(Claim_id = NULL, Calendar_year = c("2010", "2011", "2012")))
+   expect_identical(class(empty_history), "table")
 
    one_row <- data.frame(Claim_id = "Solo", Origin_year = 2010,
                          Calendar_year = 2010, Cl_payment_cal = 3)
@@ -155,7 +158,7 @@ test_that("generate_history_per_claim preserves table structure in edge cases", 
 })
 
 
-test_that("generate_history_per_claim complete-grid fast path matches xtabs structure", {
+test_that("generate_history_per_claim matches the 1.1.1 xtabs structure", {
    reference_history <- function(data, column, first_orig_year, last_orig_year) {
       cal_years <- seq(first_orig_year, last_orig_year)
       data <- data[data$Origin_year >= first_orig_year, ]
@@ -236,14 +239,13 @@ test_that("generate_history_per_claim complete-grid fast path matches xtabs stru
    expect_identical(golden_hash(expect_reference_identical(one_claim)),
                     "f6d66abc43fd1767f96bff7d1c5d3a06")
 
-   # Extra non-standard attributes are dropped identically on the fast path
-   # and the original xtabs path.
+   # Extra non-standard attributes are dropped as by 1.1.1's xtabs.
    custom_attr <- standard
    attr(custom_attr, "custom") <- 1
    expect_identical(golden_hash(expect_reference_identical(custom_attr)),
                     "765267089e30ed239fff767e14323f97")
 
-   # Fallback cases stay on the original xtabs/merge paths.
+   # Missing years and NA targets go through the same grid fill.
    missing_year <- data.frame(
       Claim_id = c("A", "B"), Origin_year = c(2010, 2010),
       Calendar_year = c(2010, 2012), Cl_payment_cal = c(1, 2))

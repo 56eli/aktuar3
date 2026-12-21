@@ -102,100 +102,32 @@ pools2matrix <- function(pools) {
                            nrow = max_pool_size * (number_of_reserve_classes) * ((start_of_tail - 1)),
                            ncol = 7)
 
-   # fast block build for the standard case: non-empty data.frame blocks with seven plain, finite numeric
-   # columns are copied column by column straight into the preallocated matrix. All other cases use
-   # exactly the previous path via as.matrix.data.frame().
-   fast_path <- number_of_reserve_classes >= 1 && start_of_tail >= 3
-   if (fast_path) {
-      for (reserve_class in 0:(number_of_reserve_classes - 1)) {
-         for (dev_year in 2:(start_of_tail - 1)) {
-            pool_block <- pools[[1]][[reserve_class + 1]][[dev_year - 1]]
-            block_size <- NROW(pool_block)
-            if (block_size <= 0L || !is.data.frame(pool_block) ||
-                !identical(class(pool_block), "data.frame") ||
-                length(pool_block) < 7L) {
-               fast_path <- FALSE
-               break
-            }
-            block_columns <- unclass(pool_block)[1:7]
-            for (j in 1:7) {
-               column <- block_columns[[j]]
-               if (!(is.double(column) || is.integer(column)) ||
-                   !is.null(attributes(column)) ||
-                   length(column) != block_size) {
-                  fast_path <- FALSE
-                  break
-               }
-            }
-            if (!fast_path) break
-            block_values <- unlist(block_columns, use.names = FALSE)
-            if (!all(is.finite(block_values))) {
-               fast_path <- FALSE
-               break
-            }
-            dim(block_values) <- c(block_size, 7L)
-            start_row <- (reserve_class * pretail_pools_count + dev_year - 2) *
-               max_pool_size + 1
-            range <- start_row:(start_row + block_size - 1)
-            sample_matrix[range, ] <- block_values
-         }
-         if (!fast_path) break
-
-         pool_block <- pools[[2]][[reserve_class + 1]]
-         block_size <- NROW(pool_block)
-         if (block_size <= 0L || !is.data.frame(pool_block) ||
-             !identical(class(pool_block), "data.frame") ||
-             length(pool_block) < 7L) {
-            fast_path <- FALSE
-            break
-         }
-         block_columns <- unclass(pool_block)[1:7]
-         for (j in 1:7) {
-            column <- block_columns[[j]]
-            if (!(is.double(column) || is.integer(column)) ||
-                !is.null(attributes(column)) ||
-                length(column) != block_size) {
-               fast_path <- FALSE
-               break
-            }
-         }
-         if (!fast_path) break
-         block_values <- unlist(block_columns, use.names = FALSE)
-         if (!all(is.finite(block_values))) {
-            fast_path <- FALSE
-            break
-         }
-         dim(block_values) <- c(block_size, 7L)
-         start_row <- (number_of_reserve_classes * pretail_pools_count + reserve_class) *
-            max_pool_size + 1
-         range <- start_row:(start_row + block_size - 1)
-         sample_matrix[range, ] <- block_values
+   # each pool's first seven columns are copied straight into the preallocated matrix
+   # (generate_pools() never returns an empty pool, it adds a dummy row instead);
+   # the helper returns only the block, so the assignment below changes sample_matrix in place
+   block_values <- function(pool_block) {
+      block_columns <- unclass(pool_block)[1:7]
+      if (NROW(pool_block) < 1 || length(pool_block) < 7 ||
+          !all(vapply(block_columns, is.numeric, logical(1)))) {
+         stop("each pool must have at least one row and seven numeric columns")
       }
+      values <- unlist(block_columns, use.names = FALSE)
+      dim(values) <- c(NROW(pool_block), 7L)
+      values
    }
-   if (!fast_path) {
-      # fallback for empty, non-numeric or otherwise unusual pools
-      sample_matrix <- matrix(0,
-                              nrow = max_pool_size * (number_of_reserve_classes) * ((start_of_tail - 1)),
-                              ncol = 7)
-      for (reserve_class in 0:(number_of_reserve_classes - 1)) {
-         # start with pretail pools of reserve_class
-         for (dev_year in 2:(start_of_tail - 1)) {
-            start_row <- (reserve_class * pretail_pools_count + dev_year - 2) *
-               max_pool_size + 1
-            range <- start_row:(start_row +
-                                   lengths_vector[dev_year - 1 +
-                                                     reserve_class * pretail_pools_count] - 1)
-            sample_matrix[range,] <-  as.matrix(pools[[1]][[reserve_class + 1]][[dev_year - 1]][, 1:7])
-         }
-
-         # tail pools of reserve_class
-         start_row <- (number_of_reserve_classes * pretail_pools_count + reserve_class) *
-            max_pool_size + 1
-         range <- start_row:(start_row +
-                                lengths_vector[number_of_reserve_classes * pretail_pools_count +
-                                                  reserve_class + 1] - 1)
-         sample_matrix[range,] <- as.matrix(pools[[2]][[reserve_class + 1]][, 1:7])
+   for (reserve_class in 0:(number_of_reserve_classes - 1)) {
+      # start with pretail pools of reserve_class
+      for (dev_year in 2:(start_of_tail - 1)) {
+         start_row <- (reserve_class * pretail_pools_count + dev_year - 2) * max_pool_size + 1
+         values <- block_values(pools[[1]][[reserve_class + 1]][[dev_year - 1]])
+         sample_matrix[start_row - 1 + seq_len(nrow(values)), ] <- values
       }
+
+      # tail pools of reserve_class
+      start_row <- (number_of_reserve_classes * pretail_pools_count + reserve_class) *
+         max_pool_size + 1
+      values <- block_values(pools[[2]][[reserve_class + 1]])
+      sample_matrix[start_row - 1 + seq_len(nrow(values)), ] <- values
    }
 
    ### Output: created objects plus unchanged pool of annuities

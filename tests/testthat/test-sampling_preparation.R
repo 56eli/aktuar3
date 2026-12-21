@@ -57,7 +57,7 @@ test_that("pools2matrix matches baseline golden outputs", {
                     "cba22c733b98d4f6f24650057efb6040")
 })
 
-test_that("pools2matrix fast path preserves structure and falls back exactly", {
+test_that("pools2matrix preserves structure and stops on invalid pools", {
    new_data <- prepare_data(claims_data = minimal_claims_data_xmpl,
                             indices = indices_xmpl,
                             threshold = 400000,
@@ -94,27 +94,19 @@ test_that("pools2matrix fast path preserves structure and falls back exactly", {
    expect_identical(pools_as_matrix[[2]][range, , drop = FALSE],
                     expected_block)
 
-   # Character- und Faktor-Spalten verwenden den bisherigen Pfad und
-   # erhalten dessen Ausgabetyp.
+   # 1.1.1 turned the whole matrix into character for a character, factor or date column; now that
+   # stops
    p <- pools
-   block <- p[[1]][[1]][[1]]
-   block$Ind_cl_payment_cal <- as.character(block$Ind_cl_payment_cal)
-   p[[1]][[1]][[1]] <- block
-   char_result <- pools2matrix(p)
-   expect_identical(typeof(char_result[[2]]), "character")
-   expect_identical(golden_hash(char_result),
-                    "cf6788c75ffbf1a4146b8b01fef39b7b")
-
+   p[[1]][[1]][[1]]$Ind_cl_payment_cal <- as.character(p[[1]][[1]][[1]]$Ind_cl_payment_cal)
+   expect_error(pools2matrix(p), "each pool must have at least one row and seven numeric columns", fixed = TRUE)
    p <- pools
-   block <- p[[1]][[1]][[2]]
-   block$Exit_reserve_class <- factor(block$Exit_reserve_class)
-   p[[1]][[1]][[2]] <- block
-   factor_result <- pools2matrix(p)
-   expect_identical(typeof(factor_result[[2]]), "character")
-   expect_identical(golden_hash(factor_result),
-                    "cf6788c75ffbf1a4146b8b01fef39b7b")
+   p[[1]][[1]][[2]]$Exit_reserve_class <- factor(p[[1]][[1]][[2]]$Exit_reserve_class)
+   expect_error(pools2matrix(p), "each pool must have at least one row and seven numeric columns", fixed = TRUE)
+   p <- pools
+   p[[1]][[1]][[1]]$Exit_reserve_class <- as.Date("2020-01-01") + seq_len(nrow(p[[1]][[1]][[1]]))
+   expect_error(pools2matrix(p), "each pool must have at least one row and seven numeric columns", fixed = TRUE)
 
-   # NA, Inf und Date-Spalten fallen exakt auf den bisherigen Pfad zurück.
+   # NA and Inf are copied as they are
    p <- pools
    block <- p[[1]][[1]][[3]]
    block$Ind_cl_payment_cal[1] <- NA_real_
@@ -135,23 +127,12 @@ test_that("pools2matrix fast path preserves structure and falls back exactly", {
    expect_identical(golden_hash(inf_result),
                     "64c232cc6c9466a65fec58da23c1e314")
 
-   p <- pools
-   block <- p[[1]][[1]][[1]]
-   block$Exit_reserve_class <- as.Date("2020-01-01") +
-      seq_len(nrow(block))
-   p[[1]][[1]][[1]] <- block
-   date_result <- pools2matrix(p)
-   expect_identical(typeof(date_result[[2]]), "character")
-   expect_identical(golden_hash(date_result),
-                    "fbd85cd2783288f5231a188541d9598d")
-
-   # Leere Blöcke behalten den bisherigen Fehlerpfad.
+   # an empty pool (generate_pools() never returns one) stops
    p <- pools
    p[[1]][[1]][[4]] <- p[[1]][[1]][[4]][0, , drop = FALSE]
-   expect_error(pools2matrix(p), "replacement has length zero", fixed = TRUE)
+   expect_error(pools2matrix(p), "each pool must have at least one row and seven numeric columns", fixed = TRUE)
 
-   # Zusätzliche Spalten nach 1:7 werden weiterhin ignoriert; ganzzahlige
-   # Spalten 1:7 nutzen den Schnellpfad bitgleich.
+   # columns after 1:7 are ignored, integer columns give the same matrix
    p <- pools
    p[[1]][[1]][[5]]$extra_text <- rep("x", nrow(p[[1]][[1]][[5]]))
    expect_identical(golden_hash(pools2matrix(p)),

@@ -137,13 +137,14 @@ test_that("data preparation helpers preserve golden outputs including attributes
                             reserve_classes = c(1, 200001, 400001, 700001, 1400001),
                             pool_of_annuities = minimal_pool_of_annuities_xmpl)
    expect_identical(golden_hash(prepared), "635a7c749c7ab301087b8b86520eb659")
-   # duplicate keys stay on the fallback path and duplicate rows as before
+   # 1.1.1 duplicated the rows of a repeated key; now that stops
    duplicated_rows <- rbind(missing[1, ], missing[1, ], missing[2, ])
-   fallback <- add_missing_years(duplicated_rows, 2023)
-   expect_equal(sum(fallback$Origin_year == missing$Origin_year[1] &
-                       fallback$Claim_id == missing$Claim_id[1] &
-                       fallback$Calendar_year == missing$Calendar_year[1]),
-                2)
+   expect_error(add_missing_years(duplicated_rows, 2023),
+                "claims_data has more than one row per Claim_id, Origin_year and Calendar_year", fixed = TRUE)
+   late_origin <- missing[1, ]
+   late_origin$Origin_year <- 2024
+   expect_error(add_missing_years(late_origin, 2023),
+                "Origin_year must not exceed last_orig_year", fixed = TRUE)
 })
 
 
@@ -220,7 +221,7 @@ test_that("filter_large_claims und attach_future_annuities erhalten Golden-, Att
 })
 
 
-test_that("filter_large_claims deckt Grenzfall, mehrere Origins, NA und Fallback ab", {
+test_that("filter_large_claims deckt Grenzfall, mehrere Origins und NA-Fehler ab", {
    x_int <- data.frame(Claim_id = c("B","A","A","B","A","A"),
                        Origin_year = c(2010L, 2009L, 2009L, 2010L, 2009L, 2009L),
                        Calendar_year = c(2010L, 2009L, 2010L, 2011L, 2011L, 2012L),
@@ -238,10 +239,10 @@ test_that("filter_large_claims deckt Grenzfall, mehrere Origins, NA und Fallback
    expect_identical(typeof(filtered_int$Dev_year_of_growing_large), "double")
    expect_identical(typeof(filtered_int$Dev_year_since_large), "double")
 
-   expect_warning(
+   # no large claim: an empty result without 1.1.1's spurious min() warning
+   expect_no_warning(
       empty_equal <- filter_large_claims(
-         transform(x_int, Ind_incurred = 5), 5, 2009, 3),
-      "no non-missing arguments to min")
+         transform(x_int, Ind_incurred = 5), 5, 2009, 3))
    expect_identical(nrow(empty_equal), 0L)
    expect_identical(names(empty_equal),
                     c(names(x_int), "Large_since",
@@ -276,9 +277,8 @@ test_that("filter_large_claims deckt Grenzfall, mehrere Origins, NA und Fallback
    xna <- data.frame(Claim_id = c("A","A","B"), Origin_year = c(2009L, 2009L, 2009L),
                      Calendar_year = c(2009L, 2010L, 2011L),
                      Ind_incurred = c(NA, 3, 2), stringsAsFactors = FALSE)
-   filtered_na <- filter_large_claims(xna, 1.5, 2009, 3)
-   expect_identical(golden_hash(filtered_na), "25dd019c1d06c45af764d06f022d877e")
-   expect_true(anyNA(filtered_na$Ind_incurred))
+   expect_error(filter_large_claims(xna, 1.5, 2009, 3),
+                "Ind_incurred must be finite numbers")
 
    xf <- data.frame(Claim_id = factor(c("A","A","B")),
                     Origin_year = c(2009L, 2009L, 2009L),
@@ -290,7 +290,7 @@ test_that("filter_large_claims deckt Grenzfall, mehrere Origins, NA und Fallback
 })
 
 
-test_that("attach_future_annuities deckt Reihenfolge, Warnung, leere Faelle und Fallback ab", {
+test_that("attach_future_annuities deckt Reihenfolge, Warnung, leere Faelle und NA-Fehler ab", {
    pred <- data.frame(Claim_id = c("B","A","A","A","B"),
                       Entering_year = c(2010L, 2011L, 2009L, 2011L, 2009L),
                       Annuity_id = c("a","b","c","d","e"),
@@ -369,8 +369,8 @@ test_that("attach_future_annuities deckt Reihenfolge, Warnung, leere Faelle und 
 
    pna <- pred
    pna$Entering_year[1] <- NA_integer_
-   attached_na <- attach_future_annuities(xa, pna)
-   expect_identical(golden_hash(attached_na), "56e5b44e350e35d9da978de97c1602aa")
+   expect_error(attach_future_annuities(xa, pna),
+                "Entering_year must be whole numbers")
 
    pf <- data.frame(Claim_id = factor(c("B","A")),
                     Entering_year = c(2010L, 2009L))

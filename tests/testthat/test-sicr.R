@@ -809,9 +809,14 @@ test_that("aktuar2-derived fast paths and fallbacks match the 1.1.1 baseline", {
       rep(1980, nrow(pa$large_claims_list))
    pa$ibnr_list$Dev_year_of_growing_large <- rep(2L, nrow(pa$ibnr_list))
    pa$ibnr_list$Origin_year <- rep(1988, nrow(pa$ibnr_list))
+   # 1.1.1 gave NA xl shares for 1988, which has no row in reinsurance; that now
+   # stops, so 1988 gets 1989's treaty (hash of main dc967ae, same input)
+   reinsurance_1988 <- pa$reinsurance[pa$reinsurance$Origin_year == 1989, ]
+   reinsurance_1988$Origin_year <- 1988
+   pa$reinsurance <- rbind(reinsurance_1988, pa$reinsurance)
    result_a_lz0 <- run_prep(pa, n = 2)
    expect_identical(golden_hash(result_a_lz0),
-                    "8acdfafebbd2f50b11b423428d99331d")
+                    "2de2a7679a5ce7843378860c5eb58034")
    expect_identical(golden_hash(.Random.seed),
                     "6995508510299c15ee1687ab1ce142c7")
 
@@ -881,23 +886,15 @@ test_that("aktuar2-derived fast paths and fallbacks match the 1.1.1 baseline", {
    expect_identical(golden_hash(.Random.seed),
                     "a511dd5df188a5c124ff634d09ec1c83")
 
-   # Candidate C: NA factor in fast path and missing future year fallback.
-   pc <- prep_no_ibnr
-   pc$indices$Transition_factor[pc$indices$Calendar_year == 2024] <- NA_real_
-   result_c_na <- run_prep(pc, detailed = TRUE)
-   expect_identical(golden_hash(result_c_na),
-                    "ad227e2aadafeb8c50fc52a1d331e681")
-   expect_identical(golden_hash(.Random.seed),
-                    "9037fa9ada5b4812404ad52c6ff7d4dc")
-
+   # Candidate C: a missing future year stops (an NA factor: see the
+   # Transition_factor test below).
    pc <- prep_no_ibnr
    pc$indices <- pc$indices[!(pc$indices$Calendar_year %in% 2024:2073),
                              , drop = FALSE]
    err_c <- tryCatch(run_prep(pc), error = function(e) e)
    expect_true(inherits(err_c, "error"))
    expect_identical(conditionMessage(err_c),
-                    "Each year of original_cal_years and new_cal_years must appear in indices")
-   expect_identical(as.character(conditionCall(err_c)[[1]]), "apply_index")
+                    "Each calendar year of a future annuity must appear in indices")
 })
 
 test_that("sicr Schritt-2-Schnellpfade: Golden- und RNG-Nachweise fuer n=5 und Schichtvarianten", {
@@ -988,104 +985,38 @@ test_that("sicr Schritt-2-Schnellpfade: Golden- und RNG-Nachweise fuer n=5 und S
    expect_true(all(r_future_off$output[, , 5] == 0))
 })
 
-test_that("sicr Schritt-2-Fallback: NA-Transition_factor fuellt Schicht 6/2 voll", {
-   no_ibnr_idx <- which(large_claims_list$Dev_year_of_growing_large == 1)
-   prep_na <- sicr:::.sicr_prepare(
-      large_claims_list = large_claims_list[no_ibnr_idx, , drop = FALSE],
-      first_orig_year = 1989,
-      last_orig_year = 2023,
-      pools = pools,
-      indices = indices_xmpl,
-      history = history[no_ibnr_idx, , drop = FALSE],
-      exposure = exposure_xmpl,
-      years_for_ibnr_pools = NULL,
-      reinsurance = reinsurance_xmpl)
-   prep_na$indices$Transition_factor[prep_na$indices$Calendar_year == 2024] <-
-      NA_real_
-   prep_na$future_transition_factors[1] <- NA_real_
-   set.seed(999)
-   result <- sicr:::.sicr_simulate(prepared = prep_na, n = 1, seed = 12345,
-                                   progress = FALSE, summary = FALSE,
-                                   detailed_export = TRUE)
-   expect_identical(golden_hash(result), "577c42784517a9f9e3418ca30cf6a0a8")
-   expect_identical(golden_hash(.Random.seed),
-                    "dad72b4d2f17e346dd7054331c228ea2")
-   expect_equal(prep_na$used_columns, 50)
-   # Der XL-Referenzpfad traegt NA ueber die gesamten 250 Spalten weiter,
-   # also auch ausserhalb used_col_seq; Schicht 2 folgt Schicht 6 + 7.
-   expect_true(all(is.na(result[1:prep_na$claims_count, 51:250, 6])))
-   expect_true(all(is.na(result[1:prep_na$claims_count, 51:250, 2])))
+test_that("sicr stops on a non-finite or non-positive Transition_factor", {
+   # 1.1.1 carried NA through every later calendar year of the xl share
+   for (bad in c(NA_real_, Inf, 0)) {
+      bad_indices <- indices_xmpl
+      bad_indices$Transition_factor[bad_indices$Calendar_year == 2024] <- bad
+      expect_output(
+         expect_error(sicr(n = 1, large_claims_list = large_claims_list,
+                           first_orig_year = 1989, last_orig_year = 2023,
+                           pools = pools, indices = bad_indices, history = history,
+                           exposure = exposure_xmpl, years_for_ibnr_pools = 2014:2023,
+                           reinsurance = reinsurance_xmpl, seed = 1,
+                           progress = FALSE, summary = FALSE),
+                      "Dataframe indices is not valid"),
+         "Transition_factor must be positive and finite")
+   }
 })
 
-test_that("sicr Schritt-2-Fallback: nicht-finite/negative Quota_share exakt", {
-   prep_full <- sicr:::.sicr_prepare(
-      large_claims_list = large_claims_list,
-      first_orig_year = 1989,
-      last_orig_year = 2023,
-      pools = pools,
-      indices = indices_xmpl,
-      history = history,
-      exposure = exposure_xmpl,
-      years_for_ibnr_pools = 2014:2023,
-      active_annuities = active_annuities_xmpl,
-      age_shift = age_shift_xmpl,
-      mortality = mortality_xmpl,
-      reinsurance = reinsurance_xmpl)
-   run_quota <- function(prep) {
-      set.seed(999)
-      result <- sicr:::.sicr_simulate(prepared = prep, n = 1, seed = 12345,
-                                      progress = FALSE, summary = FALSE,
-                                      detailed_export = TRUE)
-      list(hash = golden_hash(result), seed = golden_hash(.Random.seed),
-           result = result)
+test_that("sicr stops on a Quota_share outside 0 to 1", {
+   # 1.1.1's internal paths carried such values into NA, NaN or negative zeros
+   for (bad in c(NA_real_, NaN, Inf, -0.2, 1.2)) {
+      bad_reinsurance <- reinsurance_xmpl
+      bad_reinsurance$Quota_share[1] <- bad
+      expect_output(
+         expect_error(sicr(n = 1, large_claims_list = large_claims_list,
+                           first_orig_year = 1989, last_orig_year = 2023,
+                           pools = pools, indices = indices_xmpl, history = history,
+                           exposure = exposure_xmpl, years_for_ibnr_pools = 2014:2023,
+                           reinsurance = bad_reinsurance, seed = 1,
+                           progress = FALSE, summary = FALSE),
+                      "Dataframe reinsurance is not valid"),
+         "Quota_share")
    }
-   used <- prep_full$used_columns
-   outside_col <- used + 1L
-
-   prep_na <- prep_full
-   prep_na$quota_share_known[1] <- NA_real_
-   r_na <- run_quota(prep_na)
-   expect_identical(r_na$hash, "9a473f842b9804ff4325162785aa19dd")
-   expect_identical(r_na$seed, "a511dd5df188a5c124ff634d09ec1c83")
-   expect_true(is.na(r_na$result[1, outside_col, 7]))
-   expect_true(is.na(r_na$result[1, outside_col, 2]))
-
-   prep_nan <- prep_full
-   prep_nan$quota_share_known[1] <- NaN
-   r_nan <- run_quota(prep_nan)
-   expect_identical(r_nan$hash, "148b2cc49533146ed8c6c12f3e6869ea")
-   expect_true(is.nan(r_nan$result[1, outside_col, 7]))
-   expect_true(is.nan(r_nan$result[1, outside_col, 2]))
-
-   prep_inf <- prep_full
-   prep_inf$quota_share_known[1] <- Inf
-   r_inf <- run_quota(prep_inf)
-   expect_identical(r_inf$hash, "eabfac0103103b56b13cfcfecd9c15d9")
-   expect_true(is.nan(r_inf$result[1, outside_col, 7]))
-   expect_true(is.nan(r_inf$result[1, outside_col, 2]))
-
-   prep_neg <- prep_full
-   prep_neg$quota_share_known[1] <- -0.2
-   r_neg <- run_quota(prep_neg)
-   expect_identical(r_neg$hash, "a929d62caab2cddd6dc03f5460aa1caa")
-   # 0 * negative Quota_share ergibt negative Null ausserhalb used_col_seq;
-   # Schicht 2 bleibt exakt (+0 + -0 = +0).
-   expect_true(1 / r_neg$result[1, outside_col, 7] == -Inf)
-   expect_true(r_neg$result[1, outside_col, 2] == 0)
-
-   prep_negzero <- prep_full
-   prep_negzero$quota_share_known[1] <- -0
-   r_negzero <- run_quota(prep_negzero)
-   expect_identical(r_negzero$hash, "0c7509750320d2d2df911485352fcf72")
-   expect_true(1 / r_negzero$result[1, outside_col, 7] == -Inf)
-
-   prep_ibnr <- prep_full
-   prep_ibnr$quota_share_ibnr <- rep(NA_real_, length(prep_ibnr$quota_share_ibnr))
-   r_ibnr <- run_quota(prep_ibnr)
-   expect_identical(r_ibnr$hash, "601a7a2cd7615b0fdc54b186f5b71bb1")
-   ibnr_rows <- seq(prep_full$claims_count + 1L, nrow(r_ibnr$result))
-   expect_true(all(is.na(r_ibnr$result[ibnr_rows, , 7])))
-   expect_true(all(is.na(r_ibnr$result[ibnr_rows, , 2])))
 })
 
 test_that("precomputed year steps match the per-year fallback (issue 18 item 3)", {
@@ -1122,7 +1053,7 @@ test_that("precomputed year steps match the per-year fallback (issue 18 item 3)"
    }
 })
 
-test_that("narrow XL realisations accumulate bit-identically, n = 1 stays full width (issue 18 item 12; the item-11 + 0 removal is bit-identical and has no behaviour test)", {
+test_that("narrow XL realisations accumulate bit-identically, n = 1 stays full width (issue 18 item 12)", {
    prep <- sicr:::.sicr_prepare(
       large_claims_list = large_claims_list, first_orig_year = 1989,
       last_orig_year = 2023, pools = pools, indices = indices_xmpl,
@@ -1130,14 +1061,12 @@ test_that("narrow XL realisations accumulate bit-identically, n = 1 stays full w
       years_for_ibnr_pools = 2014:2023, reinsurance = reinsurance_xmpl)
    expect_lt(prep$used_columns, 250L)
    real <- sicr:::.xl_cashflow_internal
-   run <- function(full_calls) {
-      calls <- 0L
+   run <- function() {
       widths <- integer(0)
       testthat::local_mocked_bindings(
          .xl_cashflow_internal = function(..., narrow = FALSE) {
             if (!narrow) return(real(...))  # IBNR's calls
-            calls <<- calls + 1L
-            out <- real(..., narrow = narrow && !(calls %in% full_calls))
+            out <- real(..., narrow = TRUE)
             widths <<- c(widths, ncol(out))
             out
          }, .package = "sicr")
@@ -1147,18 +1076,10 @@ test_that("narrow XL realisations accumulate bit-identically, n = 1 stays full w
                                       detailed_export = FALSE)
       list(result = result, seed = .Random.seed, widths = widths)
    }
-   narrow <- run(integer(0))
+   narrow <- run()
    expect_true(all(narrow$widths == prep$used_columns))
-   # Every realisation full width: the accumulation as before this change.
-   full <- run(1:6)
-   expect_true(all(full$widths == 250L))
-   expect_identical(narrow$result, full$result)
-   expect_identical(narrow$seed, full$seed)
-   # A fallback in mid-run widens the accumulator once; later narrow
-   # realisations are added onto its prefix.
-   mixed <- run(c(3L, 5L))
-   expect_identical(mixed$widths[c(2, 3, 4)], c(prep$used_columns, 250L, prep$used_columns))
-   expect_identical(mixed$result, full$result)
+   # same sum as main dc967ae
+   expect_identical(golden_hash(narrow$result), "fb05e33f6b745bef670e350a20470151")
    # n = 1 (each sicr_series realisation): the full-width path as before,
    # because padding a narrow sum costs more there than it saves (PR #30).
    seen <- logical(0)

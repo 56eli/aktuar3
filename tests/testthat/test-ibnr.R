@@ -108,7 +108,12 @@ test_that("IBNR helpers match golden outputs and column types", {
    expect_identical(golden_hash(round_expected_ibnr_numbers(expected_negative)),
                     "33613d2f9110a7448bd076029cd63f29")
    expect_error(round_expected_ibnr_numbers(matrix(NA_real_, 1, 1)),
-                "missing value where TRUE/FALSE needed")
+                "expected_ibnr_numbers must be a numeric matrix with finite values", fixed = TRUE)
+   expect_error(ibnr_transform2dataframe(matrix(1.5, 1, 1, dimnames = list("2021", "2"))),
+                "expected_rounded_ibnr_numbers must be a matrix of non-negative whole numbers", fixed = TRUE)
+   expect_error(ibnr_transform2dataframe(matrix(1, 1, 1, dimnames = list("a", "2"))),
+                "rownames of expected_rounded_ibnr_numbers must be origin years and colnames development years",
+                fixed = TRUE)
 
    transformed_doc <- matrix(c(0,0,0,2,0,0,1,1,0,0,0,0,0,0,0,1), 4)
    rownames(transformed_doc) <- 2020:2023
@@ -150,4 +155,14 @@ test_that("get_additive_ibnr_model preserves integer exposure column type", {
    integer_prepared <- prepare_ibnr(large_claims_list_xmpl,
                                     1989, 2023, integer_exposure, 2014:2023)
    expect_identical(golden_hash(integer_prepared), "f4ae3337e64e28662839767be735e4fe")
+})
+
+test_that("get_additive_ibnr_model does not count claims without a development year", {
+   # 1.1.1 counted a claim with NA Dev_year_of_growing_large in every development year
+   pool_claim <- which(large_claims_list_xmpl$Large_since %in% 2014:2023)[1]
+   with_na <- large_claims_list_xmpl
+   with_na$Dev_year_of_growing_large[pool_claim] <- NA
+   expect_identical(
+      get_additive_ibnr_model(with_na, 1989, 2023, exposure_xmpl, 2014:2023),
+      get_additive_ibnr_model(large_claims_list_xmpl[-pool_claim, ], 1989, 2023, exposure_xmpl, 2014:2023))
 })

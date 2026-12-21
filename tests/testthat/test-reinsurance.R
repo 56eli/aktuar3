@@ -140,7 +140,7 @@ test_that("calculation is correct for not entirely used limit", {
                 1042865.122)
 })
 
-test_that("xl_cashflow fast path matches the 1.1.1 baseline for all output modes", {
+test_that("xl_cashflow matches the 1.1.1 baseline for all output modes", {
    history_golden <- generate_history_per_claim(extended_claims_data, "Cl_payment_cal", 1989, 2023)
    future <- matrix(0, nrow = NROW(history_golden), ncol = 250)
    future[10, 1:10] <- 1e6
@@ -233,14 +233,16 @@ test_that("xl_cashflow fast path matches the 1.1.1 baseline for all output modes
    reinsurance_one_row <- reinsurance_xmpl[reinsurance_xmpl$Origin_year > 2019, ]
    reinsurance_one_row$Margin_type[1] <- "none"
    reinsurance_one_row$Quota_share[1] <- 0
+   # same values as 1.1.1; the row name follows history as for several rows (1.1.1 named the
+   # single row by its origin year "2020")
    expect_identical(
       golden_hash(xl_cashflow(future_one_row, claims_one_row, history_one_row,
                               reinsurance_one_row, indices_xmpl, output = "future")),
-      "fab85b9e498be9fade6e5332662e7346")
+      "68c568f71b4ffd4e42720a7a5971b677")
    expect_identical(
       golden_hash(xl_cashflow(future_one_row, claims_one_row, history_one_row,
                               reinsurance_one_row, indices_xmpl, output = "total")),
-      "1371a6f0707a2eb494961ff6ee06815c")
+      "f84e08c31b6295e7c2fde0ae5e0cd496")
 
    future_cn <- future_sparse
    colnames(future_cn) <- paste0("F", 1:250)
@@ -253,20 +255,12 @@ test_that("xl_cashflow fast path matches the 1.1.1 baseline for all output modes
                               reinsurance_xmpl, indices = indices_xmpl, output = "total")),
       "979f1a4b61452a7c03bcaa6cdce78d41")
 
+   # 1.1.1 carried an NA forward to every later year of the claim
    future_na <- future_sparse
    future_na[2, 7] <- NA
-   expect_identical(
-      golden_hash(suppressWarnings(xl_cashflow(future_na, large_claims_list,
-                                               history_golden, reinsurance_xmpl,
-                                               indices = indices_xmpl,
-                                               output = "future"))),
-      "90b7c31eb63660be3bae42e41575215b")
-   expect_identical(
-      golden_hash(suppressWarnings(xl_cashflow(future_na, large_claims_list,
-                                               history_golden, reinsurance_xmpl,
-                                               indices = indices_xmpl,
-                                               output = "total"))),
-      "859061974873c86066d2f326c4408377")
+   expect_error(xl_cashflow(future_na, large_claims_list, history_golden, reinsurance_xmpl,
+                            indices = indices_xmpl, output = "future"),
+                "future_payments must contain finite values", fixed = TRUE)
 
    warning_text <- NULL
    invalid_result <- withCallingHandlers(
@@ -276,8 +270,8 @@ test_that("xl_cashflow fast path matches the 1.1.1 baseline for all output modes
          warning_text <<- conditionMessage(cnd)
          invokeRestart("muffleWarning")
       })
-   expect_identical(golden_hash(invalid_result),
-                    "5183c3c8b501acfdd65cf3c1124e1e28")
+   # 1.1.1 warned but returned the total
+   expect_identical(golden_hash(invalid_result), expected_sparse[["future"]])
    expect_identical(warning_text,
                     "Parameter 'output' not valid and set to 'future'")
 })
@@ -288,10 +282,6 @@ test_that("generate_xl_indices_per_claim matches the 1.1.1 baseline", {
                                         indices_xmpl, 1989, 2023)
    expect_identical(golden_hash(idx),
                     "1043cd5083fa877fe6681515ab4b0578")
-   expect_identical(
-      idx,
-      sicr:::.generate_xl_indices_per_claim_reference(
-         large_claims_list, reinsurance_xmpl, indices_xmpl, 1989, 2023))
 
    reinsurance_missing <- reinsurance_xmpl[reinsurance_xmpl$Origin_year != 2000, ]
    expect_error(
@@ -301,7 +291,49 @@ test_that("generate_xl_indices_per_claim matches the 1.1.1 baseline", {
       fixed = TRUE)
 })
 
-test_that("xl_cashflow fast path preserves NULL colnames and dimnames", {
+test_that("invalid reinsurance input stops with a clear error", {
+   reinsurance_double <- rbind(reinsurance_xmpl, reinsurance_xmpl[reinsurance_xmpl$Origin_year == 2000, ])
+   expect_error(generate_xl_indices_per_claim(large_claims_list, reinsurance_double, indices_xmpl, 1989, 2023),
+                "More than one row in dataframe reinsurance for origin year 2000", fixed = TRUE)
+   reinsurance_margin <- reinsurance_xmpl
+   reinsurance_margin$Margin_type[reinsurance_margin$Origin_year == 2000] <- "XYZ"
+   expect_error(generate_xl_indices_per_claim(large_claims_list, reinsurance_margin, indices_xmpl, 1989, 2023),
+                "Margin_type in dataframe reinsurance must be one of FIC, APK, SIC and none, not XYZ for origin year 2000",
+                fixed = TRUE)
+   reinsurance_base <- reinsurance_xmpl
+   reinsurance_base$Margin_type[reinsurance_base$Origin_year == 2000] <- "SIC"
+   reinsurance_base$Base_year[reinsurance_base$Origin_year == 2000] <- 1800
+   expect_error(generate_xl_indices_per_claim(large_claims_list, reinsurance_base, indices_xmpl, 1989, 2023),
+                "Base_year 1800 of origin year 2000 must be a calendar year in dataframe indices", fixed = TRUE)
+
+   history <- generate_history_per_claim(extended_claims_data, "Cl_payment_cal", 1989, 2023)
+   future_payments <- matrix(0, nrow = NROW(history), ncol = 250)
+   future_payments[10, 1:10] <- 1e6
+   history_inf <- history
+   history_inf[1, 1] <- Inf
+   expect_error(xl_cashflow(future_payments, large_claims_list, history_inf, reinsurance_xmpl,
+                            indices = indices_xmpl, output = "future"),
+                "history must be a numeric matrix with finite values", fixed = TRUE)
+   reinsurance_na <- reinsurance_xmpl
+   reinsurance_na$Priority[1] <- NA
+   expect_error(xl_cashflow(future_payments, large_claims_list, history, reinsurance_na,
+                            indices = indices_xmpl, output = "future"),
+                "Priority and Quota_share in dataframe reinsurance must be finite, Limit must not be NA",
+                fixed = TRUE)
+
+   # an unlimited layer is valid: each year cedes everything above the priority
+   reinsurance_inf <- reinsurance_xmpl
+   reinsurance_inf$Limit <- Inf
+   reinsurance_big <- reinsurance_xmpl
+   reinsurance_big$Limit <- 1e12
+   expect_identical(
+      xl_cashflow(future_payments, large_claims_list, history, reinsurance_inf,
+                  indices = indices_xmpl, output = "total"),
+      xl_cashflow(future_payments, large_claims_list, history, reinsurance_big,
+                  indices = indices_xmpl, output = "total"))
+})
+
+test_that("xl_cashflow keeps the 1.1.1 dimnames when names are NULL", {
    history_nc <- matrix(c(0, 0, 100, 0), nrow = 2, ncol = 2)
    future_nc <- matrix(c(100, 50, 0, 0), nrow = 2, ncol = 2)
    future_zero_nc <- matrix(0, nrow = 2, ncol = 2)
@@ -317,6 +349,19 @@ test_that("xl_cashflow fast path preserves NULL colnames and dimnames", {
                                 Base_year = 0, Margin_type = "none", Margin = 0,
                                 Quota_share = 0)
    rows <- c("r1", "r2")
+   # hashes of the 1.1.1 results
+   expected <- c(`both_null future` = "4f9502ec65ec6b1b20ad5ea1253ebff8", `both_null history` = "3e8d9f1970747829d60d413a56535bd4", 
+      `both_null total` = "0737635f81f41ae36ff8801f44e01055", `zero_both_null future` = "b2d3386af043a4c35ccb32c94b1a1ce6", 
+      `zero_both_null history` = "3e8d9f1970747829d60d413a56535bd4", 
+      `zero_both_null total` = "630f9dbeb1abc369260323ad4c759365", 
+      `rownames_both future` = "ff829dad9991b3efd1c1d33f7e52bbbd", 
+      `rownames_both history` = "86f7041f2e78630b6d402d984852d0c4", 
+      `rownames_both total` = "78f5694df61a4885732ba45ba5231d16", `rownames_history future` = "ff829dad9991b3efd1c1d33f7e52bbbd", 
+      `rownames_history history` = "86f7041f2e78630b6d402d984852d0c4", 
+      `rownames_history total` = "78f5694df61a4885732ba45ba5231d16", 
+      `rownames_future future` = "ff829dad9991b3efd1c1d33f7e52bbbd", 
+      `rownames_future history` = "86f7041f2e78630b6d402d984852d0c4", 
+      `rownames_future total` = "78f5694df61a4885732ba45ba5231d16")
    cases <- list(
       both_null = list(history_nc, future_nc),
       zero_both_null = list(history_nc, future_zero_nc),
@@ -332,13 +377,11 @@ test_that("xl_cashflow fast path preserves NULL colnames and dimnames", {
       history_case <- cases[[case_name]][[1]]
       future_case <- cases[[case_name]][[2]]
       for (out in c("future", "history", "total")) {
-         fast <- suppressWarnings(
+         result <- suppressWarnings(
             xl_cashflow(future_case, claims_nc, history_case, reinsurance_nc,
                         xl_indices_per_claim = indices_nc, output = out))
-         reference <- sicr:::.xl_cashflow_reference(
-            future_case, claims_nc, history_case, reinsurance_nc,
-            indices_nc, out)
-         expect_identical(fast, reference, info = paste(case_name, out))
+         expect_identical(golden_hash(result), expected[[paste(case_name, out)]],
+                          info = paste(case_name, out))
       }
    }
    expect_null(dimnames(suppressWarnings(
