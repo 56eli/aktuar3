@@ -1027,31 +1027,19 @@ sicr <- function(n,
 
    #  Each matrix has one row per active claim and below that one row per expected ibnr claim named IBNR1...IBNRn
    #  Each matrix has 250 columns for future years
-   if (!is.na(slot[1])) {
-      output[1:claims_count, used_col_seq, slot[1]] <- means$gross
-   }
-   if (!is.na(slot[3])) {
-      output[1:claims_count, used_col_seq, slot[3]] <- means$claim
-   }
+   if (!is.na(slot[1])) {output[1:claims_count, used_col_seq, slot[1]] <- means$gross}
+   if (!is.na(slot[3])) {output[1:claims_count, used_col_seq, slot[3]] <- means$claim}
    if (prepared$include_active_annuities) {
-      if (!is.na(slot[4])) {
-         output[1:claims_count, used_col_seq, slot[4]] <- means$active
-      }
+      if (!is.na(slot[4])) {output[1:claims_count, used_col_seq, slot[4]] <- means$active}
    }
    if (prepared$include_future_annuities) {
-      if (!is.na(slot[5])) {
-         output[1:claims_count, used_col_seq, slot[5]] <- means$future
-      }
+      if (!is.na(slot[5])) {output[1:claims_count, used_col_seq, slot[5]] <- means$future}
    }
    if (detailed_export) {
       tail_years_count <- as.integer(prepared$end_of_tail)
       detailed_col_seq <- seq_len(ncol(means$reserve_class))
-      if (!is.na(slot[8])) {
-         output[1:claims_count, detailed_col_seq, slot[8]] <- means$reserve_class
-      }
-      if (!is.na(slot[9])) {
-         output[1:claims_count, detailed_col_seq, slot[9]] <- means$dev_year
-      }
+      if (!is.na(slot[8])) {output[1:claims_count, detailed_col_seq, slot[8]] <- means$reserve_class}
+      if (!is.na(slot[9])) {output[1:claims_count, detailed_col_seq, slot[9]] <- means$dev_year}
       if (tail_years_count > 0L) {
          tail_cols <- seq_len(tail_years_count)
          for (layer in 1:5) {
@@ -1063,41 +1051,25 @@ sicr <- function(n,
             }
          }
       }
-      if (!is.na(slot[15])) {
-         output[1:claims_count, detailed_col_seq, slot[15]] <- means$random_index
-      }
+      if (!is.na(slot[15])) {output[1:claims_count, detailed_col_seq, slot[15]] <- means$random_index}
    }
    if (include_ibnr) {
       ibnr_rows <- seq(claims_count + 1, claims_count + ibnr_count)
-      if (!is.na(slot[1])) {
-         output[ibnr_rows, , slot[1]] <- means$ibnr
-      }
+      if (!is.na(slot[1])) {output[ibnr_rows, , slot[1]] <- means$ibnr}
       if (include_reinsurance) {
          ibnr_quota <- means$ibnr * prepared$quota_share_ibnr
-         if (!is.na(slot[6])) {
-            output[ibnr_rows, , slot[6]] <- means$ibnr_xl
-         }
-         if (!is.na(slot[7])) {
-            output[ibnr_rows, , slot[7]] <- ibnr_quota
-         }
-         if (!is.na(slot[2])) {
-            output[ibnr_rows, , slot[2]] <- means$ibnr_xl + ibnr_quota
-         }
+         if (!is.na(slot[6])) {output[ibnr_rows, , slot[6]] <- means$ibnr_xl}
+         if (!is.na(slot[7])) {output[ibnr_rows, , slot[7]] <- ibnr_quota}
+         if (!is.na(slot[2])) {output[ibnr_rows, , slot[2]] <- means$ibnr_xl + ibnr_quota}
       }
    }
    if (include_reinsurance) {
-      if (!is.na(slot[6])) {
-         output[1:claims_count, , slot[6]] <- means$xl
-      }
+      if (!is.na(slot[6])) {output[1:claims_count, , slot[6]] <- means$xl}
       known_quota_used <- means$gross * prepared$quota_share_known
-      if (!is.na(slot[7])) {
-         output[1:claims_count, used_col_seq, slot[7]] <- known_quota_used
-      }
+      if (!is.na(slot[7])) {output[1:claims_count, used_col_seq, slot[7]] <- known_quota_used}
       known_quota <- matrix(0, nrow = claims_count, ncol = 250)
       known_quota[, used_col_seq] <- known_quota_used
-      if (!is.na(slot[2])) {
-         output[1:claims_count, , slot[2]] <- means$xl + known_quota
-      }
+      if (!is.na(slot[2])) {output[1:claims_count, , slot[2]] <- means$xl + known_quota}
    }
    output
 }
