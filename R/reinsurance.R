@@ -409,7 +409,10 @@ generate_xl_indices_per_claim <- function(claims_list,
       last_used_column <- 0L
    } else {
       last_used_column <- ((max(nonzero_cells) - 1L) %/% n) + 1L
-      active_rows <- sort(unique(((nonzero_cells - 1L) %% n) + 1L))
+      # mark rows in one pass; sort(unique()) over all nonzero cells costs more
+      active_flag <- logical(n)
+      active_flag[((nonzero_cells - 1L) %% n) + 1L] <- TRUE
+      active_rows <- which(active_flag)
    }
 
    # narrow: the result covers only the columns of scan_payments (0 beyond, see used_columns); only for
