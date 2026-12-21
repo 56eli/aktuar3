@@ -191,7 +191,7 @@ aggregate_large_claims_results <- function(sim_result,
                                         large_known_annuities_payments +
                                         large_future_annuities_payments +
                                         large_ibnr_payments) *
-         reinsurance$Quota_share[reinsurance$Origin_year %in% first_orig_year:last_orig_year]
+         .quota_share_per_origin_year(reinsurance, first_orig_year, last_orig_year)
    } else {
       large_ceded_xl_payments <- large_ceded_quota_payments <- cbind(empty_triangle, empty_prediction)
    }

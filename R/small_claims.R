@@ -125,7 +125,7 @@ fill_up_triangle <- function(triangle,
    # initialise return matrix
    filled_triangle <- triangle
    if (ndim > ndim0) {
-      filled_triangle <- cbind(filled_triangle, matrix(0, ndim0, ndim - ndim0))
+      filled_triangle <- cbind(filled_triangle, matrix(0, n_row, ndim - ndim0))
    }
 
    # pretail
@@ -619,7 +619,7 @@ compute_small_claims <- function(first_orig_year,
       small_ceded_quota_payments <- (small_claims_payments +
                                         small_known_annuities_payments +
                                         small_future_annuities_payments) *
-         reinsurance$Quota_share[reinsurance$Origin_year %in% first_orig_year:last_orig_year]
+         .quota_share_per_origin_year(reinsurance, first_orig_year, last_orig_year)
 
    }
 
