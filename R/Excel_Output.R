@@ -32,6 +32,9 @@
 #' wb_add_data wb_add_cell_style wb_dims wb_add_fill wb_add_numfmt wb_add_font wb_add_cell_style
 #' create_hyperlink wb_add_formula
 add_sicr_worksheet <- function(workbook, sheetname, payments, reserved = NULL) {
+   # evaluate the workbook first: a long pipe would otherwise nest up to the C stack limit, and openxlsx2
+   # then repeats the failed steps again and again
+   force(workbook)
 
    ### define gradient_fills
    # header left
@@ -266,6 +269,10 @@ add_sicr_worksheet <- function(workbook, sheetname, payments, reserved = NULL) {
 #'
 #' @importFrom openxlsx2 wb_get_sheet_names wb_read wb_clone_worksheet wb_add_data
 add_sicr_aggr_worksheet <- function(workbook, sheetname, sheets_to_add = NULL, sheets_to_subtract = NULL) {
+   # evaluate the workbook first: a long pipe would otherwise nest up to the C stack limit, and openxlsx2
+   # then repeats the failed steps again and again
+   force(workbook)
+
    # check if sheets_to_add and sheets_to_substract are NULL
    if (is.null(sheets_to_add) & is.null(sheets_to_subtract)) {
       stop("One of sheets_to_add and sheets_to_subtract must not be NULL.")

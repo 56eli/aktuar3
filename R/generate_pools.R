@@ -3,7 +3,7 @@
 #' @param extended_claims_data Dataframe as output of [prepare_data()].
 #' @param reserve_classes Numeric vector to specify reserve classes at the niveau of `index_year`, see details of [prepare_data()].
 #' @param years_for_pools Vector containing the calendar years that shall be used to build the pools.
-#' @param start_of_tail First year to be treated as a tail year.
+#' @param start_of_tail First year to be treated as a tail year, at least 3.
 #' @param end_of_tail Last development year.
 #' @param lower_outlier_limit Numeric value to specify lower outlier limit at the niveau of `index_year` see details of [prepare_data()].
 #' Lower payments will be set to lower_outlier_limit.

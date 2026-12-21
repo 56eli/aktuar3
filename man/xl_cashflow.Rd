@@ -96,6 +96,7 @@ have existed in some years and must consist of the following columns:
 \itemize{
 \item \code{Origin_year} \cr type: integer or numeric. Origin year of the reinsurance structure.
 \item \code{Priority} \cr type: numeric. Unindexed priority (or retention) of the xl treaty.
+\code{Inf} means no xl cover for the origin year.
 \item \code{Limit} \cr type: numeric. Unindexed limit of the xl treaty.
 \item \code{Base_year} \cr type: integer or numeric. Base_year for the application of the indexation margin.
 Set this column to 0 if no indexation shall be considered or set Margin_type to "none".

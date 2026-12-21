@@ -22,7 +22,7 @@ generate_pools(
 
 \item{years_for_pools}{Vector containing the calendar years that shall be used to build the pools.}
 
-\item{start_of_tail}{First year to be treated as a tail year.}
+\item{start_of_tail}{First year to be treated as a tail year, at least 3.}
 
 \item{end_of_tail}{Last development year.}
 

@@ -314,12 +314,33 @@ test_that("invalid reinsurance input stops with a clear error", {
    expect_error(xl_cashflow(future_payments, large_claims_list, history_inf, reinsurance_xmpl,
                             indices = indices_xmpl, output = "future"),
                 "history must be a numeric matrix with finite values", fixed = TRUE)
-   reinsurance_na <- reinsurance_xmpl
-   reinsurance_na$Priority[1] <- NA
-   expect_error(xl_cashflow(future_payments, large_claims_list, history, reinsurance_na,
-                            indices = indices_xmpl, output = "future"),
-                "Priority and Quota_share in dataframe reinsurance must be finite, Limit must not be NA",
-                fixed = TRUE)
+   for (priority in c(NA, NaN, -Inf)) {
+      reinsurance_na <- reinsurance_xmpl
+      reinsurance_na$Priority[1] <- priority
+      expect_error(xl_cashflow(future_payments, large_claims_list, history, reinsurance_na,
+                               indices = indices_xmpl, output = "future"),
+                   "Priority in dataframe reinsurance must not be NA or -Inf",
+                   fixed = TRUE)
+   }
+
+   # Priority Inf means no xl cover: 0 for these origin years, the others keep their xl
+   reinsurance_low <- transform(reinsurance_xmpl, Priority = 0, Limit = 5e6, Margin_type = "none",
+                                Base_year = 0, Margin = 0)
+   xl_base <- xl_cashflow(future_payments, large_claims_list, history, reinsurance_low,
+                          indices = indices_xmpl, output = "total")
+   no_cover <- large_claims_list$Origin_year == large_claims_list$Origin_year[10]
+   expect_true(any(xl_base[no_cover, ] != 0) && any(xl_base[!no_cover, ] != 0))
+   expected <- xl_base
+   expected[no_cover, ] <- 0
+   for (limit in c(NA, Inf)) {
+      reinsurance_none <- reinsurance_low
+      none <- reinsurance_none$Origin_year == large_claims_list$Origin_year[10]
+      reinsurance_none$Priority[none] <- Inf
+      if (!is.na(limit)) reinsurance_none$Limit[none] <- limit
+      expect_identical(xl_cashflow(future_payments, large_claims_list, history, reinsurance_none,
+                                   indices = indices_xmpl, output = "total"),
+                       expected)
+   }
 
    # an unlimited layer is valid: each year cedes everything above the priority
    reinsurance_inf <- reinsurance_xmpl

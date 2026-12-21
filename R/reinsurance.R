@@ -189,6 +189,7 @@ generate_xl_indices_per_claim <- function(claims_list,
 #' have existed in some years and must consist of the following columns:
 #'    + `Origin_year` \cr type: integer or numeric. Origin year of the reinsurance structure.
 #'    + `Priority` \cr type: numeric. Unindexed priority (or retention) of the xl treaty.
+#'    `Inf` means no xl cover for the origin year.
 #'    + `Limit` \cr type: numeric. Unindexed limit of the xl treaty.
 #'    + `Base_year` \cr type: integer or numeric. Base_year for the application of the indexation margin.
 #'    Set this column to 0 if no indexation shall be considered or set Margin_type to "none".
@@ -294,9 +295,9 @@ generate_xl_indices_per_claim <- function(claims_list,
    priority <- reinsurance$Priority[origin_years]
    limit <- reinsurance$Limit[origin_years]
    quota_share <- reinsurance$Quota_share[origin_years]
-   # an unlimited layer has Limit Inf
-   if (!all(is.finite(priority)) || anyNA(limit) || !all(is.finite(quota_share))) {
-      stop("Priority and Quota_share in dataframe reinsurance must be finite, Limit must not be NA")
+   # an unlimited layer has Limit Inf, a year without xl cover may have Priority Inf
+   if (anyNA(priority) || any(priority == -Inf) || anyNA(limit) || !all(is.finite(quota_share))) {
+      stop("Priority in dataframe reinsurance must not be NA or -Inf, Limit must not be NA, Quota_share must be finite")
    }
 
    xl_indices_history <- xl_indices_per_claim[, seq_len(ncol(history)), drop = FALSE]
