@@ -21,7 +21,8 @@ sicr_series(
   mortality = NULL,
   reinsurance = NULL,
   seed = 12345,
-  progress = TRUE
+  progress = TRUE,
+  cores = getOption("sicr.cores", 1L)
 )
 }
 \arguments{
@@ -71,6 +72,9 @@ Only necessary if reinsurance shall be considered.}
 \item{seed}{Default: 12345. Setting a seed makes the simulation reproducible.}
 
 \item{progress}{Default: TRUE. Set to FALSE if no progress bar shall be shown during simulation.}
+
+\item{cores}{Default: 1, or the option \code{sicr.cores} if set. Number of processor cores: the realisations are
+split over the cores. Every realisation sets its own seed, so the result is the same for any number of cores.}
 }
 \value{
 Numeric three-dimensional array with \cr

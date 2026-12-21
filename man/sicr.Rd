@@ -21,7 +21,8 @@ sicr(
   seed = 12345,
   progress = TRUE,
   summary = TRUE,
-  detailed_export = FALSE
+  detailed_export = FALSE,
+  cores = getOption("sicr.cores", 1L)
 )
 }
 \arguments{
@@ -70,6 +71,12 @@ Only necessary if reinsurance shall be considered.}
 
 \item{detailed_export}{Default: FALSE. Set to TRUE if the output shall contain more detailed technical information
 about the simulation.}
+
+\item{cores}{Default: 1, or the option \code{sicr.cores} if set. Number of processor cores for the simulation.
+With more than one core the realisations are simulated in 32 blocks with their own random streams: the
+result then depends on \code{seed} and \code{n} only, not on the number of cores, but differs from the result with
+one core (both converge to the same values for larger \code{n}). Forked processes are used on Linux and macOS,
+a socket cluster on Windows (or with \code{options(sicr.parallel_type = "PSOCK")}).}
 }
 \value{
 Numeric three-dimensional array with \cr

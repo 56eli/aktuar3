@@ -821,6 +821,8 @@ plot_pools_overview <- function(pools,
 #' Only necessary if reinsurance shall be considered.
 #' @param seed Default: 12345. Setting a seed makes the simulation reproducible.
 #' @param progress Default: TRUE. Set to FALSE if no progress bar shall be shown during simulation.
+#' @param cores Default: 1, or the option `sicr.cores` if set. Number of processor cores: the realisations are
+#' split over the cores. Every realisation sets its own seed, so the result is the same for any number of cores.
 #'
 #' @returns
 #' Numeric three-dimensional array with \cr
@@ -882,7 +884,10 @@ sicr_series <- function(n,
                         mortality = NULL,
                         reinsurance = NULL,
                         seed = 12345,
-                        progress = TRUE) {
+                        progress = TRUE,
+                        cores = getOption("sicr.cores", 1L)) {
+
+   cores <- .check_cores(cores)
 
    .check_n(n, sys.call())
 
@@ -938,54 +943,75 @@ sicr_series <- function(n,
       condition_call = series_condition_call
    )
 
-   # The per-realisation work runs inside one .sicr_simulate() call so its buffers are reused.
-   # This hook keeps the setup warning replay and progress line in the same order and text.
-   start_time <- Sys.time() # set start time to predict remaining time
-   progress_shown_at <- -Inf
-   before_realisation <- function(realisation) {
-      if (realisation > 1L && length(prepared$warning_conditions) > 0L) {
-         # Separate sicr() calls would repeat setup warnings for every
-         # realisation; replay the original conditions to keep the previous
-         # warning sequence (including conditionCall).
-         for (warning_condition in prepared$warning_conditions) {
-            warning(warning_condition)
+   if (cores > 1L && n > 1L) {
+      # contiguous chunks of realisations; the chunk with the last realisation also gives .Random.seed
+      chunks <- split(seq_len(n), cut(seq_len(n), min(cores, n), labels = FALSE))
+      if (progress) {
+         cat(" ", n, " realisations on ", length(chunks), " cores ...", sep = "")
+         flush.console()
+      }
+      chunk_results <- .parallel_lapply(chunks, .series_chunk, cores,
+                                        prepared = prepared, seed = seed, columns = columns,
+                                        drop_ibnr_claims = drop_ibnr_claims,
+                                        needs_detailed_export = needs_detailed_export,
+                                        rng_kind = RNGkind())
+      first <- chunk_results[[1]]$matrices
+      result <- array(0, dim = c(dim(first)[1:2], n), dimnames = c(dimnames(first)[1:2], list(NULL)))
+      for (chunk in seq_along(chunks)) {
+         result[, , chunks[[chunk]]] <- chunk_results[[chunk]]$matrices
+      }
+      assign(".Random.seed", chunk_results[[length(chunks)]]$random_seed, envir = globalenv())
+      if (progress) {cat(" done\n")}
+   } else {
+      # The per-realisation work runs inside one .sicr_simulate() call so its buffers are reused.
+      # This hook keeps the setup warning replay and progress line in the same order and text.
+      start_time <- Sys.time() # set start time to predict remaining time
+      progress_shown_at <- -Inf
+      before_realisation <- function(realisation) {
+         if (realisation > 1L && length(prepared$warning_conditions) > 0L) {
+            # Separate sicr() calls would repeat setup warnings for every
+            # realisation; replay the original conditions to keep the previous
+            # warning sequence (including conditionCall).
+            for (warning_condition in prepared$warning_conditions) {
+               warning(warning_condition)
+            }
          }
+         if (progress && .progress_due(realisation, n, progress_shown_at)) {
+            progress_shown_at <<- as.numeric(Sys.time())
+            duration <- Sys.time() - start_time
+            cat("\r", # print progress
+                " ",
+               realisation,
+               " of ",
+               n,
+               " (",
+               realisation/n * 100,
+               "%",
+               ")",
+               " --- remaining time approx. ",
+               sicr::nice_format(duration/(realisation - 1) * (n - realisation + 1)),
+               "          ",
+               sep = "")
+         }
+         invisible(NULL)
       }
-      if (progress && .progress_due(realisation, n, progress_shown_at)) {
-         progress_shown_at <<- as.numeric(Sys.time())
-         duration <- Sys.time() - start_time
-         cat("\r", # print progress
-             " ",
-            realisation,
-            " of ",
-            n,
-            " (",
-            realisation/n * 100,
-            "%",
-            ")",
-            " --- remaining time approx. ",
-            sicr::nice_format(duration/(realisation - 1) * (n - realisation + 1)),
-            "          ",
-            sep = "")
-      }
-      invisible(NULL)
-   }
 
-   result <- .sicr_simulate(prepared = prepared,
-                            n = n,
-                            seed = seed,
-                            progress = FALSE,
-                            summary = FALSE,
-                            detailed_export = needs_detailed_export,
-                            # IBNR rows are dropped below; skip simulating them
-                            # except in the last realisation, whose draws leave
-                            # .Random.seed where 1.1.1 leaves it (every
-                            # realisation reseeds, so only the last one counts).
-                            series = TRUE,
-                            drop_ibnr_claims = isTRUE(drop_ibnr_claims),
-                            # only the requested layers are summed
-                            series_layers = columns,
-                            before_realisation = before_realisation)
+      result <- .sicr_simulate(prepared = prepared,
+                               n = n,
+                               seed = seed,
+                               progress = FALSE,
+                               summary = FALSE,
+                               detailed_export = needs_detailed_export,
+                               # IBNR rows are dropped below; skip simulating them
+                               # except in the last realisation, whose draws leave
+                               # .Random.seed where 1.1.1 leaves it (every
+                               # realisation reseeds, so only the last one counts).
+                               series = TRUE,
+                               drop_ibnr_claims = isTRUE(drop_ibnr_claims),
+                               # only the requested layers are summed
+                               series_layers = columns,
+                               before_realisation = before_realisation)
+   }
 
    # attach attributes for latter usage
    attr(result, "last_orig_year") <- last_orig_year
@@ -994,6 +1020,38 @@ sicr_series <- function(n,
    dimnames(result)[[3]] <- seed:(seed + n - 1)
 
    return(result)
+}
+
+
+# a chunk of sicr_series() realisations (runs on a worker): their matrices and the random state after the
+# last one
+.series_chunk <- function(realisations, prepared, seed, columns, drop_ibnr_claims,
+                          needs_detailed_export, rng_kind) {
+   # a socket worker starts with the default generator; use the one of the main process
+   if (!identical(RNGkind(), rng_kind)) {
+      suppressWarnings(RNGkind(rng_kind[1], rng_kind[2], rng_kind[3]))
+   }
+   # replay setup warnings for the same global realisations as the serial loop
+   before_realisation <- function(realisation) {
+      if (realisations[1] - 1L + realisation > 1L &&
+          length(prepared$warning_conditions) > 0L) {
+         for (warning_condition in prepared$warning_conditions) {
+            warning(warning_condition)
+         }
+      }
+      invisible(NULL)
+   }
+   matrices <- .sicr_simulate(prepared = prepared,
+                              n = length(realisations),
+                              seed = seed + realisations[1] - 1,
+                              progress = FALSE,
+                              summary = FALSE,
+                              detailed_export = needs_detailed_export,
+                              series = TRUE,
+                              drop_ibnr_claims = isTRUE(drop_ibnr_claims),
+                              series_layers = columns,
+                              before_realisation = before_realisation)
+   list(matrices = matrices, random_seed = get(".Random.seed", envir = globalenv()))
 }
 
 
