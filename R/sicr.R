@@ -627,36 +627,19 @@ sicr <- function(n,
             tail_years_count + 1L)
       pos_values <- future_annuities_indices[positive_indices]
 
-      # fast path: index ratio and tail factor looked up once per annuity instead of apply_index() and
-      # tail_factor() per annuity; it needs plain numeric inputs and every needed calendar year in indices
-      use_fast <- is.numeric(last_orig_year) &&
-         length(last_orig_year) == 1L && !is.na(last_orig_year) &&
-         is.finite(last_orig_year) &&
-         is.numeric(start_of_tail) && length(start_of_tail) == 1L &&
-         !is.na(start_of_tail) && is.finite(start_of_tail) &&
-         is.numeric(end_of_tail) && length(end_of_tail) == 1L &&
-         !is.na(end_of_tail) && is.finite(end_of_tail) &&
-         is.numeric(indices$Calendar_year) &&
-         is.numeric(indices$Transition_factor) &&
-         length(indices$Transition_factor) ==
-            length(indices$Calendar_year) &&
-         is.null(names(indices$Transition_factor)) &&
-         is.numeric(large_claims_list$Dev_year_since_large)
-      if (use_fast) {
-         cal_years <- indices$Calendar_year
-         orig_match <- match(last_orig_year, cal_years)
-         needed_cols <- sort(unique(pos_cols))
-         new_match <- match(last_orig_year + needed_cols, cal_years)
-         use_fast <- !anyNA(orig_match) && !anyNA(new_match)
+      # index ratio and tail factor are looked up once per annuity, as apply_index() and tail_factor() would
+      cal_years <- indices$Calendar_year
+      needed_cols <- sort(unique(pos_cols))
+      orig_match <- match(last_orig_year, cal_years)
+      new_match <- match(last_orig_year + needed_cols, cal_years)
+      if (anyNA(orig_match) || anyNA(new_match)) {
+         stop("Each calendar year of a future annuity must appear in indices")
       }
-      if (use_fast) {
-         factors <- indices$Transition_factor
-         ratio <- rep(NA_real_, max(needed_cols))
-         ratio[needed_cols] <- factors[new_match] / factors[orig_match]
-         tf <- tail_factor(dev_year = large_claims_list$Dev_year_since_large[pos_rows] + pos_cols,
-                           start_of_tail = start_of_tail,
-                           end_of_tail = end_of_tail)
-      }
+      ratio <- rep(NA_real_, max(needed_cols))
+      ratio[needed_cols] <- indices$Transition_factor[new_match] / indices$Transition_factor[orig_match]
+      tf <- tail_factor(dev_year = large_claims_list$Dev_year_since_large[pos_rows] + pos_cols,
+                        start_of_tail = start_of_tail,
+                        end_of_tail = end_of_tail)
 
       for (i in seq_along(pos_rows)) {
          current_row <- pos_rows[i]
@@ -667,14 +650,7 @@ sicr <- function(n,
          # the future_annuity_payments have been indexed to last_orig_year and must now be indexed to the
          # future year when the annuity is built; in case of a new annuity during tail, the payments have
          # to be reduced
-         annuity <- if (use_fast) {
-            annuity * ratio[current_column] * tf[i]
-         } else {
-            apply_index(annuity, last_orig_year, last_orig_year + current_column, indices) *
-               tail_factor(dev_year = large_claims_list$Dev_year_since_large[current_row] + current_column,
-                           start_of_tail,
-                           end_of_tail)
-         }
+         annuity <- annuity * ratio[current_column] * tf[i]
          future_realisation[current_row, current_column:(current_column + 129)] <<-
             future_realisation[current_row, current_column:(current_column + 129)] + annuity
       }
@@ -807,7 +783,7 @@ sicr <- function(n,
                                   xl_state = prepared$xl_state,
                                   used_columns = used_columns,
                                   narrow = narrow_xl)
-         reinsurance_xl_array <- .sicr_add_xl(reinsurance_xl_array, reinsurance_xl_realisation)
+         reinsurance_xl_array <- reinsurance_xl_array + reinsurance_xl_realisation
       }
 
       # predict ibnr
@@ -899,23 +875,6 @@ sicr <- function(n,
    result[active_claims, 8] <- random_row[active_claims]
 
    return(result)
-}
-
-
-# Adds one realisation's xl share to the xl sum. The sum is narrow (used_columns, exactly 0 beyond);
-# if a fallback path returns all 250 columns, the sum is widened from then on. The columns skipped
-# until then are exactly 0, so the result stays bit-identical.
-.sicr_add_xl <- function(xl_sum, xl_realisation) {
-   xl_width <- ncol(xl_realisation)
-   if (xl_width > ncol(xl_sum)) {
-      xl_sum <- cbind(xl_sum, matrix(0, nrow = nrow(xl_sum), ncol = 250L - ncol(xl_sum)))
-   }
-   if (xl_width == ncol(xl_sum)) {
-      xl_sum + xl_realisation
-   } else {
-      xl_sum[, seq_len(xl_width)] <- xl_sum[, seq_len(xl_width)] + xl_realisation
-      xl_sum
-   }
 }
 
 
@@ -1253,35 +1212,15 @@ sicr <- function(n,
       }
    }
    if (include_reinsurance) {
-      # the xl layer of the known rows is assigned in full, because the reference fallback carries
-      # non-finite values also outside used_col_seq (e.g. an NA Transition_factor)
       if (!is.na(slot[6])) {
          output[1:claims_count, , slot[6]] <- means$xl
       }
-      quota_share_known <- prepared$quota_share_known
-      quota_known_fast <- is.numeric(quota_share_known) &&
-         length(quota_share_known) == claims_count &&
-         !anyNA(quota_share_known) &&
-         all(is.finite(quota_share_known)) &&
-         all(quota_share_known >= 0) &&
-         all(1 / quota_share_known > 0)
-      if (quota_known_fast) {
-         known_quota_used <- means$gross * quota_share_known
-         if (!is.na(slot[7])) {
-            output[1:claims_count, used_col_seq, slot[7]] <- known_quota_used
-         }
-         known_quota <- matrix(0, nrow = claims_count, ncol = 250)
-         known_quota[, used_col_seq] <- known_quota_used
-      } else {
-         # exact full calculation for a non-finite or negative Quota_share (NA/NaN/-0 outside
-         # used_col_seq)
-         known_gross_full <- matrix(0, nrow = claims_count, ncol = 250)
-         known_gross_full[, used_col_seq] <- means$gross
-         known_quota <- known_gross_full * quota_share_known
-         if (!is.na(slot[7])) {
-            output[1:claims_count, , slot[7]] <- known_quota
-         }
+      known_quota_used <- means$gross * prepared$quota_share_known
+      if (!is.na(slot[7])) {
+         output[1:claims_count, used_col_seq, slot[7]] <- known_quota_used
       }
+      known_quota <- matrix(0, nrow = claims_count, ncol = 250)
+      known_quota[, used_col_seq] <- known_quota_used
       if (!is.na(slot[2])) {
          output[1:claims_count, , slot[2]] <- means$xl + known_quota
       }

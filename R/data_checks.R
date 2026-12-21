@@ -308,39 +308,12 @@ claims_data_ok <- function(claims_data, last_orig_year){
       return(FALSE)}
 
    #  check for double entries
-   claim_ids <- df[["Claim_id"]]
-   cal_years <- df[["Calendar_year"]]
-   duplicate_claim_year <- NA
-   if (identical(class(df), "data.frame") &&
-       !anyDuplicated(names(df)) &&
-       identical(class(claim_ids), "character") &&
-       is.null(dim(claim_ids)) &&
-       !anyNA(claim_ids) &&
-       (identical(class(cal_years), "integer") ||
-        identical(class(cal_years), "numeric")) &&
-       is.null(dim(cal_years)) &&
-       !anyNA(cal_years) &&
-       all(is.finite(cal_years))) {
-      cal_years_double <- as.double(cal_years)
-      if (all(cal_years_double == trunc(cal_years_double))) {
-         cal_range <- range(cal_years_double)
-         if (max(abs(cal_range)) <= 2^53) {
-            stride <- cal_range[2] - cal_range[1] + 1
-            ids <- match(claim_ids, claim_ids)
-            if (is.finite(stride) && stride >= 1 &&
-                is.finite(stride * max(ids)) &&
-                stride * max(ids) <= 2^53) {
-               keys <- (as.double(ids) - 1) * stride +
-                  (cal_years_double - cal_range[1])
-               duplicate_claim_year <- anyDuplicated(keys) > 0L
-            }
-         }
-      }
-   }
-   if (is.na(duplicate_claim_year)) {
-      duplicate_claim_year <-
-         any(duplicated(df[, c("Claim_id", "Calendar_year")]))
-   }
+   # one numeric key per pair, match() treats NA like duplicated() does
+   claim_codes <- match(df[["Claim_id"]], df[["Claim_id"]])
+   unique_years <- unique(df[["Calendar_year"]])
+   year_codes <- match(df[["Calendar_year"]], unique_years)
+   duplicate_claim_year <-
+      anyDuplicated((claim_codes - 1) * length(unique_years) + year_codes) > 0L
    if (duplicate_claim_year) {
       cat("At least one combination of Claim_id and Calendar_year is included more than once.\n")
       p <- FALSE
@@ -552,6 +525,14 @@ indices_ok <- function(indices, first_orig_year, last_orig_year) {
    # check if index is between -1 and 1
    if (any(df$Index_re < -1 | df$Index_re > 1 | df$Index_gross < -1 | df$Index_gross > 1)) {
       cat("At least one index is not between -1 and 1.\n")
+      p <- FALSE
+   }
+
+   # check transition factors if existing
+   if ("Transition_factor" %in% names(df) &&
+       (!is.numeric(df$Transition_factor) || !all(is.finite(df$Transition_factor)) ||
+        any(df$Transition_factor <= 0))) {
+      cat("Transition_factor must be positive and finite.\n")
       p <- FALSE
    }
 

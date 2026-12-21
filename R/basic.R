@@ -242,7 +242,7 @@ convert_single2dev_year_prediction <- function(cashflow,
 
 # Class kept by `[.table` when subsetting an xtabs/table object depends on the
 # R version (R 4.4 returns "table", R 4.6 c("xtabs", "table")). Determine it
-# once from the actual dispatch so the fast path matches the package class.
+# once from the actual dispatch so generate_history_per_claim() matches the package class.
 .sicr_history_table_class <- local({
    probe <- structure(
       matrix(0, nrow = 2L, ncol = 2L,
@@ -253,163 +253,30 @@ convert_single2dev_year_prediction <- function(cashflow,
    class(probe[seq_len(2L), , drop = FALSE])
 })
 
-# Complete-grid fast path for generate_history_per_claim(). Returns NULL for
-# any irregular input so the original xtabs()/merge paths handle it unchanged.
-.generate_history_per_claim_fast <- function(data, column,
-                                             first_orig_year,
-                                             last_orig_year) {
-   if (!is.data.frame(data) ||
-       !identical(class(data), "data.frame") ||
-       !all(c("class", "names", "row.names") %in%
-               names(attributes(data))) ||
-       !is.character(column) || length(column) != 1L || is.na(column) ||
-       !column %in% names(data) ||
-       !all(c("Claim_id", "Origin_year", "Calendar_year") %in%
-               names(data))) {
-      return(NULL)
-   }
-   if (!is.character(data$Claim_id) || anyNA(data$Claim_id) ||
-       !is.numeric(data$Origin_year) || anyNA(data$Origin_year) ||
-       any(!is.finite(data$Origin_year)) ||
-       any(data$Origin_year != floor(data$Origin_year)) ||
-       !is.numeric(data$Calendar_year) || anyNA(data$Calendar_year) ||
-       any(!is.finite(data$Calendar_year)) ||
-       any(data$Calendar_year != floor(data$Calendar_year)) ||
-       !is.double(data[[column]]) || anyNA(data[[column]]) ||
-       any(!is.finite(data[[column]])) ||
-       !is.numeric(first_orig_year) || length(first_orig_year) != 1L ||
-       is.na(first_orig_year) || !is.finite(first_orig_year) ||
-       first_orig_year != floor(first_orig_year) ||
-       !is.numeric(last_orig_year) || length(last_orig_year) != 1L ||
-       is.na(last_orig_year) || !is.finite(last_orig_year) ||
-       last_orig_year != floor(last_orig_year) ||
-       first_orig_year > last_orig_year) {
-      return(NULL)
-   }
-   span <- last_orig_year - first_orig_year + 1
-   if (!is.finite(span) || span < 1 ||
-       span > .Machine$integer.max) {
-      return(NULL)
-   }
-   cal_years <- seq(first_orig_year, last_orig_year)
-   d <- data[data$Origin_year >= first_orig_year, , drop = FALSE]
-   if (NROW(d) < 2L ||
-       !all(cal_years %in% d$Calendar_year) ||
-       !all(d$Calendar_year %in% cal_years)) {
-      return(NULL)
-   }
-   claims_ids <- unique(d$Claim_id)
-   if (length(claims_ids) < 1L) return(NULL)
-   nr <- length(claims_ids)
-   nc <- length(cal_years)
-   row_code <- match(d$Claim_id, claims_ids)
-   col_code <- match(d$Calendar_year, cal_years)
-   if (anyNA(row_code) || anyNA(col_code)) return(NULL)
-   key <- (col_code - 1L) * nr + row_code
-   mat <- matrix(0, nrow = nr, ncol = nc)
-   if (!anyDuplicated(key)) {
-      mat[key] <- d[[column]]
-   } else {
-      sums <- rowsum(d[[column]], key, reorder = FALSE)
-      first <- which(!duplicated(key))
-      mat[key[first]] <- sums[, 1L]
-   }
-   dimnames(mat) <- list(
-      Claim_id = claims_ids,
-      Calendar_year = as.character(cal_years)
-   )
-   class(mat) <- .sicr_history_table_class
-   mat
-}
-
-#' Generating claims history from dataframe
-#'
-#' @description
-#' Creates a matrix with one row per claim and one column per calendar year
-#'
-#'
-#' @param data dataframe with at least the columns 'Claim_id', 'Calendar_year' and col_name
-#' @param column column to sum across
-#' @param first_orig_year desired first origin year, will be treated as the first observed calendar year
-#' @param last_orig_year desired last origin year, will be treated as the last observed calendar year
-#'
-#' @return matrix containing claims history per claim
-#' @export
-#'
-#' @examples
-#' claims_data <- data.frame(Claim_id = c(rep("Claim1", 3), "Claim2", rep("Claim3", 2)),
-#'                           Origin_year = c(rep(2010, 4), rep(2012, 2)),
-#'                           Calendar_year = c(2010:2012, 2012, 2012, 2014),
-#'                           Dev_year_since_large = c(0, 1, 2, 1, 1, 2),
-#'                           Cl_payment_cal = rep(1000, 6))
-#' print(claims_data)
-#' generate_history_per_claim(claims_data, "Cl_payment_cal", 2009, 2014)
 generate_history_per_claim <- function(data,
                                        column,
                                        first_orig_year,
                                        last_orig_year) {
-   fast_result <- .generate_history_per_claim_fast(
-      data = data,
-      column = column,
-      first_orig_year = first_orig_year,
-      last_orig_year = last_orig_year
-   )
-   if (!is.null(fast_result)) return(fast_result)
-
    cal_years <- seq(first_orig_year, last_orig_year)
-   data <- data[data$Origin_year >= first_orig_year,]
-   claims_ids <- unique(data$Claim_id)
+   rows <- which(data$Origin_year >= first_orig_year)
+   claim_ids <- as.character(data$Claim_id[rows])
+   claims_ids <- unique(claim_ids)
 
-   missing_cal_years <- NROW(data) > 0 && any(!cal_years %in% data$Calendar_year)
-   has_extra_cal_years <- any(!data$Calendar_year %in% cal_years)
-   fast_path <- NROW(data) > 0 &&
-      is.character(data$Claim_id) &&
-      !anyNA(data$Claim_id) &&
-      !anyNA(data$Origin_year) &&
-      !anyNA(data$Calendar_year) &&
-      (!missing_cal_years || any(data$Calendar_year %in% cal_years)) &&
-      (missing_cal_years || !has_extra_cal_years)
+   # payments outside cal_years are not part of the history, missing payments count as 0
+   in_cal_years <- data$Calendar_year[rows] %in% cal_years
+   payments <- data[[column]][rows][in_cal_years]
+   payments[is.na(payments)] <- 0L
+   cell <- (match(data$Calendar_year[rows][in_cal_years], cal_years) - 1L) * length(claims_ids) +
+      match(claim_ids[in_cal_years], claims_ids)
 
-   if (fast_path) {
-      expanded_rows <- NROW(data)
-      if (missing_cal_years) {
-         # rows outside cal_years are dropped by the former merge against the grid
-         data <- data[data$Calendar_year %in% cal_years, , drop = FALSE]
-         data[[column]][is.na(data[[column]])] <- 0
-         data$Claim_id <- factor(data$Claim_id, levels = claims_ids)
-         data$Calendar_year <- factor(data$Calendar_year, levels = cal_years)
-         expanded_rows <- length(claims_ids) * length(cal_years)
-      } else {
-         data$Claim_id <- factor(data$Claim_id, levels = claims_ids)
-         data$Calendar_year <- factor(data$Calendar_year,
-                                      levels = sort(unique(data$Calendar_year)))
-      }
-   } else {
-      # cal_years which are not included in data must be added separately
-      if (any(!cal_years %in% data$Calendar_year & NROW(data) > 0)) {
-         # Create cross table with each combination of claims_ids and cal_years
-         additional_data <- merge(data.frame(Claim_id = claims_ids),
-                                  data.frame(Calendar_year = cal_years),
-                                  by = NULL)
-         data <- merge(additional_data,
-                       data,
-                       by = c("Claim_id", "Calendar_year"),
-                       all.x = TRUE)
-         data[[column]][which(is.na(data[[column]]))] <- 0
-      }
-      expanded_rows <- NROW(data)
+   # sum of payments for each combination of claims_ids and cal_years as cross table
+   history <- matrix(vector(typeof(payments), 1), nrow = length(claims_ids), ncol = length(cal_years))
+   if (length(cell) > 0) {
+      history[unique(cell)] <- rowsum(payments, cell, reorder = FALSE)[, 1]
    }
-
-   # Calculate sum of payments for each combination of claims_ids and cal_years and convert to cross table
-   history <- xtabs(substitute(i ~ j,
-                               list(i = as.name(column),
-                                    j = quote(Claim_id + Calendar_year))),
-                    data = data)
-   history <- history[claims_ids, ,drop = FALSE]
-   if (expanded_rows > 1) {
-      rownames(history) <- claims_ids
-      colnames(history) <- first_orig_year:last_orig_year
-   }
+   dimnames(history) <- list(Claim_id = claims_ids,
+                             Calendar_year = as.character(cal_years))
+   class(history) <- .sicr_history_table_class
    return(history)
 }
 

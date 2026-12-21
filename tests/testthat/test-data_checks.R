@@ -27,12 +27,11 @@ test_that("claims_data_ok akzeptiert gültige Daten und erkennt doppelte Schlüs
    expect_true(claims_data_ok(other_id_same_year, 2023))
 })
 
-test_that("claims_data_ok nutzt bei ungewöhnlichen Eingaben den bisherigen Pfad", {
+test_that("claims_data_ok erkennt Duplikate auch bei ungewöhnlichen Eingaben", {
    duplicated_data <- rbind(minimal_claims_data_xmpl[1, ],
                             minimal_claims_data_xmpl)
 
-   # AsIs-Klassen umgehen den Schlüssel-Schnellpfad und landen im
-   # bisherigen duplicated.data.frame()-Fallback.
+   # auch AsIs-Klassen laufen über den einen match()-Schlüssel.
    as_is_id <- duplicated_data
    as_is_id$Claim_id <- I(as_is_id$Claim_id)
    output_id <- capture.output(result_id <- claims_data_ok(as_is_id, 2023))
@@ -78,7 +77,7 @@ test_that("claims_data_ok nutzt bei ungewöhnlichen Eingaben den bisherigen Pfad
 
 test_that("claims_data_ok lehnt fraktionelle und riesige Kalenderjahre unverändert ab", {
    # Fraktionelle Kalenderjahre werden bereits von der Strukturprüfung
-   # abgelehnt und erreichen den Schlüssel-Schnellpfad nicht.
+   # abgelehnt und erreichen die Duplikatprüfung nicht.
    fractional_year <- minimal_claims_data_xmpl
    fractional_year$Calendar_year[1] <- fractional_year$Calendar_year[1] + 0.5
    output <- capture.output(result <- claims_data_ok(fractional_year, 2023))
@@ -86,8 +85,7 @@ test_that("claims_data_ok lehnt fraktionelle und riesige Kalenderjahre unveränd
    expect_identical(output, "Column Calendar_year is not of type integer")
 
    # Sehr große Jahre (> 2^53) behalten das bisherige Verhalten der
-   # Strukturprüfung (as.integer()-Überlauf); der Overflow-Guard im
-   # Schlüssel-Schnellpfad bleibt defensiv und wird öffentlich nicht erreicht.
+   # Strukturprüfung (as.integer()-Überlauf).
    huge_year <- minimal_claims_data_xmpl
    huge_year$Calendar_year[1] <- 2^53 + 2
    expect_error(
