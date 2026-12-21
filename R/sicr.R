@@ -714,6 +714,7 @@ sicr <- function(n,
    active_realisation <- if (include_active_annuities) {
       matrix(0, nrow = claims_count, ncol = used_columns)
    } else NULL
+   active_cols <- if (include_active_annuities) seq_len(130L) else NULL
    tail_years_count <- as.integer(prepared$end_of_tail)
 
    # ----- buffers for one realisation -----
@@ -861,24 +862,29 @@ sicr <- function(n,
       # known claims year by year
       sample_known_claims()
 
-      # roll out active annuities
+      # roll out active annuities; only the rows of active_plan and the first 130 columns are written
       if (include_active_annuities) {
-         active_realisation[active_plan$rows, seq_len(130L)] <- .active_rollout_draw(active_plan)
+         active_block <- .active_rollout_draw(active_plan)
+         active_realisation[active_plan$rows, active_cols] <- active_block
       }
 
-      # roll out future annuities
+      # roll out future annuities; only the rows future_written_rows are nonzero
       if (include_future_annuities) {
          roll_out_future_annuities()
+         future_rows <- future_written_rows
       }
 
-      # sum up claims' and annuities' payments (same order of addition; missing layers are skipped
-      # instead of adding 0)
+      # sum up claims' and annuities' payments (same order of addition per cell; missing layers are
+      # skipped). The other cells of an annuity layer are 0 and x + 0 is x, so only the written cells
+      # are added (about 97 and 37 of 788 rows in the full benchmark data).
       if (!series || need_gross_used_base || do_ibnr) {
-         gross_used <- if (include_active_annuities) {
-            claim_realisation + active_realisation
-         } else claim_realisation
-         if (include_future_annuities) {
-            gross_used <- gross_used + future_realisation
+         gross_used <- claim_realisation
+         if (include_active_annuities) {
+            gross_used[active_plan$rows, active_cols] <-
+               gross_used[active_plan$rows, active_cols] + active_block
+         }
+         if (include_future_annuities && length(future_rows) > 0L) {
+            gross_used[future_rows, ] <- gross_used[future_rows, ] + future_realisation[future_rows, ]
          }
          if (needs_gross_full_r) {
             gross_realisation[, used_col_seq] <- gross_used
@@ -892,10 +898,11 @@ sicr <- function(n,
             claim_accum <- claim_accum + claim_realisation
          }
          if (include_active_annuities) {
-            active_accum <- active_accum + active_realisation
+            active_accum[active_plan$rows, active_cols] <-
+               active_accum[active_plan$rows, active_cols] + active_block
          }
-         if (include_future_annuities) {
-            future_accum <- future_accum + future_realisation
+         if (include_future_annuities && length(future_rows) > 0L) {
+            future_accum[future_rows, ] <- future_accum[future_rows, ] + future_realisation[future_rows, ]
          }
       }
 
