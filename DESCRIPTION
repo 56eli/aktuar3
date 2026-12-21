@@ -23,6 +23,7 @@ LazyData: true
 Imports: 
     data.table,
     dplyr,
+    parallel,
     stats,
     tidyr,
     openxlsx2,

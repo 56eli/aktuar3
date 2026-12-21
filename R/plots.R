@@ -826,6 +826,8 @@ plot_pools_overview <- function(pools,
 #' Only necessary if reinsurance shall be considered.
 #' @param seed Default: 12345. Setting a seed makes the simulation reproducible.
 #' @param progress Default: TRUE. Set to FALSE if no progress bar shall be shown during simulation.
+#' @param cores Default: 1, or the option `sicr.cores` if set. Number of processor cores: the realisations are
+#' split over the cores. Every realisation sets its own seed, so the result is the same for any number of cores.
 #'
 #' @returns
 #' Numeric three-dimensional array with \cr
@@ -887,7 +889,10 @@ sicr_series <- function(n,
                         mortality = NULL,
                         reinsurance = NULL,
                         seed = 12345,
-                        progress = TRUE) {
+                        progress = TRUE,
+                        cores = getOption("sicr.cores", 1L)) {
+
+   cores <- .check_cores(cores)
 
    # check if columns contains only valid names
    valid_column_names <- c("Gross_sum",
@@ -966,70 +971,62 @@ sicr_series <- function(n,
    # result is allocated at the first realisation, once its dims are known
    result <- NULL
 
-   start_time <- Sys.time() # set start time to predict remaining time
-   progress_shown_at <- -Inf
-   iteration <- 0L
-   for (realisation in 1:n) {
-      iteration <- iteration + 1L
-      if (iteration > 1L && length(prepared$warning_conditions) > 0L) {
-         # Separate sicr() calls would repeat setup warnings for every
-         # realisation; replay the original conditions to keep the previous
-         # warning sequence (including conditionCall).
-         for (warning_condition in prepared$warning_conditions) {
-            warning(warning_condition)
+   if (cores > 1L && n > 1L) {
+      # contiguous chunks of realisations; the chunk with the last realisation also gives .Random.seed
+      chunks <- split(seq_len(n), cut(seq_len(n), min(cores, n), labels = FALSE))
+      if (progress) {
+         cat(" ", n, " realisations on ", length(chunks), " cores ...", sep = "")
+         flush.console()
+      }
+      chunk_results <- .parallel_lapply(chunks, .series_chunk, cores,
+                                        prepared = prepared, n = n, seed = seed, columns = columns,
+                                        drop_ibnr_claims = drop_ibnr_claims,
+                                        needs_detailed_export = needs_detailed_export,
+                                        known_claims_count = NROW(large_claims_list),
+                                        rng_kind = RNGkind())
+      first <- chunk_results[[1]]$matrices
+      result <- array(0, dim = c(dim(first)[1:2], n), dimnames = c(dimnames(first)[1:2], list(NULL)))
+      for (chunk in seq_along(chunks)) {
+         result[, , chunks[[chunk]]] <- chunk_results[[chunk]]$matrices
+      }
+      assign(".Random.seed", chunk_results[[length(chunks)]]$random_seed, envir = globalenv())
+      if (progress) {cat(" done\n")}
+   } else {
+      start_time <- Sys.time() # set start time to predict remaining time
+      progress_shown_at <- -Inf
+      for (realisation in 1:n) {
+         if (progress && .progress_due(realisation, n, progress_shown_at)) {
+            progress_shown_at <- as.numeric(Sys.time())
+            duration <- Sys.time() - start_time
+            cat("\r", # print progress
+                " ",
+               realisation,
+               " of ",
+               n,
+               " (",
+               realisation/n * 100,
+               "%",
+               ")",
+               " --- remaining time approx. ",
+               sicr::nice_format(duration/(realisation - 1) * (n - realisation + 1)),
+               "          ",
+               sep = "")
          }
-      }
-      if (progress && .progress_due(realisation, n, progress_shown_at)) {
-         progress_shown_at <- as.numeric(Sys.time())
-         duration <- Sys.time() - start_time
-         cat("\r", # print progress
-             " ",
-            realisation,
-            " of ",
-            n,
-            " (",
-            realisation/n * 100,
-            "%",
-            ")",
-            " --- remaining time approx. ",
-            sicr::nice_format(duration/(realisation - 1) * (n - realisation + 1)),
-            "          ",
-            sep = "")
-      }
 
-      # simulate
-      sim_result <-
-         .sicr_simulate(prepared = prepared,
-                        n = 1,
-                        seed = seed - 1 + realisation,
-                        progress = FALSE,
-                        summary = FALSE,
-                        detailed_export = needs_detailed_export,
-                        # IBNR rows are dropped below; skip simulating them
-                        # except in the last realisation, whose draws leave
-                        # .Random.seed where 1.1.1 leaves it (every
-                        # realisation reseeds, so only the last one counts).
-                        skip_ibnr = isTRUE(drop_ibnr_claims) &&
-                           realisation < n,
-                        # only the requested layers are summed below
-                        series_layers = columns)
+         sim_result <- .series_realisation(realisation, prepared, n, seed, columns, drop_ibnr_claims,
+                                           needs_detailed_export, NROW(large_claims_list))
 
-      # reduce to known claims if desired and reduce to desired matrices
-      max_index <- ifelse(drop_ibnr_claims,
-                          NROW(large_claims_list),
-                          NROW(sim_result))
-      sim_result <- .series_layer_sum(sim_result, max_index, columns)
-
-      # Write into a preallocated array: same values and dimnames as
-      # simplify2array() over a list of the n matrices, without the list
-      # and the final copy. Rows and columns are the same in every
-      # realisation (max_index is fixed; skip_ibnr only applies when IBNR
-      # rows are dropped).
-      if (realisation == 1L) {
-         result <- array(0, dim = c(dim(sim_result), n),
-                         dimnames = c(dimnames(sim_result), list(NULL)))
+         # Write into a preallocated array: same values and dimnames as
+         # simplify2array() over a list of the n matrices, without the list
+         # and the final copy. Rows and columns are the same in every
+         # realisation (max_index is fixed; skip_ibnr only applies when IBNR
+         # rows are dropped).
+         if (realisation == 1L) {
+            result <- array(0, dim = c(dim(sim_result), n),
+                            dimnames = c(dimnames(sim_result), list(NULL)))
+         }
+         result[, , realisation] <- sim_result
       }
-      result[, , realisation] <- sim_result
    }
 
    # attach attributes for latter usage
@@ -1039,6 +1036,65 @@ sicr_series <- function(n,
    dimnames(result)[[3]] <- seed:(seed + n - 1)
 
    return(result)
+}
+
+
+# one realisation of sicr_series(): the matrix of the requested layers
+.series_realisation <- function(realisation, prepared, n, seed, columns, drop_ibnr_claims,
+                                needs_detailed_export, known_claims_count) {
+   if (realisation > 1L && length(prepared$warning_conditions) > 0L) {
+      # Separate sicr() calls would repeat setup warnings for every
+      # realisation; replay the original conditions to keep the previous
+      # warning sequence (including conditionCall).
+      for (warning_condition in prepared$warning_conditions) {
+         warning(warning_condition)
+      }
+   }
+
+   # simulate
+   sim_result <-
+      .sicr_simulate(prepared = prepared,
+                     n = 1,
+                     seed = seed - 1 + realisation,
+                     progress = FALSE,
+                     summary = FALSE,
+                     detailed_export = needs_detailed_export,
+                     # IBNR rows are dropped below; skip simulating them
+                     # except in the last realisation, whose draws leave
+                     # .Random.seed where 1.1.1 leaves it (every
+                     # realisation reseeds, so only the last one counts).
+                     skip_ibnr = isTRUE(drop_ibnr_claims) &&
+                        realisation < n,
+                     # only the requested layers are summed below
+                     series_layers = columns)
+
+   # reduce to known claims if desired and reduce to desired matrices
+   max_index <- ifelse(drop_ibnr_claims,
+                       known_claims_count,
+                       NROW(sim_result))
+   .series_layer_sum(sim_result, max_index, columns)
+}
+
+
+# a chunk of sicr_series() realisations (runs on a worker): their matrices and the random state after the
+# last one
+.series_chunk <- function(realisations, prepared, n, seed, columns, drop_ibnr_claims,
+                          needs_detailed_export, known_claims_count, rng_kind) {
+   # a socket worker starts with the default generator; use the one of the main process
+   if (!identical(RNGkind(), rng_kind)) {
+      suppressWarnings(RNGkind(rng_kind[1], rng_kind[2], rng_kind[3]))
+   }
+   matrices <- NULL
+   for (i in seq_along(realisations)) {
+      sim_result <- .series_realisation(realisations[i], prepared, n, seed, columns, drop_ibnr_claims,
+                                        needs_detailed_export, known_claims_count)
+      if (i == 1L) {
+         matrices <- array(0, dim = c(dim(sim_result), length(realisations)),
+                           dimnames = c(dimnames(sim_result), list(NULL)))
+      }
+      matrices[, , i] <- sim_result
+   }
+   list(matrices = matrices, random_seed = get(".Random.seed", envir = globalenv()))
 }
 
 

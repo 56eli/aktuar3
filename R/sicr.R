@@ -33,6 +33,11 @@
 #' @param summary Default: TRUE. Set to FALSE if no summary shall be shown after the simulation.
 #' @param detailed_export Default: FALSE. Set to TRUE if the output shall contain more detailed technical information
 #' about the simulation.
+#' @param cores Default: 1, or the option `sicr.cores` if set. Number of processor cores for the simulation.
+#' With more than one core the realisations are simulated in 32 blocks with their own random streams: the
+#' result then depends on `seed` and `n` only, not on the number of cores, but differs from the result with
+#' one core (both converge to the same values for larger `n`). Forked processes are used on Linux and macOS,
+#' a socket cluster on Windows (or with `options(sicr.parallel_type = "PSOCK")`).
 #'
 #' @return
 #' Numeric three-dimensional array with \cr
@@ -126,8 +131,10 @@ sicr <- function(n,
                  seed = 12345,
                  progress = TRUE,
                  summary = TRUE,
-                 detailed_export = FALSE) {
+                 detailed_export = FALSE,
+                 cores = getOption("sicr.cores", 1L)) {
 
+   cores <- .check_cores(cores)
    prepared <- .sicr_prepare(
       large_claims_list = large_claims_list,
       first_orig_year = first_orig_year,
@@ -149,7 +156,8 @@ sicr <- function(n,
       seed = seed,
       progress = progress,
       summary = summary,
-      detailed_export = detailed_export
+      detailed_export = detailed_export,
+      cores = cores
    )
 }
 
