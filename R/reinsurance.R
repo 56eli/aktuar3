@@ -374,13 +374,20 @@ generate_xl_indices_per_claim <- function(claims_list,
        xl_state$indices_ncol != historical_columns + future_columns) {
       stop("future_payments must have one row per claim, and xl_indices_per_claim a column for every calendar year of history and future_payments")
    }
-   # used_columns: the caller guarantees that all columns after it are 0; then the finiteness and zero
-   # scan of the used prefix is enough
+   # used_columns: the caller guarantees that all columns after it are 0. A small prefix is copied;
+   # for a large one, scanning the extra zero columns in place costs less than the copy.
+   has_used_prefix <- !is.null(used_columns) && used_columns < future_columns
+   scan_columns <- if (has_used_prefix) used_columns else future_columns
    scan_payments <- future_payments
-   if (!is.null(used_columns) && used_columns < future_columns) {
+   if (has_used_prefix && used_columns < future_columns / 2) {
       scan_payments <- future_payments[, seq_len(used_columns), drop = FALSE]
    }
-   if (!all(is.finite(scan_payments))) {
+   # a zero is finite, so anyNA covers NA/NaN and is.finite is needed only on the nonzero cells for Inf
+   if (anyNA(scan_payments)) {
+      stop("future_payments must contain finite values")
+   }
+   nonzero_cells <- which(scan_payments != 0)
+   if (any(!is.finite(scan_payments[nonzero_cells]))) {
       stop("future_payments must contain finite values")
    }
 
@@ -403,7 +410,6 @@ generate_xl_indices_per_claim <- function(claims_list,
       return(.xl_set_dimnames(result, output_rownames, history_output_colnames))
    }
 
-   nonzero_cells <- which(scan_payments != 0)
    if (length(nonzero_cells) == 0L) {
       active_rows <- integer(0)
       last_used_column <- 0L
@@ -415,9 +421,9 @@ generate_xl_indices_per_claim <- function(claims_list,
       active_rows <- which(active_flag)
    }
 
-   # narrow: the result covers only the columns of scan_payments (0 beyond, see used_columns); only for
+   # narrow: the result covers only the used columns (0 beyond, see used_columns); only for
    # output = "future"
-   out_columns <- if (narrow && output == "future") NCOL(scan_payments) else future_columns
+   out_columns <- if (narrow && output == "future") scan_columns else future_columns
    xl_future <- matrix(0, nrow = n, ncol = out_columns)
    # rows without future payments keep a future xl of zero
    if (length(active_rows) > 0L) {
