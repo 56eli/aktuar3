@@ -225,7 +225,7 @@ for (nm in portfolios) {
       line <- sprintf("%-34s %-8s %-22s max_rel=%-10s %s",
                       nm, "-", "portfolio", "Inf",
                       if (!has_ref) "MISSING_IN_REF" else "MISSING_IN_CAND")
-      cat(line, "\n")
+      cat(line, "\n", sep = "")
       add_row(nm, "-", "portfolio", Inf, "structure",
               if (!has_ref) "missing in ref" else "missing in cand")
       failed <- TRUE
@@ -249,7 +249,7 @@ for (nm in portfolios) {
          line <- sprintf("%-34s %-8s %-22s max_rel=%-10s %s",
                          nm, key, "entry", "Inf",
                          if (is.null(a)) "MISSING_IN_REF" else "MISSING_IN_CAND")
-         cat(line, "\n")
+         cat(line, "\n", sep = "")
          add_row(nm, key, "entry", Inf, "structure",
                  if (is.null(a)) "missing in ref" else "missing in cand")
          failed <- TRUE
@@ -263,15 +263,19 @@ for (nm in portfolios) {
       if (!identical(status_a, "ok") || !identical(status_b, "ok")) {
          same_status <- identical(status_a, status_b)
          same_error <- identical(a$error, b$error)
-         if (same_status && same_error) {
+         # Nur gleich abgelehnte Eingaben gelten als Uebereinstimmung; ein
+         # Absturz beider Staende verdeckt fehlende Abdeckung und zaehlt als Fehler.
+         if (same_status && same_error && identical(status_a, "invalid")) {
             status_label <- paste0(status_a, "_AGREE")
             dev <- 0
             mismatched <- ""
             ok <- TRUE
          } else {
-            status_label <- "STATUS_MISMATCH"
+            both_same <- same_status && same_error
+            status_label <- if (both_same) "ERROR_BOTH" else "STATUS_MISMATCH"
             dev <- Inf
-            mismatched <- sprintf("status/error differ: %s/%s vs %s/%s",
+            mismatched <- sprintf("status/error %s: %s/%s vs %s/%s",
+                                  if (both_same) "same, not comparable" else "differ",
                                   status_a, err_text(a$error),
                                   status_b, err_text(b$error))
             ok <- FALSE
@@ -290,7 +294,7 @@ for (nm in portfolios) {
                          if (length(mismatched) && nzchar(mismatched[1])) {
                             paste0(" ", mismatched)
                          } else "")
-         cat(line, "\n")
+         cat(line, "\n", sep = "")
          add_row(nm, key, "status", dev, status_label, mismatched)
          next
       }
@@ -328,7 +332,7 @@ for (nm in portfolios) {
          }
          line <- sprintf("%-34s %-8s %-22s max_rel=%-10.3g %s",
                          nm, key, step, cmp$max_rel, status_label)
-         cat(line, "\n")
+         cat(line, "\n", sep = "")
          if (length(cmp$mismatches)) {
             cat("   ", paste(utils::head(cmp$mismatches, 3L), collapse = " | "), "\n")
          }
@@ -352,7 +356,7 @@ write.csv(rows_df, csv_file, row.names = FALSE)
 
 cat(sprintf("SUMMARY portfolios=%d entries=%d invalid=%d worst=%.3g worst_at=%s mismatches=%d csv=%s\n",
             portfolios_compared, entries_compared, invalid_entries, worst,
-            worst_at, mismatch_entries, csv_file))
+            worst_at, mismatch_entries, basename(csv_file)))
 if (length(invalid_list)) {
    cat("INVALID:\n")
    for (line in unique(invalid_list)) cat("  ", line, "\n")

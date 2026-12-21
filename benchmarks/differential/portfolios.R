@@ -226,9 +226,13 @@ portfolio_specs <- list(
       inputs$mortality <- NULL
       inputs
    },
-   active_annuities_only = function(seed) {
+   # Nur kuenftige Renten (Pool), keine aktiven; ohne aktive Renten werden
+   # age_shift und mortality nicht gebraucht.
+   future_annuities_only = function(seed) {
       inputs <- base_inputs(seed)
-      inputs$pool_of_annuities <- NULL
+      inputs$active_annuities <- NULL
+      inputs$age_shift <- NULL
+      inputs$mortality <- NULL
       inputs
    },
    no_mortality = function(seed) {

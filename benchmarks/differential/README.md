@@ -53,7 +53,10 @@ Mismatches, CSV-Pfad). Die CSV landet neben der Kandidatendatei als
 `<cand>_compare.csv`. Exit 0 nur wenn alles innerhalb der Toleranz liegt und
 die Strukturen überall passen; sonst Exit 1. Ungültige Eingaben gelten als
 bestanden, wenn Referenz und Kandidat denselben Status und dieselbe
-Fehlermeldung liefern (`invalid_AGREE`).
+Fehlermeldung liefern (`invalid_AGREE`); ein Fehler (`error`) gilt immer als
+Abweichung, auch wenn beide Stände gleich abstürzen, weil er Abdeckung
+verdeckt. Beide Skripte lagern die Einträge einzeln in `tempdir()` aus, damit
+nie zwei entpackte Ergebnisdateien zugleich im Speicher liegen.
 
 ## Portfolios (`portfolios.R`)
 
@@ -77,7 +80,7 @@ Fehlermeldung liefern (`invalid_AGREE`).
 - `no_active_annuities`: `active_annuities = NULL`.
 - `no_future_annuities`: `pool_of_annuities = NULL`.
 - `no_annuities`: beide Rententabellen sowie `age_shift` und `mortality` NULL.
-- `active_annuities_only`: nur aktive Renten, `pool_of_annuities = NULL`.
+- `future_annuities_only`: nur kuenftige Renten (Pool), ohne aktive Renten, `age_shift` und `mortality`.
 - `no_mortality`: `mortality = NULL`.
 - `ibnr_no_exposure`: `exposure = NULL`.
 - `ibnr_no_years`: `years_for_ibnr_pools = NULL`.
@@ -100,15 +103,15 @@ Fehlermeldung liefern (`invalid_AGREE`).
 
 ## Messergebnis
 
-Gemessen am 2026-12-21 (UTC), R 4.3.3, Standardwerte `n = 10`, `seeds = 1,2`.
+Gemessen am 2026-12-21 (UTC) auf br1 (aarch64), R 4.3.3, Standardwerte `n = 10`, `seeds = 1,2`.
 Referenz aus `84014856a61ba36bab255d11fbbf1dcc43a441ee`, Kandidat aus diesem
 Arbeitsstand (beide melden Paketversion 1.1.1).
 
 - `run.R` Referenz: 40 Portfolios, 80 Einträge, davon 4 absichtlich ungültige
-  Einträge (2 Portfolios × 2 Seeds), Laufzeit 136,8 s.
-- `run.R` Kandidat: 40 Portfolios, 80 Einträge, 4 ungültige, Laufzeit 31,0 s.
-- `run.R --inputs=ref.rds` Kandidat: 23,0 s reine Laufzeit (Split/Laden der
-  Referenzdatei zusätzlich, Wanduhr 70 s).
+  Einträge (2 Portfolios × 2 Seeds), Laufzeit 136,5 s.
+- `run.R` Kandidat: 40 Portfolios, 80 Einträge, 4 ungültige, Laufzeit 30,0 s.
+- `run.R --inputs=ref.rds` Kandidat: 23,4 s reine Laufzeit (Split/Laden der
+  Referenzdatei zusätzlich).
 - `compare.R` Kandidat gegen Referenz (eigene Pipeline): Exit 0, 80 Einträge
   verglichen, 0 Mismatches, Pipeline-Schritte `prepared`, `pools`,
   `large_claims_list`, `history` und `.Random.seed` exakt (max. Abweichung 0),
