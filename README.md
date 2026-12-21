@@ -3,7 +3,7 @@
 **Status: aktiv.** Grundlage von [aktuar4](https://github.com/56eli/aktuar4) (C++-Kern); wie die
 aktuar-Repositories zusammenhängen, steht in der
 [Projektkarte](https://github.com/56eli/aktuar4/blob/main/doku/PROJEKTKARTE.md).
-Abgeglichen am 2026-12-21 (UTC) mit `main` `3dccfc4`.
+Abgeglichen am 2026-12-21 (UTC) mit `main` `a1205aa`.
 
 aktuar3 ist das R-Paket [sicr](https://github.com/dskowasch/sicr) 1.1.1 (Commit `c0ad2ad`, stochastische
 Einzelschadenreservierung nach Skowasch/Grabarz), in reinem R beschleunigt und von Fehlern bereinigt. Aufruf und
@@ -24,9 +24,10 @@ Das Paket heißt wie das Original `sicr` und ersetzt es beim Installieren. Welch
 - **Ergebnisse:** Bei gültigen Eingaben und gleichem Seed dieselben Zahlen bis auf Rundung. Geprüft mit 40
   Portfolios und dem ganzen Ablauf der Vignette samt Diagrammen und Excel-Export, größte relative Abweichung
   1,7e-10 ([Differentialtest](benchmarks/differential/README.md)). Zugesagt sind höchstens 1e-4.
-- **Behobene Fehler:** Zwei davon ändern Ergebnisse. Ein vertippter `Rollout_type` ergab künftige Zahlungen von 0
+- **Behobene Fehler:** Drei davon ändern Ergebnisse. Ein vertippter `Rollout_type` ergab künftige Zahlungen von 0
   und wird jetzt linear abgewickelt; Kleinschäden ohne Rückversicherung liefern eine Nullmatrix statt eines leeren
-  Vektors. Außerdem wird der Excel-Export aus der Vignette jetzt fertig.
+  Vektors; Rückversicherung, Exposure und Historie werden nach Anfalljahr oder Schaden zugeordnet, eine andere
+  Zeilenreihenfolge ergab vorher ohne Meldung falsche Werte. Außerdem wird der Excel-Export aus der Vignette jetzt fertig.
 - **Strengere Eingaben:** `start_of_tail` muss mindestens 3 sein, und ungültige Daten brechen mit einer klaren Meldung
   ab, statt stillschweigend NA zu ergeben.
 
