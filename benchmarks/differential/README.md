@@ -58,6 +58,32 @@ Abweichung, auch wenn beide Stände gleich abstürzen, weil er Abdeckung
 verdeckt. Beide Skripte lagern die Einträge einzeln in `tempdir()` aus, damit
 nie zwei entpackte Ergebnisdateien zugleich im Speicher liegen.
 
+## Gesamter Ablauf (`workflow.R`)
+
+`run.R` endet bei `sicr()`. `workflow.R` rechnet auch das Übrige und schreibt dasselbe Dateiformat:
+
+```sh
+Rscript benchmarks/differential/workflow.R --lib="$TMPDIR/lib-ref"  --out="$TMPDIR/wf-ref.rds"
+Rscript benchmarks/differential/workflow.R --lib="$TMPDIR/lib-cand" --out="$TMPDIR/wf-cand.rds"
+Rscript benchmarks/differential/compare.R "$TMPDIR/wf-ref.rds" "$TMPDIR/wf-cand.rds"
+```
+
+- **Vignette:** alle ausgeführten Blöcke aus `vignettes/sicr.Rmd` der Reihe nach, also auch Aggregation, Spezial-
+  und Kleinschäden, Diagramme (verglichen über die Daten je Ebene) und der Excel-Export (verglichen über die
+  Zellen). Ausgelassen sind reine Darstellungsblöcke (`DT`, `gridExtra`, Bilder). Die Excel-Kette läuft Schritt
+  für Schritt, weil 1.1.1 in der langen `%>%`-Kette an die Stapelgrenze stößt.
+- **Eingabevarianten:** andere Spaltentypen und Tabellenarten, Verträge (z. B. `Priority = Inf`), Tail, Schwellen,
+  `sicr_series()`, Aggregation, Spezial- und Kleinschäden, je mit Seed 3.
+
+Enthalten sind nur Eingaben, die beide Stände annehmen. Gewollte Unterschiede stehen in
+[`NEWS.md`](../../NEWS.md). `--only=vignette` oder `--only=varianten` rechnet nur einen Teil.
+
+## Automatische Prüfung
+
+`.github/workflows/pruefung.yml` läuft bei jedem Pull Request und auf `main`, außer wenn sich nur `docs/` oder
+`doku/` ändert: `R CMD check` mit Testsuite und Vignette unter Linux und Windows sowie `run.R` und `workflow.R`
+gegen 1.1.1. Die Berichte liegen als Artefakt `vergleich` am Lauf.
+
 ## Portfolios (`portfolios.R`)
 
 - `claims_full`: vollständiger Beispielbestand mit Standardparametern.
@@ -105,7 +131,7 @@ nie zwei entpackte Ergebnisdateien zugleich im Speicher liegen.
 
 Gemessen am 2026-12-21 (UTC) auf br1 (aarch64), R 4.3.3, Standardwerte `n = 10`, `seeds = 1,2`.
 Referenz aus `84014856a61ba36bab255d11fbbf1dcc43a441ee`, Kandidat aus diesem
-Arbeitsstand (beide melden Paketversion 1.1.1).
+Arbeitsstand (damals meldeten beide Paketversion 1.1.1; aktuar3 meldet seit #60 1.1.1.3001).
 
 - `run.R` Referenz: 40 Portfolios, 80 Einträge, davon 4 absichtlich ungültige
   Einträge (2 Portfolios × 2 Seeds), Laufzeit 136,5 s.
@@ -122,6 +148,11 @@ Arbeitsstand (beide melden Paketversion 1.1.1).
 - Ungültige Portfolios: Status und Fehlermeldung stimmen in beiden Läufen überein
   (`invalid_AGREE`); beide `*_ok`-Begründungen stehen im Vergleichsbericht.
 
+`workflow.R`, Kandidat `main` `3dccfc4` (1.1.1.3001), beide Läufe gleichzeitig auf zwei Kernen:
+
+- 129 Einträge, 0 Fehler, 0 Mismatches, größte Abweichung `1,7e-10` bei `Variante: ohne Exposure`.
+- Laufzeit Referenz 395 s, Kandidat 156 s.
+
 Rohausgaben: `results/compare-cand-vs-ref.txt` und
 `results/compare-cand-on-ref-vs-ref.txt`.
 
@@ -136,3 +167,6 @@ und gegen die Referenz verglichen (volle 40 Portfolios, `n = 10`, Seeds 1,2):
 - `sample_known_claims`-Zahlung in `R/sicr.R` mal 1,01: Exit 1, 74 Mismatches
   in 37 der 38 gültigen Portfolios (nur `claim_one` ohne zahlungswirksamen
   bekannten Schaden bleibt unverändert), größte Abweichung `1,95`.
+- `workflow.R`: Quote in `R/small_claims.R` (`compute_small_claims()`) mal 1,01, ein Schritt, den `run.R` nicht
+  aufruft: Exit 1, 7 Mismatches, genau die Kleinschaden-Einträge mit Rückversicherung und der Excel-Export der
+  Vignette, größte Abweichung `0,112`.
