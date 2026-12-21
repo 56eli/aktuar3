@@ -665,22 +665,18 @@ sicr <- function(n,
                tail_years_count + 1L)
          pos_values <- future_annuities_indices[positive_indices]
       } else {
-         # rebuild the positive entries in which() order: layer 1..5, year 1..tail, row ascending
-         pos_rows <- integer(0)
-         pos_cols <- integer(0)
-         pos_values <- numeric(0)
-         for (layer in 1:5) {
-            for (year in seq_len(tail_years_count)) {
-               entry <- future_annuities_sparse[[year]]
-               if (is.null(entry)) next
-               keep <- which(entry$layer == layer)
-               if (length(keep) == 0L) next
-               pos_rows <- c(pos_rows, entry$row[keep])
-               pos_cols <- c(pos_cols, rep.int(year, length(keep)))
-               pos_values <- c(pos_values, entry$value[keep])
-            }
-         }
-         if (length(pos_rows) == 0L) return(invisible(NULL))
+         # the positive entries in which() order: layer 1..5, year 1..tail, row ascending. Within a layer
+         # the entries are already sorted by year and row, and order() keeps ties in place
+         entry_layer <- unlist(lapply(future_annuities_sparse, `[[`, "layer"))
+         if (length(entry_layer) == 0L) return(invisible(NULL))
+         by_layer <- order(entry_layer)
+         pos_rows <- unlist(lapply(future_annuities_sparse, `[[`, "row"))[by_layer]
+         pos_cols <- rep.int(seq_len(tail_years_count),
+                             lengths(lapply(future_annuities_sparse, `[[`, "row")))[by_layer]
+         pos_values <- unlist(lapply(future_annuities_sparse, `[[`, "value"))[by_layer]
+      }
+      if (max(pos_cols) + 129L > used_columns) {
+         stop("a future annuity runs for 130 years and must end within 250 years: end_of_tail is too large")
       }
       future_written_rows <<- unique(pos_rows)
 
@@ -698,18 +694,21 @@ sicr <- function(n,
                         start_of_tail = start_of_tail,
                         end_of_tail = end_of_tail)
 
-      for (i in seq_along(pos_rows)) {
-         current_row <- pos_rows[i]
-         current_column <- pos_cols[i]
-         index <- pos_values[i]
-         annuity <- roll_out_annuity(future_annuities_payments[index,],
-                                     future_annuities_probabilities[index,])
-         # the future_annuity_payments have been indexed to last_orig_year and must now be indexed to the
-         # future year when the annuity is built; in case of a new annuity during tail, the payments have
-         # to be reduced
-         annuity <- annuity * ratio[current_column] * tf[i]
-         future_realisation[current_row, current_column:(current_column + 129)] <<-
-            future_realisation[current_row, current_column:(current_column + 129)] + annuity
+      # all annuities at once, with one draw each as in roll_out_annuity()
+      # the future_annuity_payments have been indexed to last_orig_year and must now be indexed to the
+      # future year when the annuity is built; in case of a new annuity during tail, the payments have
+      # to be reduced
+      annuities <- roll_out_annuity(future_annuities_payments[pos_values, , drop = FALSE],
+                                    future_annuities_probabilities[pos_values, , drop = FALSE]) *
+         ratio[pos_cols] * tf
+      # column c of an annuity belongs to year pos_cols - 1 + c. A claim can have several annuities, so
+      # they are added in turns with at most one annuity per claim
+      turn <- ave(pos_rows, pos_rows, FUN = seq_along)
+      for (current_turn in seq_len(max(turn))) {
+         i <- which(turn == current_turn)
+         cells <- rep.int(pos_rows[i] + (pos_cols[i] - 1L) * claims_count, 130L) +
+            rep(0:129, each = length(i)) * claims_count
+         future_realisation[cells] <<- future_realisation[cells] + annuities[i, ]
       }
       invisible(NULL)
    }
