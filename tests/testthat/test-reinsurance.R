@@ -426,6 +426,12 @@ test_that("xl_cashflow used_columns branches match the old result", {
    expect_identical(call_tiny(future_col1, 1L),
                     structure(c(100, 50), dim = c(2L, 1L),
                               dimnames = list(NULL, "")))
+   # narrow = FALSE always returns the full width, whether the prefix is copied or scanned in place
+   expect_identical(call_tiny(future_tiny, 2L, narrow = FALSE), expected_full)
+   expect_identical(call_tiny(future_tiny, NULL, narrow = FALSE), expected_full)
+   expect_identical(call_tiny(future_col1, 1L, narrow = FALSE),
+                    structure(c(100, 50, 0, 0, 0, 0, 0, 0), dim = c(2L, 4L),
+                              dimnames = list(NULL, rep("", 4))))
 
    future_zero_tiny <- matrix(0, nrow = 2, ncol = 4)
    for (used in list(NULL, 1L, 2L, 4L)) {
