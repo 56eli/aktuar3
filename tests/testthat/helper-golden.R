@@ -1,6 +1,8 @@
 # Stable, exact hash of an R object (including attributes) for golden tests.
 # Reference hashes in the tests were captured from sicr 1.1.1 (commit 07870997)
-# on R 4.3.3 with serialize(..., version = 2L).
+# on R 4.3.3 with serialize(..., version = 2L). serialize() writes the running
+# R version into bytes 7 to 10; they are set to 4.3.3, so the hashes hold for
+# every R version.
 #
 # Tolerance for changes that only round differently (issue 18) and for
 # platforms that differ in the last bits (sum() and cumsum() accumulate in long
@@ -16,7 +18,9 @@ golden_tolerance <- 1e-8
 .golden_md5 <- function(x) {
    path <- tempfile()
    on.exit(unlink(path), add = TRUE)
-   writeBin(serialize(x, NULL, version = 2L), path)
+   bytes <- serialize(x, NULL, version = 2L)
+   bytes[7:10] <- as.raw(c(0, 4, 3, 3))
+   writeBin(bytes, path)
    unname(tools::md5sum(path))
 }
 
