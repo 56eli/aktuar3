@@ -509,6 +509,8 @@ sicr <- function(n,
    # realisation) widening to 250 columns at the end costs more than the narrow sum saves (measured, PR #30)
    narrow_xl <- !series && n > 1
 
+   # without annuity layers the gross sum is the claim sum: it is accumulated once and copied after the loop
+   claim_is_gross <- !include_active_annuities && !include_future_annuities
    plan <- list(include_ibnr = include_ibnr,
                 ibnr_count = ibnr_count,
                 needs_annuity_indices = needs_annuity_indices,
@@ -516,7 +518,8 @@ sicr <- function(n,
                 needs_gross_full = needs_gross_full,
                 collect_totals = collect_totals,
                 narrow_xl = narrow_xl,
-                detailed_export = detailed_export)
+                detailed_export = detailed_export,
+                claim_is_gross = claim_is_gross)
 
    start_time <- NULL
    if (progress) {start_time <- Sys.time()}
@@ -536,7 +539,6 @@ sicr <- function(n,
    if (series) {return(sums)}
 
    # calculate mean over all realisations
-   claim_is_gross <- !include_active_annuities && !include_future_annuities
    if (claim_is_gross) {
       sums$claim <- sums$gross
    }
@@ -780,8 +782,7 @@ sicr <- function(n,
    } else NULL
 
    # ----- objects to save sums over realisations -----
-   # without annuity layers the gross sum is the claim sum: it is accumulated once and copied after the loop
-   claim_is_gross <- !include_active_annuities && !include_future_annuities
+   claim_is_gross <- plan$claim_is_gross
    if (!series) {
       gross_accum <- matrix(0, nrow = claims_count, ncol = used_columns)
       claim_accum <- if (claim_is_gross) NULL else matrix(0, nrow = claims_count, ncol = used_columns)
