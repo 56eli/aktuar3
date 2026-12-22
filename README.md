@@ -3,7 +3,7 @@
 **Status: aktiv.** Grundlage von [aktuar4](https://github.com/56eli/aktuar4) (C++-Kern); wie die
 aktuar-Repositories zusammenhängen, steht in der
 [Projektkarte](https://github.com/56eli/aktuar4/blob/main/doku/PROJEKTKARTE.md).
-Abgeglichen am 2026-12-21 (UTC) mit `main` `a1205aa`.
+Abgeglichen am 2026-12-22 (UTC) mit `main` `43b0e8d`.
 
 aktuar3 ist das R-Paket [sicr](https://github.com/dskowasch/sicr) 1.1.1 (Commit `c0ad2ad`, stochastische
 Einzelschadenreservierung nach Skowasch/Grabarz), in reinem R beschleunigt und von Fehlern bereinigt. Aufruf und
@@ -39,20 +39,20 @@ Alle Punkte einzeln in [`NEWS.md`](NEWS.md), die Änderungen je Funktion in der
 `sicr()` auf dem vollen Beispieldatensatz, Seed 12345, `summary = TRUE`, auf br1 (aarch64 Neoverse-N1, 2 Kerne),
 ein R-Prozess je Lauf mit Aufwärmlauf (n = 2), Wanduhrzeit:
 
-| Simulationen | sicr 1.1.1 | aktuar3 nach PR #15 | aktuar3 nach PR #53 (aktuell) | aktuar4 (C++) |
+| Simulationen | sicr 1.1.1 | aktuar3 nach PR #15 | aktuar3 nach PR #69 (aktuell) | aktuar4 (C++) |
 |---:|---:|---:|---:|---:|
-| 1 | 0,56 s | 0,29 s | 0,22 s | 0,25 s |
-| 10 | 1,9 s | 0,74 s | 0,45 s | 0,28 s |
-| 100 | 20 s | 5,0 s | 1,9 s | 0,62 s |
-| 1.000 | 2 Min. 53 s | 46 s | 18 s | 3,8 s |
-| 10.000 | 28 Min. 30 s | 7 Min. 47 s | 2 Min. 54 s | 36 s |
+| 1 | 0,56 s | 0,30 s | 0,13 s | 0,25 s |
+| 10 | 1,9 s | 0,78 s | 0,19 s | 0,29 s |
+| 100 | 20 s | 5,0 s | 0,92 s | 0,60 s |
+| 1.000 | 2 Min. 53 s | 47 s | 7,2 s | 3,8 s |
+| 10.000 | 28 Min. 30 s | 7 Min. 55 s | 1 Min. 11 s | 37 s |
 
-Die drei rechten Spalten stammen aus einer Sitzung am 21.12.2026 (14:23 bis 14:52 UTC), die Stände abwechselnd,
+Die drei rechten Spalten stammen aus einer Sitzung am 22.12.2026 (10:38 bis 11:11 UTC), die Stände abwechselnd,
 Median aus 7 Läufen (1 bis 100 Simulationen) und aus 2 Läufen (1.000 und 10.000). Rohdaten:
-[`readme-br1-2026-12-21-pr53.txt`](benchmarks/issue-18/results/readme-br1-2026-12-21-pr53.txt). Die Spalte
+[`readme-br1-2026-12-22-pr69.txt`](benchmarks/issue-18/results/readme-br1-2026-12-22-pr69.txt). Die Spalte
 sicr 1.1.1 ist nicht neu gemessen: 1.000 und 10.000 am 18.12.2026 in aktuar4, 1 bis 100 am 19.12.2026
 ([`readme-small-n.txt`](benchmarks/issue-18/results/readme-small-n.txt), dort mehrere Läufe in einem Prozess).
-Bei 10.000 Simulationen ist aktuar3 damit etwa 10-mal so schnell wie sicr 1.1.1.
+Bei 10.000 Simulationen ist aktuar3 damit etwa 24-mal so schnell wie sicr 1.1.1.
 
 ### Mit mehreren Kernen
 
@@ -94,13 +94,16 @@ PR #15 in derselben Sitzung (größer als 1 = schneller).
 | nach PR #31 ([`f628890`](https://github.com/56eli/aktuar3/commit/f628890)) | 20.12. | 0,29 s (0,98) | 0,51 s (1,44) | 2,9 s (1,69) | 24 s (1,92) | 3 Min. 56 s (1,96) |
 | nach PR #37/#38 ([`e23a012`](https://github.com/56eli/aktuar3/commit/e23a012)) | 20.12. | 0,22 s (1,38) | 0,49 s (1,52) | 2,7 s (1,85) | 22 s (2,11) | 3 Min. 30 s (2,19) |
 | nach PR #53 ([`82c1bf3`](https://github.com/56eli/aktuar3/commit/82c1bf3)) | 21.12. | 0,22 s (1,30) | 0,45 s (1,65) | 1,9 s (2,59) | 18 s (2,65) | 2 Min. 54 s (2,69) |
+| nach PR #69 ([`905354b`](https://github.com/56eli/aktuar3/commit/905354b)) | 22.12. | 0,13 s (2,31) | 0,19 s (4,15) | 0,92 s (5,40) | 7,2 s (6,58) | 1 Min. 11 s (6,70) |
 
 Rohdaten: PR #23 in [`readme-tables.txt`](benchmarks/issue-18/results/readme-tables.txt) (1.000 und 10.000, je ein
 Lauf) und [`readme-small-n.txt`](benchmarks/issue-18/results/readme-small-n.txt) (1 bis 100); PR #31 (gemessen an `89fb516`, gleicher R-Code) in
 [`readme-br1-2026-12-20.txt`](benchmarks/issue-18/results/readme-br1-2026-12-20.txt). Zwischen PR #31 und PR #37
 hat sich der R-Code nicht geändert. PR #37/#38 in
 [`readme-br1-2026-12-20-pr38.txt`](benchmarks/issue-18/results/readme-br1-2026-12-20-pr38.txt), PR #53 (Stand nach den
-PRs #46 bis #53) in [`readme-br1-2026-12-21-pr53.txt`](benchmarks/issue-18/results/readme-br1-2026-12-21-pr53.txt).
+PRs #46 bis #53) in [`readme-br1-2026-12-21-pr53.txt`](benchmarks/issue-18/results/readme-br1-2026-12-21-pr53.txt),
+PR #69 (Stand nach den PRs #55 bis #69, ein Kern, ohne `exact`) in
+[`readme-br1-2026-12-22-pr69.txt`](benchmarks/issue-18/results/readme-br1-2026-12-22-pr69.txt).
 Bei einer einzelnen Simulation liegen die Unterschiede bis PR #31 in der Streuung der Läufe.
 
 ## Crashkurs: exakter Modus
