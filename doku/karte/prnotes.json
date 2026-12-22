@@ -548,7 +548,8 @@
         "text": "compute_small_claims prüfte !is.null(\"reinsurance\") und lieferte ohne Rückversicherung numeric(0) statt Nullmatrix",
         "fn": [
           "compute_small_claims"
-        ]
+        ],
+        "ergebnis": true
       }
     ],
     "fn": {
@@ -581,7 +582,8 @@
         "text": "roll_out_single_claim setzte bei unbekanntem type das ungenutzte art und lieferte 250 Nullen statt linearer Fortschreibung",
         "fn": [
           "roll_out_single_claim"
-        ]
+        ],
+        "ergebnis": true
       },
       {
         "text": "Die Warnung schrieb „lineaer“ statt „linear“",
@@ -694,6 +696,173 @@
       "add_sicr_worksheet": "Wertet das Workbook zuerst aus",
       "add_sicr_aggr_worksheet": "Wertet das Workbook zuerst aus",
       ".xl_prepare_state": "Lässt Priority Inf zu; NA und -Inf stoppen weiterhin"
+    }
+  },
+  "63": {
+    "art": "fehler",
+    "titel": "Zeilen nach Anfalljahr oder Schaden zuordnen",
+    "warum": "Quote, Exposure und Historie wurden nach der Zeilenposition zugeordnet. Eine andere Reihenfolge ergab ohne Meldung falsche Werte.",
+    "gewinn": "",
+    "umfang": "",
+    "quelle": "",
+    "bitgleich": false,
+    "fehler111": [
+      {
+        "text": "Eine andere Zeilenfolge in reinsurance wendete die Quote auf falsche Anfalljahre an",
+        "fn": [
+          "aggregate_large_claims_results",
+          "compute_special_claims",
+          "compute_small_claims"
+        ],
+        "ergebnis": true
+      },
+      {
+        "text": "Eine andere Zeilenfolge in exposure verschob die erwarteten Spätschäden auf falsche Anfalljahre",
+        "fn": [
+          "prepare_ibnr",
+          "get_expected_ibnr_numbers"
+        ],
+        "ergebnis": true
+      },
+      {
+        "text": "Eine andere Reihenfolge in history nahm die Zahlungen eines anderen Schadens",
+        "fn": [
+          "sicr",
+          "sicr_series",
+          "xl_cashflow"
+        ],
+        "ergebnis": true
+      },
+      {
+        "text": "n = 0 ergab NaN; n = 2,5 rechnete zwei Simulationen und teilte durch 2,5",
+        "fn": [
+          "sicr",
+          "sicr_series"
+        ],
+        "ergebnis": true
+      },
+      {
+        "text": "fill_up_triangle brach bei mehr Zeilen als Spalten mit Tail-Muster ab",
+        "fn": [
+          "fill_up_triangle"
+        ]
+      },
+      {
+        "text": "Fehlte ein Geschlecht, brach die Prüfung ab, statt es zu melden",
+        "fn": [
+          "mortality_ok",
+          "age_shift_ok"
+        ]
+      }
+    ],
+    "fn": {
+      ".quota_share_per_origin_year": "Sucht die Quote je Anfalljahr, unabhängig von der Zeilenfolge",
+      ".align_history": "Ordnet die Historie nach Schadennummern",
+      ".check_n": "Verlangt eine ganze Zahl ab 1",
+      ".both_genders_ok": "Meldet ein fehlendes Geschlecht",
+      "reinsurance_ok": "Verlangt Limit, lehnt negative Priority und Limit ab",
+      "exposure_ok": "Lehnt negatives und unendliches Exposure ab",
+      "fill_up_triangle": "Kommt mit mehr Zeilen als Spalten und Tail zurecht"
+    }
+  },
+  "66": {
+    "art": "tempo",
+    "titel": "XL-Anteil, künftige Renten und IBNR schneller",
+    "warum": "Der XL-Anteil wird nur für Schäden gerechnet, die die Priorität erreichen können (etwa 100 von 788). Vertragsdaten der Spätschäden werden einmal je Lauf aufbereitet.",
+    "gewinn": "CPU-Zeit −25 % bei sicr() voll, n = 300",
+    "umfang": "szenario",
+    "quelle": "full example (n = 300) 19.27 → 14.47",
+    "bitgleich": true,
+    "fehler111": [],
+    "fn": {
+      ".xl_layer": "Berechnet die XL-Schicht aus kumulierten Zahlungen",
+      ".xl_treaty": "Vertragsteil des XL-Anteils, einmal je Lauf",
+      ".xl_history_end": "Stand des XL-Anteils am Ende der Historie",
+      ".sicr_simulate": "Wickelt künftige Renten gemeinsam ab"
+    }
+  },
+  "44": {
+    "art": "funktion",
+    "titel": "Mehrere Kerne für sicr() und sicr_series()",
+    "warum": "Neues Argument cores, voreingestellt ist 1. sicr_series() liefert immer dieselben Werte; sicr() zieht ab 2 Kernen andere Zufallszahlen als mit einem, unabhängig davon, wie viele es sind.",
+    "gewinn": "10.000 Simulationen auf 4 Kernen 3,3-mal so schnell wie auf einem",
+    "umfang": "gesamt",
+    "quelle": "n = 10,000: 138 / 73 / 50 / 41 s",
+    "bitgleich": true,
+    "fehler111": [],
+    "fn": {
+      "sicr": "Neues Argument cores",
+      "sicr_series": "Neues Argument cores, mit jeder Kernzahl dieselben Werte",
+      ".rng_streams": "Eigener Zufallsstrom je Block",
+      ".tree_sums": "Addiert Blocksummen in fester Reihenfolge",
+      ".parallel_lapply": "Verteilt die Blöcke und rechnet ausgefallene Teile im Hauptprozess",
+      ".available_cores": "Zählt die nutzbaren Kerne, auch unter Containergrenzen",
+      ".available_memory": "Liest den freien Speicher",
+      ".safe_workers": "Senkt die Kernzahl, wenn Kerne oder Speicher fehlen oder n zu klein ist",
+      ".check_series_memory": "Stoppt, wenn das Ergebnis nicht in den Speicher passt"
+    }
+  },
+  "67": {
+    "art": "aufraeumen",
+    "titel": "Ungenutzter Code entfernt, sicr_series() in eigener Datei",
+    "warum": "Gleiche Ergebnisse; der Excel-Export verändert keine Option der R-Sitzung mehr.",
+    "gewinn": "",
+    "umfang": "",
+    "quelle": "",
+    "bitgleich": true,
+    "fehler111": [
+      {
+        "text": "Der Excel-Export ließ die Option openxlsx2.string_nums der Sitzung auf TRUE",
+        "fn": [
+          "add_sicr_worksheet"
+        ]
+      }
+    ],
+    "fn": {
+      "add_sicr_worksheet": "Stellt die Option openxlsx2.string_nums wieder her",
+      ".sum_per_orig_year": "Gemeinsame Summe je Anfalljahr für zwei Umrechnungen",
+      "convert_single2dev_year_triangle": "Nutzt .sum_per_orig_year()",
+      "convert_single2dev_year_prediction": "Nutzt .sum_per_orig_year()"
+    }
+  },
+  "68": {
+    "art": "tempo",
+    "titel": "Simulation folgt nur offenen Schäden",
+    "warum": "Im Mittel sind 223 von 788 Schäden offen. Nur sie werden verfolgt, und nur Zellen, die nicht 0 sind, werden geschrieben.",
+    "gewinn": "CPU-Zeit −47 % bei sicr() voll, n = 300",
+    "umfang": "szenario",
+    "quelle": "| `sicr()`, n = 300 | 2,81 | 1,49 |",
+    "bitgleich": false,
+    "fehler111": [],
+    "fn": {
+      ".sicr_sample_known": "Verfolgt nur die offenen bekannten Schäden",
+      ".pool_table": "Bereitet die Pools als Nachschlagetabelle auf",
+      ".xl_rows": "Wählt die Schäden, die die Priorität erreichen können",
+      ".xl_future": "Künftiger XL-Anteil nur für diese Schäden",
+      ".sicr_future_annuities": "Wickelt die neuen Renten einer Simulation ab",
+      ".sicr_detailed_state": "Zustand je Schaden und Jahr, nur für detailed_export",
+      ".series_layers": "Schichtsummen als Zellen statt voller Matrizen",
+      ".sicr_prepare": "Meldet unbekannte Reserveklassen und ungültige Entwicklungsjahre",
+      "compute_small_claims": "Nennt fehlende Ergebnisse beim Namen"
+    }
+  },
+  "69": {
+    "art": "funktion",
+    "titel": "Exakter Modus: sicr(exact = TRUE)",
+    "warum": "Bruttozahlungen und Quotenanteil werden ausgerechnet statt simuliert, nur der XL-Anteil bleibt Simulation. Voreingestellt ist exact = FALSE.",
+    "gewinn": "Rund 17-mal weniger Simulationen für die gleiche Genauigkeit des Nettos (Beispieldatensatz)",
+    "umfang": "gesamt",
+    "quelle": "genügen damit rund 17-mal weniger Realisationen",
+    "bitgleich": true,
+    "fehler111": [],
+    "fn": {
+      "sicr": "Neues Argument exact",
+      ".exact_means": "Exakte Erwartungswerte aller Teile außer dem XL-Anteil",
+      ".exact_known": "Bekannte Schäden und ihre künftigen Renten",
+      ".exact_active": "Laufende Renten",
+      ".exact_ibnr": "Spätschäden: Mittel über die Schäden des Pools",
+      ".payment_probability": "Wahrscheinlichkeit einer Rentenzahlung je Jahr",
+      ".xl_correction": "Korrigiert den simulierten XL-Anteil mit den exakten Bruttozahlungen"
     }
   }
 }
