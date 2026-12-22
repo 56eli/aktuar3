@@ -14,7 +14,7 @@ code{font-size:.9em}pre{font-size:12.5px;line-height:1.5;overflow:auto;backgroun
 .entwurf{border:1px solid #d9b65c;background:#fdf7e6;padding:10px 14px;border-radius:4px}
 .ablauf{list-style:none;padding:0;margin:12px 0 0;border-top:1px solid var(--line)}
 .ablauf li{display:grid;grid-template-columns:270px 1fr;gap:4px 20px;padding:8px 0;border-bottom:1px solid var(--line)}
-.ablauf li b{font-weight:600}.ablauf li a,.ablauf li span{grid-column:2}.ablauf span{color:var(--mute)}
+.ablauf li b{font-weight:600}.ablauf li a{display:block}.ablauf li a+a{margin-top:4px}.ablauf span{color:var(--mute)}
 .rang li{margin:6px 0}.rang span{display:block;color:var(--mute);font-size:15px}
 .b{border-top:3px solid var(--ink);margin-top:64px;padding-top:20px}
 .ort{color:var(--mute);margin:0 0 4px;font-size:15px}.kurz{font-size:18px;margin:0 0 18px}
@@ -39,7 +39,7 @@ table{border-collapse:collapse;font-size:15px;margin:10px 0}th,td{padding:5px 16
 .karte{width:100%;font-size:14.5px}.karte th,.karte td{text-align:left;vertical-align:top}.karte td:first-child{width:340px}
 .karte .datei th{padding-top:18px;color:var(--mute);font-weight:600}
 @media(max-width:720px){main{padding:24px 16px 80px}.werte{grid-template-columns:1fr 1fr}.werte div:nth-child(odd){border-left:0}.werte div:nth-child(n+3){border-top:1px solid var(--line)}
-.ablauf li{grid-template-columns:1fr}.ablauf li a,.ablauf li span{grid-column:1}table{font-size:14px}th,td{padding-right:8px}th:last-child,td:last-child{padding-right:0}button{min-height:44px}.l b{width:36px;padding-right:8px}}
+.ablauf li{grid-template-columns:1fr}.karte{table-layout:fixed}.karte td:first-child{width:45%}.karte td{overflow-wrap:anywhere}table{font-size:14px}th,td{padding-right:8px}th:last-child,td:last-child{padding-right:0}button{min-height:44px}.l b{width:36px;padding-right:8px}}
 </style></head><body><main>
 <header><h1>sicr 1.1.1 und aktuar3: die Änderungen zum Durcharbeiten</h1>
 <p>aktuar3 ist aus sicr 1.1.1 entstanden. Diese Seite zeigt Änderung für Änderung, was heute anders ist, warum, und was es
@@ -54,7 +54,7 @@ Laufzeiten stammen vom Beispielbestand mit 100 Realisierungen, Original und Änd
 aller Funktionen</a> und die eigene <a href="#auswahl">Auswahl</a> zum Kopieren.</p></header>
 <h3>In der Reihenfolge der Vignette</h3><ul class="ablauf">%%WEG%%</ul>
 <h3>Nach Bedeutung</h3><p>Zuerst, was Ergebnisse verändert, danach der Anteil an der Laufzeit.</p><ol class="rang">%%BEDEUTUNG%%</ol>
-<h3>Alle zusammen</h3>%%ALLE%%
+<h3 id="alle">Alle zusammen</h3>%%ALLE%%
 %%BAUSTEINE%%
 <section class="b" id="funktionen"><h2>Alle Funktionen im Überblick</h2>
 %%KARTE%%</section>

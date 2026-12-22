@@ -177,8 +177,8 @@ anwenden, <a download="{b["id"]}.patch" href="data:text/plain;charset=utf-8,{E(_
 
 def main(ziel):
     ids = [b["id"] for b in BAUSTEINE]
-    weg = "".join(f'<li><b>{n}</b>' + ("".join(f'<a href="#{b["id"]}">{b["titel"]}</a>' for b in BAUSTEINE if b["schritt"] == k)
-                  or '<span>folgt</span>') + '</li>' for k, n in SCHRITTE)
+    weg = "".join(f'<li><b>{n}</b><div>' + ("".join(f'<a href="#{b["id"]}">{b["titel"]}</a>' for b in BAUSTEINE if b["schritt"] == k)
+                  or '<span>keine Änderung auf dieser Seite</span>') + '</div></li>' for k, n in SCHRITTE)
     if {b["schritt"] for b in BAUSTEINE} - {k for k, _ in SCHRITTE}:
         sys.exit("Baustein ohne gültigen Schritt")
     rang = sorted(BAUSTEINE, key=lambda b: b["rang"])

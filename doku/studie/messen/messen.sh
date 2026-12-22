@@ -6,8 +6,10 @@ export ZIEL=${ZIEL:-/tmp/studie}
 M=doku/studie/messen; D=benchmarks/differential
 V111=84014856a61ba36bab255d11fbbf1dcc43a441ee
 mkdir -p "$ZIEL"
-# NUR="xl quote" beschränkt auf einzelne Änderungen; "alle" ist 1.1.1 mit allen Änderungen zugleich
-NUR=${NUR:-$(ls doku/studie/aenderungen | sed "s/\.patch$//") alle}
+# NUR="xl quote" beschränkt auf einzelne Änderungen; "alle" ist 1.1.1 mit allen Änderungen zugleich, "klein" mit den fünf
+# kleinen Beschleunigungen, die einzeln unter der Messgenauigkeit liegen
+KLEIN="summen renten ibnrzahlung ibnrxl cum2inc"
+NUR=${NUR:-$(ls doku/studie/aenderungen | sed "s/\.patch$//") klein alle}
 case "${1:-}" in
 bauen)    # 1.1.1 und je Änderung eine Kopie installieren
    for v in base $NUR; do
@@ -15,9 +17,10 @@ bauen)    # 1.1.1 und je Änderung eine Kopie installieren
       git archive $V111 DESCRIPTION NAMESPACE R man data | tar x -C "$ZIEL/$v"
       case $v in
       base) ;;
-      alle) # Dreiwege-Zusammenführung; fügen zwei Änderungen an derselben Stelle Zeilen ein, bleiben beide stehen
+      alle|klein) # Dreiwege-Zusammenführung; fügen zwei Änderungen an derselben Stelle Zeilen ein, bleiben beide stehen
          rm -rf "$ZIEL/einzeln"
-         for p in doku/studie/aenderungen/*.patch; do
+         [ $v = klein ] && teile=$KLEIN || teile=$(ls doku/studie/aenderungen | sed "s/\.patch$//")
+         for t in $teile; do p=doku/studie/aenderungen/$t.patch
             cp -r "$ZIEL/base" "$ZIEL/einzeln"; patch -s -F0 -p1 -d "$ZIEL/einzeln" -i "$PWD/$p"
             for f in $(sed -n "s|^+++ b/||p" "$p"); do git merge-file --union "$ZIEL/$v/$f" "$ZIEL/base/$f" "$ZIEL/einzeln/$f"; done
             rm -rf "$ZIEL/einzeln"
@@ -50,8 +53,10 @@ pruefen)  # Ergebnisse gegen 1.1.1, unabhängig von der Last. JOBS Läufe gleich
 zeiten)   # n = 100, Reihenfolge jede Runde um eins verschoben, nur auf einer ruhigen Maschine
    runde() { p=$1; r=$2; shift 2; set -- "${@:$((r % $# + 1))}" "${@:1:$((r % $#))}"
       for v in "$@"; do echo "Last $(cut -d' ' -f1 /proc/loadavg) $(Rscript $M/zeit.R $v 100 $p)"; done; }
-   for r in $(seq "${RUNDEN:-6}"); do runde FALSE $r base summen renten ibnrzahlung ibnrxl cum2inc xl alle; done
+   for r in $(seq "${RUNDEN:-6}"); do runde FALSE $r base $KLEIN klein xl alle; done
    for r in $(seq "${RUNDEN_ANZEIGE:-4}"); do runde TRUE $r base pause alle; done
+   # Zeit je Rechenschritt innerhalb eines ganzen Laufs
+   for r in $(seq "${RUNDEN_SCHRITT:-6}"); do for v in base $KLEIN; do Rscript $M/schritt.R $v 100; done; done
    # Zeit in xl_cashflow() allein
    for i in 1 2 3 4; do for v in base xl; do Rscript $M/anteil.R $v 100; done; done ;;
 *) echo "bauen, pruefen oder zeiten angeben"; exit 2 ;;

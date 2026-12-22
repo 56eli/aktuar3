@@ -22,7 +22,15 @@ SCHRITTE = [
 ]
 
 # Absatz unter „Alle zusammen“
-ALLE = """@ALLE@"""
+ALLE = """<p>Eine Fassung von 1.1.1 mit allen achtzehn Änderungen rechnet im Beispiel weiterhin bitgleich. 100 Realisierungen dauern damit
+7,0 statt 11,1 s, mit Fortschrittsanzeige 7,2 statt 21,6 s (Median aus je 6 und je 4 Läufen).</p>
+<p>Mit Anzeige bringt die gestrichene <a href="#pause">Pause</a> den größten Teil. Ohne Anzeige tragen die
+<a href="#xl">Auswahl beim XL</a> und die fünf kleinen Beschleunigungen ähnlich viel bei. Diese fünf (<a href="#renten">Renten</a>, <a href="#summen">Summen</a>, <a href="#cum2inc">cum2inc()</a>, <a href="#ibnrxl">XL-Indizes</a> und
+<a href="#ibnrzahlung">IBNR-Zahlungen</a>) gehen einzeln in der Streuung der Läufe unter. Zusammen kommen sie auf 9,2 statt 11,0 s. Das liegt
+am Speicher: Etwa ein Drittel der Laufzeit braucht R in 1.1.1, um nicht mehr benötigte Matrizen wieder freizugeben. Legt eine einzelne
+Stelle weniger davon an, verschiebt sich dieses Aufräumen oft nur an eine andere. Erst mehrere Änderungen zusammen
+senken es spürbar.</p>
+<p>Wer nur wenig ändern möchte, fängt am besten oben in der Liste nach Bedeutung an. Die fünf kleinen lohnen sich vor allem als Paket.</p>"""
 
 BAUSTEINE = [
     dict(
@@ -196,7 +204,7 @@ gibt es keine Schadennummern, bleibt es bei der bisherigen Zuordnung nach Reihen
         bedeutung="Ergebnisse bleiben gleich. Mit Fortschrittsanzeige fällt je Realisierung eine Zehntelsekunde Wartezeit weg.",
         werte=[
             ("Ergebnisse", "unverändert", "bitgleich mit 1.1.1"),
-            ("Laufzeit", "24,7 → 16,1 s", "100 Realisierungen mit Anzeige, Median aus je 4 Läufen"),
+            ("Laufzeit", "21,6 → 11,5 s", "100 Realisierungen mit Anzeige, Median aus je 4 Läufen"),
             ("Aufwand", "1 Zeile löschen", "Der Code wird kürzer."),
             ("Setzt voraus", "nichts", "geht für sich allein"),
         ],
@@ -218,14 +226,14 @@ die Pause zu streichen.</p>""",
         heute_code=[("R/basic.R", 490, 494)],
     ),
     dict(
-        id="renten", schritt="simulieren", rang=15,
+        id="renten", schritt="simulieren", rang=13,
         titel='Neue Renten nur bis zum Ende des Tails suchen',
         ort='Großschäden simulieren, in <code>sicr()</code>',
         kurz='1.1.1 sucht in allen 250 künftigen Jahren nach neuen Renten. Nach <code>end_of_tail</code> kann es keine mehr geben.',
-        bedeutung='Ergebnisse bleiben gleich. @TRENTEN@',
+        bedeutung='Ergebnisse bleiben gleich. Die Suche nach neuen Renten dauert im Beispiel nur noch ein Sechstel der Zeit.',
         werte=[
             ('Ergebnisse', 'unverändert', 'bitgleich mit 1.1.1'),
-            ('Laufzeit', '@ZRENTEN@', '100 Realisierungen ohne Anzeige, Median aus je @N@ Läufen'),
+            ('Laufzeit', 'einzeln kaum messbar', 'alle <a href="#alle">fünf kleinen</a> zusammen: 11,0 → 9,2 s'),
             ('Aufwand', '2 Zeilen', 'eine geändert, eine gelöscht, ein Kommentar'),
             ("Setzt voraus", "nichts", "geht für sich allein"),
         ],
@@ -246,14 +254,14 @@ in einem Aufruf abgewickelt statt einzeln in einer Schleife.</p>""",
         heute_code=[('R/sicr.R', 684, 700)],
     ),
     dict(
-        id="summen", schritt="simulieren", rang=12,
+        id="summen", schritt="simulieren", rang=14,
         titel='Nur die Matrizen aufsummieren, die ausgegeben werden',
         ort='Großschäden simulieren, in <code>sicr()</code>',
         kurz='Nach jeder Realisierung werden zwölf Matrizen aufsummiert. Ohne <code>detailed_export</code> werden davon acht am Ende verworfen.',
-        bedeutung='Ergebnisse bleiben gleich. @TSUMMEN@',
+        bedeutung='Ergebnisse bleiben gleich. Es wird je Realisierung deutlich weniger Speicher angelegt.',
         werte=[
             ('Ergebnisse', 'unverändert', 'bitgleich mit 1.1.1'),
-            ('Laufzeit', '@ZSUMMEN@', '100 Realisierungen ohne Anzeige, Median aus je @N@ Läufen'),
+            ('Laufzeit', 'einzeln kaum messbar', 'alle <a href="#alle">fünf kleinen</a> zusammen: 11,0 → 9,2 s'),
             ('Aufwand', '7 Zeilen dazu, 1 weg', 'mit Kommentar'),
             ("Setzt voraus", "nichts", "geht für sich allein"),
         ],
@@ -281,7 +289,7 @@ mehr, ist aber ein Umbau der ganzen Schleife.</p>""",
         bedeutung="Ergebnisse bleiben gleich. Im Beispielbestand fällt gut ein Zehntel der Rechenzeit weg.",
         werte=[
             ("Ergebnisse", "unverändert", "bitgleich mit 1.1.1"),
-            ("Laufzeit", "14,8 → 13,1 s", "100 Realisierungen ohne Anzeige, Median aus je 12 Läufen"),
+            ("Laufzeit", "11,1 → 9,6 s", "100 Realisierungen ohne Anzeige, Median aus je 6 Läufen"),
             ("Aufwand", "19 Zeilen dazu, 6 weg", "<code>xl_cashflow()</code> selbst bleibt, wie es ist."),
             ("Setzt voraus", "nichts", "geht für sich allein"),
         ],
@@ -306,18 +314,18 @@ wird jeder Schaden gerechnet wie bisher.</p>""",
 erreichen. Die letzte Zeile muss <code>TRUE</code> ergeben.</p>""",
         heute="""<p>In aktuar3 steht dieselbe Idee in <code>.xl_rows()</code>. Die Abschätzung ist dort etwas schärfer, weil sie auch die
 Quote berücksichtigt. Außerdem wird der Teil der Rechnung, der nur von der Historie abhängt, einmal vor der Schleife vorbereitet statt in
-jeder Realisierung. Das ist deutlich mehr Umbau und wird ein eigener Abschnitt.</p>""",
+jeder Realisierung. Das ist deutlich mehr Umbau.</p>""",
         heute_code=[("R/reinsurance.R", 409, 421)],
     ),
     dict(
-        id="cum2inc", schritt="simulieren", rang=14,
-        titel='cum2inc() ohne dreifaches Transponieren',
+        id="cum2inc", schritt="simulieren", rang=15,
+        titel='cum2inc() ohne Transponieren',
         ort='Hilfsfunktion, benutzt von <code>xl_cashflow()</code>',
         kurz='Aus kumulierten Werten werden Jahreswerte. Dafür genügt es, die Spalten voneinander abzuziehen.',
-        bedeutung='Ergebnisse bleiben gleich. @TCUM@',
+        bedeutung='Ergebnisse bleiben gleich. Der Gewinn an Zeit ist klein, die Zeile wird aber einfacher.',
         werte=[
             ('Ergebnisse', 'unverändert', 'bitgleich mit 1.1.1'),
-            ('Laufzeit', '@ZCUM@', '100 Realisierungen ohne Anzeige, Median aus je @N@ Läufen'),
+            ('Laufzeit', 'einzeln kaum messbar', 'alle <a href="#alle">fünf kleinen</a> zusammen: 11,0 → 9,2 s'),
             ('Aufwand', '1 Zeile', ''),
             ("Setzt voraus", "nichts", "geht für sich allein"),
         ],
@@ -335,14 +343,14 @@ dieselbe Subtraktion gerechnet.</p>""",
         heute_code=[('R/basic.R', 442, 450)],
     ),
     dict(
-        id="ibnrzahlung", schritt="simulieren", rang=16,
+        id="ibnrzahlung", schritt="simulieren", rang=17,
         titel='Die Zahlungen der IBNR-Schäden als Matrix kopieren',
         ort='Großschäden simulieren, <code>sample_ibnr()</code>',
         kurz='Für jeden Spätschaden wird ein früherer Schaden kopiert und verschoben. Das geht ohne <code>Vectorize()</code>.',
-        bedeutung='Ergebnisse bleiben gleich. @TIBNRZ@',
+        bedeutung='Ergebnisse bleiben gleich. Der Gewinn an Zeit ist klein, der Code wird aber kürzer.',
         werte=[
             ('Ergebnisse', 'unverändert', 'bitgleich mit 1.1.1'),
-            ('Laufzeit', '@ZIBNRZ@', '100 Realisierungen ohne Anzeige, Median aus je @N@ Läufen'),
+            ('Laufzeit', 'einzeln kaum messbar', 'alle <a href="#alle">fünf kleinen</a> zusammen: 11,0 → 9,2 s'),
             ('Aufwand', '8 Zeilen dazu, 15 weg', 'Der Code wird kürzer.'),
             ("Setzt voraus", "nichts", "geht für sich allein"),
         ],
@@ -362,14 +370,14 @@ fällt beides weg.</p>""",
         heute_code=[('R/sicr.R', 981, 998)],
     ),
     dict(
-        id="ibnrxl", schritt="simulieren", rang=13,
+        id="ibnrxl", schritt="simulieren", rang=16,
         titel='Die XL-Indizes der IBNR-Schäden einmal berechnen',
         ort='Großschäden simulieren, <code>sample_ibnr()</code>',
         kurz='Für die bekannten Schäden werden die Indizes einmal vor der Schleife berechnet, für die IBNR-Schäden in jeder Realisierung neu.',
-        bedeutung='Ergebnisse bleiben gleich. @TIBNRX@',
+        bedeutung='Ergebnisse bleiben gleich. Die Indizes werden einmal statt in jeder Realisierung berechnet.',
         werte=[
             ('Ergebnisse', 'unverändert', 'bitgleich mit 1.1.1'),
-            ('Laufzeit', '@ZIBNRX@', '100 Realisierungen ohne Anzeige, Median aus je @N@ Läufen'),
+            ('Laufzeit', 'einzeln kaum messbar', 'alle <a href="#alle">fünf kleinen</a> zusammen: 11,0 → 9,2 s'),
             ('Aufwand', '12 Zeilen dazu, 1 geändert', ''),
             ("Setzt voraus", "nichts", "geht für sich allein"),
         ],
@@ -485,11 +493,11 @@ auch ohne Rückversicherung. Die Quote ist dann leer, und die vorbereitete Matri
         id="excel", schritt="excel", rang=10,
         titel='Lange Ketten beim Excel-Export',
         ort='Ausgabe nach Excel, <code>add_sicr_worksheet()</code>',
-        kurz='@XK@',
-        bedeutung='@XBED@',
+        kurz='Werden viele Blätter mit <code>%&gt;%</code> aneinandergehängt, wird der Export nicht mehr fertig.',
+        bedeutung='Verändert keine Zahl. Lange Ketten wie die in der Vignette laufen damit überhaupt erst durch.',
         werte=[
             ('Ergebnisse', 'unverändert', 'dieselben Tabellenblätter'),
-            ('Laufzeit', '@XL1@', '@XL2@'),
+            ('Laufzeit', 'über 110 → 0,7 s', 'Mappe mit vier Blättern; in 1.1.1 nach 110 s abgebrochen'),
             ('Aufwand', '6 Zeilen dazu', 'dieselbe Zeile in zwei Funktionen'),
             ("Setzt voraus", "nichts", "geht für sich allein"),
         ],
@@ -501,11 +509,11 @@ und gibt sie an den nächsten Schritt weiter.</p>""",
         ],
         warum="""<p>R wertet Argumente erst aus, wenn sie gebraucht werden, und <code>%&gt;%</code> gibt sie genauso weiter. Die Mappe wird in
 <code>add_sicr_worksheet()</code> erst tief in der eigenen langen Kette zum ersten Mal gebraucht. Dann beginnt die Auswertung des
-vorigen Blatts, darin die des vorvorigen, und so weiter. @XW@</p>
+vorigen Blatts, darin die des vorvorigen, und so weiter. Ab vier Blättern wird die Verschachtelung so tief, dass R an seine Grenze stößt. Dann wird auf jeder Ebene neu angesetzt, und der Export kommt nicht mehr zum Ende. Geprüft wurde das mit openxlsx2 1.32, mit älteren Fassungen kann es anders sein.</p>
 <p><code>force(workbook)</code> wertet die Mappe gleich am Anfang aus. Danach liegt immer nur ein Schritt offen.</p>""",
         urteil='übernehmen',
-        empfehlung="""<p>Die Vignette lässt sich damit in einem Stück ausführen.</p>""",
-        pruefen_text="""@XP@""",
+        empfehlung="""<p>Die Kette aus der Vignette mit ihren 32 Blättern läuft damit in rund 8 Sekunden in einem Stück durch. Ohne die Änderung hilft es, die Mappe nach jedem Blatt einer Variablen zuzuweisen.</p>""",
+        pruefen_text="""<p>Das Skript baut Mappen mit einem bis vier Blättern und zeigt jeweils die Zeit. In 1.1.1 erscheinen drei Zeiten, die vierte Mappe muss abgebrochen werden. Mit der Änderung erscheinen alle vier, jede um eine Sekunde oder darunter.</p>""",
         heute="""<p>In aktuar3 steht dieselbe Zeile in beiden Funktionen.</p>""",
         heute_code=[('R/Excel_Output.R', 34, 37)],
     ),
