@@ -152,7 +152,7 @@ def kopf(b, nr):
     werte = "".join(f'<div><dt>{k}</dt><dd><b>{x}</b>{t}</dd></div>' for k, x, t in felder)
     return f'''<article class="b" id="{b["id"]}" data-id="{b["id"]}" data-titel="{E(b["titel"])}">
 <header><p class="ort">{SCHRITTE[b["schritt"]]} · {b["ort"]}</p><h3 class="titel">{nr}. {b["titel"]}</h3><p class="kurz">{b["kurz"]}</p>
-<p class="fazit"><b>Lohnt sich das?</b> {fazit}</p></header>
+{f'<p class="fazit"><b>Lohnt sich das?</b> {fazit}</p>' if fazit else ""}</header>
 <dl class="werte">{werte}</dl>'''
 
 
@@ -166,9 +166,7 @@ def wahl(b):
 def baustein(b, nr):
     """Links der Text, rechts der Code. Größere Neuerungen haben keinen Patch für 1.1.1, dort steht rechts der heutige Code."""
     heute_teil = b["heute"] + "".join(heute(*h) for h in b["heute_code"])
-    text = f'''<div class="text"><h4>Worum es geht</h4>{b["methode"]}
-<h4>{"Was sich ändert und warum" if b.get("patch", True) else "Wie es funktioniert"}</h4>{b["warum"]}
-<h4>Gut zu wissen</h4>{b["hinweis"]}
+    text = f'''<div class="text"><h4>{"Ursache und Lösung" if b.get("patch", True) else "So funktioniert es"}</h4>{b["warum"]}
 {wahl(b)}</div>'''
     if not b.get("patch", True):
         return kopf(b, nr) + f'<div class="spalten">{text}<div class="quelle"><h4>So sieht es in aktuar3 aus</h4>{heute_teil}</div></div></article>'
@@ -179,8 +177,8 @@ def baustein(b, nr):
     return kopf(b, nr) + f'''<div class="spalten">{text}<div class="quelle"><h4>Der Code</h4>{teile}
 <details><summary>Selbst ausprobieren</summary>{b["pruefen_text"]}<pre class="r">{E(pruefen)}</pre></details>
 <details><summary>So sieht es in aktuar3 aus</summary>{heute_teil}</details>
-<details><summary>Fertiger Patch</summary><p>Wer nichts abtippen möchte, kann die <a download="{b["id"]}.patch" href="data:text/plain;charset=utf-8,{E(urllib.parse.quote(patch))}">Patchdatei herunterladen</a>
-und im Quellordner von sicr 1.1.1 mit <code>git apply {b["id"]}.patch</code> einspielen.{ENG.get(b["id"], "")}</p><pre>{E(patch)}</pre></details>
+<details><summary>Fertiger Patch</summary><p><a download="{b["id"]}.patch" href="data:text/plain;charset=utf-8,{E(urllib.parse.quote(patch))}">Patchdatei herunterladen</a>
+und im Quellordner von sicr 1.1.1 einspielen: <code>git apply {b["id"]}.patch</code>.{ENG.get(b["id"], "")}</p><pre>{E(patch)}</pre></details>
 </div></div></article>'''
 
 
@@ -190,16 +188,16 @@ def main(ziel):
         sys.exit("GRUPPEN, WERT und BAUSTEINE passen nicht zusammen")
     nr = {i: k for k, i in enumerate(ids, 1)}
     nav = "".join(f'<h2><a href="#{g}">{titel}</a></h2><ul>' + "".join(
-        f'<li><a href="#{i}">{B[i]["titel"]}<small>{WERT[i][1]}</small></a></li>' for i in teile) + "</ul>" for g, titel, _, _, _, teile in GRUPPEN)
+        f'<li><a href="#{i}">{B[i]["titel"]}</a></li>' for i in teile) + "</ul>" for g, titel, _, _, _, teile in GRUPPEN)
     pakete = "".join(f'<tr><td><a href="#{g}">{titel}</a></td><td>{nutzen}</td><td>{aufwand}</td></tr>' for g, titel, _, nutzen, aufwand, _ in GRUPPEN)
     lang = max(x for _, x in BALKEN)
-    balken = "".join(f'<div><dt>{n}</dt><dd><i style="width:{max(100 * x / lang, .6):.1f}%"></i><b>{x:.1f} s</b></dd></div>'.replace(f"{x:.1f} s", f"{x:.1f} s".replace(".", ","))
+    balken = "".join(f'<div><dt>{n}</dt><dd><i style="width:{100 * x / lang:.1f}%"></i><b>{str(x).replace(".", ",")} s{f" (−{100 - 100 * x / lang:.0f} %)" if x < lang else ""}</b></dd></div>'
                      for n, x in BALKEN)
     inhalt = "".join(
-        f'<section class="gruppe" id="{g}"><h2>{titel}</h2><p class="kurz">{text}</p><table class="rang"><tr><th></th><th>Änderung</th><th>Nutzen</th><th>Aufwand</th>'
-        "<th>Was es bringt</th></tr>" + "".join(
+        f'<section class="gruppe" id="{g}"><h2>{titel}</h2>{f'<p class="kurz">{text}</p>' if text else ""}<table class="rang"><tr><th></th><th>Änderung</th><th>Nutzen</th><th>Aufwand</th>'
+        "<th></th></tr>" + "".join(
             f'<tr><td>{nr[i]}</td><td><a href="#{i}">{B[i]["titel"]}</a></td><td>{stufe(WERT[i][0], STUFEN_NUTZEN, "nutzen")}</td>'
-            f'<td>{stufe(WERT[i][2], STUFEN_AUFWAND, "aufwand")}</td><td>{B[i]["bedeutung"]}</td></tr>' for i in teile)
+            f'<td>{stufe(WERT[i][2], STUFEN_AUFWAND, "aufwand")}</td><td>{WERT[i][1]}</td></tr>' for i in teile)
         + "</table></section>\n" + "\n".join(baustein(B[i], nr[i]) for i in teile) for g, titel, text, _, _, teile in GRUPPEN)
     out = open(os.path.join(HERE, "seite.html")).read()
     for k, v in {"%%NAV%%": nav, "%%PAKETE%%": pakete, "%%BALKEN%%": balken, "%%INHALT%%": inhalt,
