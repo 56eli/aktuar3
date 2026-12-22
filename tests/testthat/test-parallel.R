@@ -193,7 +193,7 @@ test_that("free memory in a control group includes file cache and allowed swap",
       dir <- tempfile()
       dir.create(dir)
       files <- list(...)
-      for (name in names(files)) {writeLines(format(files[[name]], scientific = FALSE), file.path(dir, name))}
+      for (name in names(files)) {writeLines(as.character(files[[name]]), file.path(dir, name))}
       dir
    }
    stat <- c(paste("inactive_file", 100 * mb), paste("active_file", 500 * mb))

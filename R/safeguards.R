@@ -130,8 +130,8 @@
    workers <- min(cores, available)
    reason <- if (workers < cores) paste(available, if (available == 1L) "core" else "cores", "available")
 
-   # workers must save more time than their start costs
-   start_seconds <- if (type == "FORK") 0.5 else 3
+   # workers must save more time than their start costs (measured like the times above, with 2 workers)
+   start_seconds <- if (type == "FORK") 0.3 else 3
    if (workers > 1L && .estimated_seconds(prepared, n) * (1 - 1 / workers) < start_seconds) {return(1L)}
 
    if (workers > 1L) {
