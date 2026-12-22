@@ -5,3 +5,5 @@ inst/doc
 /Meta/
 /doc/
 tests/testthat/testthat-problems.rds
+.Rhistory
+Thumbs.db
