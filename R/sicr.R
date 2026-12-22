@@ -718,7 +718,6 @@ sicr <- function(n,
    active_cols <- seq_len(130L)
 
    # ----- objects to save sums over realisations -----
-   sums <- list()
    if (!series) {
       zeros <- function(rows, columns) matrix(0, nrow = rows, ncol = columns)
       claim_sum <- zeros(claims_count, used_columns)

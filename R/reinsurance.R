@@ -426,7 +426,8 @@ generate_xl_indices_per_claim <- function(claims_list,
 # them; the block ends with the last year with a payment, after which the xl share is 0.
 .xl_future <- function(payments, xl_state, xl_indices_future, rows) {
    if (length(rows) == 0L) {return(list(rows = rows, block = matrix(0, nrow = 0, ncol = 0)))}
-   last_column <- (max(which(payments != 0)) - 1L) %/% length(rows) + 1L
+   # (a claim payment and an annuity can cancel each other, then no payment is left)
+   last_column <- (max(which(payments != 0), 1L) - 1L) %/% length(rows) + 1L
    used <- seq_len(last_column)
    payments <- payments[, used, drop = FALSE]
 

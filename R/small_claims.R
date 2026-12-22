@@ -479,6 +479,10 @@ compute_small_claims <- function(first_orig_year,
    empty_total <- cbind(empty_triangle, empty_prediction)
 
    # check data
+   if (is.null(large_claims_results) || is.null(special_claims_results)) {
+      stop("large_claims_results and special_claims_results are needed. Without special claims, use the result of
+              compute_special_claims() with an empty dataframe special_claims.")
+   }
    if (any(!is.null(active_annuities),
            !is.null(pool_of_annuities))) {
       if (any(is.null(mortality), is.null(age_shift))) {

@@ -1,3 +1,14 @@
+# sicr 1.1.1.3006 (aktuar3)
+
+Gleiche Zufallszahlen und Ergebnisse wie 1.1.1.3005; Summen über mehrere Schichten können in der letzten Stelle abweichen
+(relativ höchstens 3e-14).
+
+* `sicr()` braucht auf einem Kern rund 47 % weniger CPU-Zeit, `sicr_series()` rund 53 % (voller Beispieldatensatz,
+  n = 300 und 50). Die Simulation verfolgt nur noch offene Schäden und schreibt nur Zellen, die nicht 0 sind.
+* Weniger Speicher bei n = 300: `sicr()` 183 statt 261 MB, `sicr_series()` mit 4 Kernen rund 480 statt 780 MB.
+* `compute_small_claims()` nennt fehlende Ergebnisse der Groß- oder Sonderschäden beim Namen.
+* Pools mit ungültiger `Exit_reserve_class` oder unpassender Anzahl brechen mit einer klaren Meldung ab.
+
 # sicr 1.1.1.3005 (aktuar3)
 
 Gleiche Ergebnisse wie 1.1.1.3004.

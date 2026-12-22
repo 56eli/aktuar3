@@ -166,10 +166,12 @@ sicr_series <- function(n,
    } else 1L
 
    # every realisation writes only the cells that are not 0
-   result <- array(0, dim = c(rows, 250, n),
-                   dimnames = list(.sicr_row_names(prepared)[seq_len(rows)],
-                                   (last_orig_year + 1):(last_orig_year + 250),
-                                   seed:(seed + n - 1)))
+   empty_result <- function() {
+      array(0, dim = c(rows, 250, n),
+            dimnames = list(.sicr_row_names(prepared)[seq_len(rows)],
+                            (last_orig_year + 1):(last_orig_year + 250),
+                            seed:(seed + n - 1)))
+   }
    keep_realisation <- function(realisation, cells, values) {
       result[(realisation - 1) * rows * 250 + cells] <<- values
    }
@@ -185,6 +187,8 @@ sicr_series <- function(n,
                                 drop_ibnr_claims = drop_ibnr_claims,
                                 needs_detailed_export = needs_detailed_export,
                                 rng_kind = RNGkind())
+      # not before the workers are done, its memory would come on top of theirs
+      result <- empty_result()
       for (i in seq_along(parts)) {
          for (k in seq_along(parts[[i]]$cells)) {
             keep_realisation(ranges[[i]][1] + k - 1, parts[[i]]$cells[[k]], parts[[i]]$values[[k]])
@@ -194,6 +198,7 @@ sicr_series <- function(n,
       assign(".Random.seed", parts[[length(parts)]]$random_seed, envir = globalenv())
       if (progress) {cat(" done\n")}
    } else {
+      result <- empty_result()
       # The per-realisation work runs inside one .sicr_simulate() call so its buffers are reused.
       # This hook keeps the setup warning replay and progress line in the same order and text.
       start_time <- Sys.time() # set start time to predict remaining time
@@ -228,21 +233,21 @@ sicr_series <- function(n,
       }
 
       .sicr_simulate(prepared = prepared,
-                               n = n,
-                               seed = seed,
-                               progress = FALSE,
-                               summary = FALSE,
-                               detailed_export = needs_detailed_export,
-                               # IBNR rows are dropped below; skip simulating them
-                               # except in the last realisation, whose draws leave
-                               # .Random.seed where 1.1.1 leaves it (every
-                               # realisation reseeds, so only the last one counts).
-                               series = TRUE,
-                               drop_ibnr_claims = isTRUE(drop_ibnr_claims),
-                               # only the requested layers are summed
-                               series_layers = columns,
-                               before_realisation = before_realisation,
-                               keep_realisation = keep_realisation)
+                     n = n,
+                     seed = seed,
+                     progress = FALSE,
+                     summary = FALSE,
+                     detailed_export = needs_detailed_export,
+                     # IBNR rows are dropped below; skip simulating them
+                     # except in the last realisation, whose draws leave
+                     # .Random.seed where 1.1.1 leaves it (every
+                     # realisation reseeds, so only the last one counts).
+                     series = TRUE,
+                     drop_ibnr_claims = isTRUE(drop_ibnr_claims),
+                     # only the requested layers are summed
+                     series_layers = columns,
+                     before_realisation = before_realisation,
+                     keep_realisation = keep_realisation)
    }
 
    # attach attributes for latter usage
@@ -279,16 +284,16 @@ sicr_series <- function(n,
       values[[realisation]] <<- x
    }
    .sicr_simulate(prepared = prepared,
-                           n = count,
-                           seed = seed + range[1] - 1,
-                           progress = FALSE,
-                           summary = FALSE,
-                           detailed_export = needs_detailed_export,
-                           series = TRUE,
-                           drop_ibnr_claims = isTRUE(drop_ibnr_claims),
-                           series_layers = columns,
-                           before_realisation = before_realisation,
-                           keep_realisation = keep_realisation)
+                  n = count,
+                  seed = seed + range[1] - 1,
+                  progress = FALSE,
+                  summary = FALSE,
+                  detailed_export = needs_detailed_export,
+                  series = TRUE,
+                  drop_ibnr_claims = isTRUE(drop_ibnr_claims),
+                  series_layers = columns,
+                  before_realisation = before_realisation,
+                  keep_realisation = keep_realisation)
    list(cells = cells, values = values,
         random_seed = get(".Random.seed", envir = globalenv()))
 }

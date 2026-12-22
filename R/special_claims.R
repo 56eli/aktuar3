@@ -280,8 +280,7 @@ compute_special_claims <- function(special_claims,
 
    # prepare claim-independent annuity and XL-index objects once
    special_claim_rows <- match(claims_list_special_claims$Claim_id, special_claims$Claim_id)
-   rolled_out_annuities_all <- NULL
-   if (with_annuities && NROW(active_annuities_special_claims) > 0) {
+   if (with_annuities) {
       annuity_payments_all <- generate_annuity_payments(annuities = active_annuities_special_claims,
                                                         last_orig_year = last_orig_year)
       annuity_probs_all <- generate_annuity_probabilities(annuities = active_annuities_special_claims,
@@ -309,7 +308,7 @@ compute_special_claims <- function(special_claims,
    #     5. add both cashflows and bind with sum of history of the claim to apply reinsurance
    #     6. add reinsurance cashflow to according row in special_ceded_xl_payments
 
-   for (current_row in 1:NROW(claims_list_special_claims)) {
+   for (current_row in seq_len(NROW(claims_list_special_claims))) {
       claim_id <- claims_list_special_claims$Claim_id[current_row]
       origin_year <- claims_list_special_claims$Origin_year[current_row]
       cl_reserve <- claims_list_special_claims$Cl_reserve[current_row]
@@ -329,28 +328,9 @@ compute_special_claims <- function(special_claims,
       # 3. roll out annuities of this claim
       if (with_annuities) {
          # identify annuities belonging to this claim
-         relevant_logical <- active_annuities_special_claims$Claim_id == claim_id
-         if (anyNA(relevant_logical)) {
-            relevant_annuities <- active_annuities_special_claims[relevant_logical, ]
-            if (NROW(relevant_annuities) > 0) {
-               rolled_out_annuities <- colSums(roll_out_annuity(payments = generate_annuity_payments(annuities = relevant_annuities,
-                                                                                                     last_orig_year = last_orig_year),
-                                                                probs = generate_annuity_probabilities(annuities = relevant_annuities,
-                                                                                                       age_shift = age_shift,
-                                                                                                       mortality = mortality),
-                                                                stop.at = "end_of_probs"))
-            } else {
-               rolled_out_annuities <- NULL
-            }
-         } else {
-            relevant_rows <- which(relevant_logical)
-            if (length(relevant_rows) > 0) {
-               rolled_out_annuities <- colSums(rolled_out_annuities_all[relevant_rows, , drop = FALSE])
-            } else {
-               rolled_out_annuities <- NULL
-            }
-         }
-         if (!is.null(rolled_out_annuities)) {
+         relevant_rows <- which(active_annuities_special_claims$Claim_id == claim_id)
+         if (length(relevant_rows) > 0) {
+            rolled_out_annuities <- colSums(rolled_out_annuities_all[relevant_rows, , drop = FALSE])
             # 4. Add to annuities_prediction
             annuities_prediction[as.character(origin_year), 1:130] <-
                annuities_prediction[as.character(origin_year), 1:130] + rolled_out_annuities

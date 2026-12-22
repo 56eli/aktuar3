@@ -514,3 +514,10 @@ test_that("the xl share of every claim matches a row-by-row calculation", {
       }
    }
 })
+
+test_that("xl share is 0 if claim payments and annuities cancel each other", {
+   state <- list(cum_gross_end = 500, cum_indexed_end = 500, priority = 100, limit = 1000,
+                 quota_factor = 1, y_history_end = 400)
+   xl <- .xl_future(matrix(0, 1, 3), state, matrix(1, 1, 3), 1L)
+   expect_true(all(xl$block == 0))
+})
