@@ -34,25 +34,28 @@ Das Paket heißt wie das Original `sicr` und ersetzt es beim Installieren. Welch
 Alle Punkte einzeln in [`NEWS.md`](NEWS.md), die Änderungen je Funktion in der
 [Funktionskarte](https://56eli.github.io/aktuar3/).
 
+Wer sicr 1.1.1 selbst weiterpflegt und einzelne Änderungen übernehmen möchte, findet auf der
+[Lernseite](https://56eli.github.io/aktuar3/studie/) achtzehn davon einzeln erklärt.
+
 ## Geschwindigkeit
 
 `sicr()` auf dem vollen Beispieldatensatz, Seed 12345, `summary = TRUE`, auf br1 (aarch64 Neoverse-N1, 2 Kerne),
 ein R-Prozess je Lauf mit Aufwärmlauf (n = 2), Wanduhrzeit:
 
-| Simulationen | sicr 1.1.1 | aktuar3 nach PR #15 | aktuar3 nach PR #69 (aktuell) | aktuar4 (C++) |
-|---:|---:|---:|---:|---:|
-| 1 | 0,56 s | 0,30 s | 0,13 s | 0,25 s |
-| 10 | 1,9 s | 0,78 s | 0,19 s | 0,29 s |
-| 100 | 20 s | 5,0 s | 0,92 s | 0,60 s |
-| 1.000 | 2 Min. 53 s | 47 s | 7,2 s | 3,8 s |
-| 10.000 | 28 Min. 30 s | 7 Min. 55 s | 1 Min. 11 s | 37 s |
+| Simulationen | sicr 1.1.1 | aktuar3 heute | Faktor |
+|---:|---:|---:|---:|
+| 1 | 0,56 s | 0,13 s | 4 |
+| 10 | 1,9 s | 0,19 s | 10 |
+| 100 | 20 s | 0,92 s | 22 |
+| 1.000 | 2 Min. 53 s | 7,2 s | 24 |
+| 10.000 | 28 Min. 30 s | 1 Min. 11 s | 24 |
 
-Die drei rechten Spalten stammen aus einer Sitzung am 22.12.2026 (10:38 bis 11:11 UTC), die Stände abwechselnd,
-Median aus 7 Läufen (1 bis 100 Simulationen) und aus 2 Läufen (1.000 und 10.000). Rohdaten:
-[`readme-br1-2026-12-22-pr69.txt`](benchmarks/speed/readme-br1-2026-12-22-pr69.txt). Die Spalte
-sicr 1.1.1 ist nicht neu gemessen: 1.000 und 10.000 am 18.12.2026 in aktuar4, 1 bis 100 am 19.12.2026
-([`readme-small-n.txt`](benchmarks/speed/readme-small-n.txt), dort mehrere Läufe in einem Prozess).
-Bei 10.000 Simulationen ist aktuar3 damit etwa 24-mal so schnell wie sicr 1.1.1.
+aktuar3 wurde am 22.12.2026 mit dem Stand nach PR #69 gemessen, Median aus 7 Läufen (1 bis 100 Simulationen) und aus 2
+Läufen (1.000 und 10.000): [`readme-br1-2026-12-22-pr69.txt`](benchmarks/speed/readme-br1-2026-12-22-pr69.txt). Die Spalte
+sicr 1.1.1 stammt aus früheren Sitzungen auf demselben Rechner: 1.000 und 10.000 vom 18.12.2026, 1 bis 100 vom 19.12.2026
+([`readme-small-n.txt`](benchmarks/speed/readme-small-n.txt), dort mehrere Läufe in einem Prozess). Die Auslastung von br1
+schwankt zwischen den Sitzungen, die Faktoren sind deshalb gerundet. Zeiten früherer Zwischenstände liegen als Rohdaten in
+[`benchmarks/speed`](benchmarks/speed).
 
 ### Mit mehreren Kernen
 
@@ -79,32 +82,6 @@ Läufen (1 bis 100 Simulationen), 3 (1.000) und 2 (10.000):
 
 Wer nur Erwartungswerte braucht, kommt mit `exact = TRUE` mit weit weniger Simulationen aus, siehe
 [Crashkurs: exakter Modus](#crashkurs-exakter-modus).
-
-### Meilensteine
-
-Jede Zeile ist der Stand nach dem genannten PR. Die absoluten Zeiten schwanken mit der Auslastung von br1 um einige
-Prozent, deshalb hat jede Sitzung auch den Stand nach PR #15 gemessen; die Zahl in Klammern ist der Faktor gegenüber
-PR #15 in derselben Sitzung (größer als 1 = schneller).
-
-| Stand | Sitzung | 1 | 10 | 100 | 1.000 | 10.000 |
-|---|---|---:|---:|---:|---:|---:|
-| sicr 1.1.1 | 18./19.12. | 0,56 s (0,42) | 1,9 s (0,40) | 20 s (0,30) | 2 Min. 53 s (0,31) | 28 Min. 30 s (0,28) |
-| nach PR #15 ([`f5a48ed`](https://github.com/56eli/aktuar3/commit/f5a48ed)) | 18./19.12. | 0,24 s (1) | 0,76 s (1) | 5,9 s (1) | 53 s (1) | 8 Min. 5 s (1) |
-| nach PR #23 ([`8375cdf`](https://github.com/56eli/aktuar3/commit/8375cdf)) | 19.12. | 0,27 s (0,87) | 0,49 s (1,54) | 4,1 s (1,46) | 31 s (1,63) | 4 Min. 44 s (1,73) |
-| nach PR #31 ([`f628890`](https://github.com/56eli/aktuar3/commit/f628890)) | 20.12. | 0,29 s (0,98) | 0,51 s (1,44) | 2,9 s (1,69) | 24 s (1,92) | 3 Min. 56 s (1,96) |
-| nach PR #37/#38 ([`e23a012`](https://github.com/56eli/aktuar3/commit/e23a012)) | 20.12. | 0,22 s (1,38) | 0,49 s (1,52) | 2,7 s (1,85) | 22 s (2,11) | 3 Min. 30 s (2,19) |
-| nach PR #53 ([`82c1bf3`](https://github.com/56eli/aktuar3/commit/82c1bf3)) | 21.12. | 0,22 s (1,30) | 0,45 s (1,65) | 1,9 s (2,59) | 18 s (2,65) | 2 Min. 54 s (2,69) |
-| nach PR #69 ([`905354b`](https://github.com/56eli/aktuar3/commit/905354b)) | 22.12. | 0,13 s (2,31) | 0,19 s (4,15) | 0,92 s (5,40) | 7,2 s (6,58) | 1 Min. 11 s (6,70) |
-
-Rohdaten: PR #23 in [`readme-tables.txt`](benchmarks/speed/readme-tables.txt) (1.000 und 10.000, je ein
-Lauf) und [`readme-small-n.txt`](benchmarks/speed/readme-small-n.txt) (1 bis 100); PR #31 (gemessen an `89fb516`, gleicher R-Code) in
-[`readme-br1-2026-12-20.txt`](benchmarks/speed/readme-br1-2026-12-20.txt). Zwischen PR #31 und PR #37
-hat sich der R-Code nicht geändert. PR #37/#38 in
-[`readme-br1-2026-12-20-pr38.txt`](benchmarks/speed/readme-br1-2026-12-20-pr38.txt), PR #53 (Stand nach den
-PRs #46 bis #53) in [`readme-br1-2026-12-21-pr53.txt`](benchmarks/speed/readme-br1-2026-12-21-pr53.txt),
-PR #69 (Stand nach den PRs #55 bis #69, ein Kern, ohne `exact`) in
-[`readme-br1-2026-12-22-pr69.txt`](benchmarks/speed/readme-br1-2026-12-22-pr69.txt).
-Bei einer einzelnen Simulation liegen die Unterschiede bis PR #31 in der Streuung der Läufe.
 
 ## Crashkurs: exakter Modus
 
@@ -207,7 +184,8 @@ Fehler je Anfalljahr ist über die Jahre summiert und auf die Gesamtsumme bezoge
 | Datei | Inhalt |
 |---|---|
 | [`NEWS.md`](NEWS.md) | Versionen, behobene Fehler, strengere Eingaben |
-| [Funktionskarte](https://56eli.github.io/aktuar3/) | Jede Funktion in sicr 1.1.1, nach PR #15 und heute |
+| [Funktionskarte](https://56eli.github.io/aktuar3/) | Jede Funktion in sicr 1.1.1 und heute |
+| [Lernseite](https://56eli.github.io/aktuar3/studie/) | 18 Änderungen zum einzelnen Übernehmen in sicr 1.1.1, mit Code, Begründung und Prüfskript |
 | [`benchmarks/`](benchmarks/README.md) | Vergleich mit sicr 1.1.1, Tests für mehrere Kerne und `exact`, Rohdaten der Tabellen oben |
 | [`archive/`](archive/README.md) | Abgeschlossene Geschwindigkeitsrunden (Issues #1, #10, #18), Verlauf und C++-Notiz |
 

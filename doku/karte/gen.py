@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build the aktuar3 function map page from measured data.
 
-Inputs (this directory): fns.tsv (extract.R over the four versions), touch.json (functions each merged PR added,
+Inputs (this directory): fns.tsv (extract.R over both versions), touch.json (functions each merged PR added,
 changed or removed), prtitles.json, prnotes.json (German notes per PR; optional).
 Output: site/index.html, one self-contained page.
 """
@@ -9,14 +9,11 @@ import csv, json, html, os, sys, collections
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 P = lambda f: os.path.join(HERE, f)
-VERS = ["v111", "pr15", "pr58", "now"]
-VLABEL = {"v111": "sicr 1.1.1", "pr15": "aktuar3 nach PR #15", "pr58": "aktuar3 nach PR #58",
-          "now": "aktuar3 aktuell"}
-# by merge order: #44 was merged after #58
-PHASE = {"pr15": set(range(1, 16)), "pr58": set(range(16, 59)) - {44}, "now": set(range(59, 1000)) | {44}}
+VERS = ["v111", "now"]
+VLABEL = {"v111": "sicr 1.1.1", "now": "aktuar3 heute"}
 # commits whose R/ was extracted into fns.tsv; source links point at these exact lines
-SHA = {"v111": "84014856a61ba36bab255d11fbbf1dcc43a441ee", "pr15": "f5a48ed54f352647956ebc7e8694228c1de13ea5",
-       "pr58": "49421fbff5a28d5bec59a38c1eba812d82d1f57d", "now": "43b0e8da9924f5b460cb27b7145fd9904295cf65"}
+SHA = {"v111": "84014856a61ba36bab255d11fbbf1dcc43a441ee",
+       "now": "43b0e8da9924f5b460cb27b7145fd9904295cf65"}
 
 AREA = [  # lane, files (current file decides the lane)
     ("Hauptlauf sicr()", ["sicr.R"]),
@@ -35,8 +32,6 @@ LANE_OF = {f: a for a, fs in AREA for f in fs}
 
 # runtime at n = 10,000 for the version cards: README main table, as printed there
 SPEED_TXT = {"v111": ["0,56 s", "1,9 s", "20 s", "2:53 min", "28:30 min"],
-             "pr15": ["0,30 s", "0,78 s", "5,0 s", "47 s", "7:55 min"],
-             "pr58": ["0,22 s", "0,45 s", "1,9 s", "18 s", "2:54 min"],  # measured after PR #53
              "now": ["0,13 s", "0,19 s", "0,92 s", "7,2 s", "1:11 min"]}
 
 rows = list(csv.DictReader(open(P("fns.tsv")), delimiter="\t"))
@@ -50,21 +45,20 @@ titles = json.load(open(P("prtitles.json")))
 notes = json.load(open(P("prnotes.json"))) if os.path.exists(P("prnotes.json")) else {}
 
 
-def prs_for(fn, ver):
-    """PRs of the phase leading to `ver` that added or changed `fn`."""
+def prs_for(fn):
+    """PRs that added or changed `fn`."""
     out = []
     for k, t in touch.items():
         n = int(k.lstrip("#"))
-        if n in PHASE[ver] and (fn in t["neu"] or fn in t["geändert"]):
+        if fn in t["neu"] or fn in t["geändert"]:
             out.append(n)
     return sorted(out)
 
 
-def removed_by(fn, ver):
+def removed_by(fn):
     for k, t in touch.items():
-        n = int(k.lstrip("#"))
-        if n in PHASE[ver] and fn in t["entfernt"]:
-            return n
+        if fn in t["entfernt"]:
+            return int(k.lstrip("#"))
     return None
 
 
@@ -97,9 +91,8 @@ for v in VERS:
 
 def kind_of(prs):
     arts = [notes.get(str(p), {}).get("art") for p in prs]
-    if "fehler" in arts:
-        return "fehler"
-    arts = [a for a in arts if a]
+    # orange is for functions with a listed 1.1.1 bug, so "fehler" counts only if nothing else happened
+    arts = [a for a in arts if a and a != "fehler"] or [a for a in arts if a]
     return collections.Counter(arts).most_common(1)[0][0] if arts else "tempo"
 
 
@@ -126,7 +119,7 @@ def origin(fn, v, seen=()):
 
 for a, b in zip(VERS, VERS[1:]):
     for fn in F[b]:
-        prs = prs_for(fn, b)
+        prs = prs_for(fn)
         nodes[nid(b, fn)]["bugs"] = bugs_in(fn, prs)
         if fn in F[a]:
             same = F[a][fn]["md5"] == F[b][fn]["md5"]
@@ -138,7 +131,7 @@ for a, b in zip(VERS, VERS[1:]):
             nodes[nid(b, fn)]["neu"] = True
     for fn in F[a]:
         if fn not in F[b]:
-            pr = removed_by(fn, b)
+            pr = removed_by(fn)
             tgt = strip_variant(fn)
             if tgt != fn and tgt in F[b]:
                 edges.append((nid(a, fn), nid(b, tgt), "zusammen", [pr] if pr else []))
@@ -146,6 +139,8 @@ for a, b in zip(VERS, VERS[1:]):
                 edges.append((nid(a, fn), nid(b, "." + strip_variant(fn).lstrip(".")), "zusammen", [pr] if pr else []))
             else:
                 nodes[nid(a, fn)]["weg"] = pr
+            # a bug fixed before the function was removed is marked on the original
+            nodes[nid(a, fn)]["bugs"] = bugs_in(fn, prs_for(fn))
 
 # ---- components, lanes, collapse -------------------------------------------------------------------------------
 adj = collections.defaultdict(set)
@@ -186,8 +181,8 @@ for c in comps:
         lanes[ln]["comps"].append(c)
 
 # ---- layout + render, one collapsible block per lane ---------------------------------------------------------
-COLX = {"v111": 12, "pr15": 300, "pr58": 588, "now": 876}
-NW, NH, GAP, COMP_GAP = 244, 32, 8, 18
+COLX = {"v111": 12, "now": 560}
+NW, NH, GAP, COMP_GAP = 380, 32, 8, 18
 W = COLX["now"] + NW + 12
 E = html.escape
 COL = {"gleich": "#b8b8b8", "tempo": "#1f9d6b", "umbau": "#8a63d2", "neu": "#3367d6", "fehler": "#e08a00",
@@ -204,7 +199,7 @@ def bug_word(n):
     return f"{n} Fehler aus 1.1.1 behoben"
 
 
-def short(name, n=25):
+def short(name, n=42):
     """name() for a box, cut in the middle to n characters, because long names differ at the end"""
     return name + "()" if len(name) + 2 <= n else name[: n - 11] + "…" + name[-10:]
 
@@ -215,7 +210,7 @@ def aria(n):
 
 
 def stack(L):
-    """The lane as before -> after cards for screens too narrow for the four-column drawing."""
+    """The lane as before -> after cards for screens too narrow for the drawing."""
     kind = {}
     for s, d, k, _ in edges:
         kind.setdefault(d, k)
@@ -310,7 +305,7 @@ for li, (ln, L) in enumerate(lanes.items()):
     neu = sum(1 for i in ids if nodes[i].get("neu") and nodes[i]["ver"] != "v111")
     weg = sum(1 for i in ids if "weg" in nodes[i])
     hot = max((nodes[i] for i in sorted(ids) if nodes[i]["ver"] == "now"), key=lambda n: (n["cc"], n["fn"]), default=None)
-    chips = ([f'<span class="c ch">{ch} Änderungen</span>'] if ch else []) + ([f'<span class="c nw">{neu} neu</span>'] if neu else [])
+    chips = ([f'<span class="c ch">{ch} {"Änderung" if ch == 1 else "Änderungen"}</span>'] if ch else []) + ([f'<span class="c nw">{neu} neu</span>'] if neu else [])
     if weg:
         chips.append(f'<span class="c wg">{weg} entfernt</span>')
     if L["same"]:
@@ -324,7 +319,7 @@ detail = {}
 for i, n in nodes.items():
     inc = [(s, k, prs) for s, d, k, prs in edges if d == i]
     items = []
-    for s, k, prs in inc or ([(None, "neu", prs_for(n["fn"], n["ver"]))] if n.get("neu") else []):
+    for s, k, prs in inc or ([(None, "neu", prs_for(n["fn"]))] if n.get("neu") else []):
         for p in prs:
             nt = notes.get(str(p), {})
             items.append(dict(pr=p, art=nt.get("art", ""), titel=nt.get("titel") or titles.get(str(p), {}).get("t", ""),
@@ -341,7 +336,7 @@ for v in VERS:
     fs = F[v].values()
     stat[v] = dict(fns=len(F[v]), code=sum(r["loc"] for r in fs), cc=sum(r["cc"] for r in fs),
                    big=sum(1 for r in fs if r["cc"] > 20))
-FILE_LINES = {"v111": 8682, "pr15": 10962, "pr58": 9667, "now": 10065}  # wc -l R/*.R
+FILE_LINES = {"v111": 8682, "now": 10065}  # wc -l R/*.R
 
 bugs = [(int(k), b) for k in sorted(notes, key=int) for b in notes[k].get("fehler111", [])]
 for p, b in bugs:  # every listed bug must have its marker on the map
@@ -350,9 +345,9 @@ for p, b in bugs:  # every listed bug must have its marker on the map
             sys.exit(f"#{p}: no map marker for {f}(): {b['text']}")
 
 big = max(F["now"].values(), key=lambda r: (r["cc"], r["fn"]))
-o, m, c = stat["v111"], stat["pr15"], stat["now"]
+o, c = stat["v111"], stat["now"]
 price = (f'<b>Preis der Geschwindigkeit und der neuen Funktionen:</b> Der Code ist länger und verschachtelter als im Original. Komplexität {o["cc"]} → '
-         f'{c["cc"]} (am Ende von Phase 1: {m["cc"]}), Codezeilen +{100 * (c["code"] / o["code"] - 1):.0f} %. Allein '
+         f'{c["cc"]}, Codezeilen +{100 * (c["code"] / o["code"] - 1):.0f} %. Allein '
          f'<a href="#{E(big["fn"])}"><code>{E(big["fn"])}()</code></a> hat {big["cc"]} Punkte Komplexität auf {big["loc"]} Zeilen.')
 
 
