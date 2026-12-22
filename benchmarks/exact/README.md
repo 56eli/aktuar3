@@ -1,33 +1,36 @@
-# Exakte Erwartungswerte (Versuch, nicht Teil des Pakets)
+# Exakte Erwartungswerte: `sicr(exact = TRUE)`
 
-Ohne den XL-Anteil ist jede Schicht von `sicr()` linear in den Ziehungen. Ihr Erwartungswert, also das Ergebnis für
-n gegen unendlich, lässt sich ohne Zufallszahlen berechnen: Die Reserveklasse eines Schadens ist eine Markow-Kette über
-die Pools, Renten zählen mit ihrer Überlebenswahrscheinlichkeit, ein Spätschaden ist das Mittel der Schäden seines Pools.
-Nur der XL-Anteil hängt vom ganzen Verlauf ab und braucht die Simulation.
+Das Verfahren steht in `R/exact.R`. Diese Skripte prüfen es gegen die Simulation und messen den Gewinn.
 
 ```sh
-Rscript benchmarks/exact/check.R --lib=<lib>       # sicr() gegen die exakten Werte, 38 Portfolios, etwa 1,5 Minuten
-Rscript benchmarks/exact/precision.R --lib=<lib>   # wie viele Realisationen das spart, etwa 1 Minute
+Rscript benchmarks/exact/check.R --lib=<lib>       # exakte Werte gegen sicr(), 38 Portfolios, etwa 1,5 Minuten
+Rscript benchmarks/exact/precision.R --lib=<lib>   # Fehler mit und ohne exact, etwa 2 Minuten
 ```
 
 ## Ergebnis (2026-12-22 UTC, Cloud-VM, 4 Kerne, R 4.3.3)
 
-- Rechenzeit der exakten Werte für den vollen Beispieldatensatz: 0,13 s, unabhängig von n.
+- Rechenzeit der exakten Werte für den vollen Beispieldatensatz: 0,06 s, unabhängig von n.
 - `check.R`: 137 Schichten, n = 2.000: größte Abweichung 2,7 Standardfehler, Streuung der z-Werte 1,09 (erwartet 1).
   Viele Portfolios ziehen dieselben Zufallszahlen, die Werte sind also nicht unabhängig.
-- `precision.R`, relativer Fehler der Gesamtsumme bei n = 200 (Wurzel des mittleren quadratischen Fehlers, 60 Läufe):
+- `precision.R`, 100 Läufe mit n = 200, Fehler in % der Gesamtsumme (je Anfalljahr und Schaden: Summe der Fehler):
 
-| | heute | mit exakten Werten | Realisationen für gleiche Genauigkeit |
-|---|---:|---:|---:|
-| Brutto | 0,45 % | 0 | keine |
-| XL-Anteil | 1,74 % | 1,14 % | 2,3-mal weniger |
-| Netto | 0,39 % | 0,10 % | 14-mal weniger |
+| | XL, simuliert | XL, `exact` | Netto, simuliert | Netto, `exact` |
+|---|---:|---:|---:|---:|
+| Gesamt | 1,93 | 0,93 | 0,344 | 0,083 |
+| je Anfalljahr | 6,42 | 2,71 | 1,80 | 0,24 |
+| je Schaden | 14,7 | 8,3 | 7,00 | 0,74 |
 
-- Gilt für die Gesamtsummen. Je Anfalljahr oder Zelle ist die Korrektur des XL-Anteils nicht gemessen.
-- Quantile und `sicr_series()` brauchen weiter einzelne Realisationen.
+- Für gleiche Genauigkeit braucht die Nettosumme damit 17-mal weniger Realisationen, der XL-Anteil 4,3-mal weniger.
+- Abweichung des Mittels von der Referenz beim XL-Anteil: -0,18 % bei einem Standardfehler von 0,11 % (Läufe und Referenz).
 
-## Weitere Versuche
+## Wahl der Korrektur
 
-- 10 Realisationen der bekannten Schäden gemeinsam und Ereignisse geschlossener Schäden direkt gezogen: 1,8 statt 2,6 ms je
-  Realisation für diesen Schritt, rund 15 % der Gesamtzeit. Andere Zufallszahlen, gleiche Verteilung (z unter 1,4 bei
-  2.000 Realisationen). Nicht übernommen: wenig Gewinn für geänderte Ergebnisse je Seed.
+Verglichen wurden Korrekturen des XL-Anteils für die Gesamtsumme, je Anfalljahr und je Schaden. Je Schaden ist auf allen
+Ebenen am genauesten. Schätzt man den Koeffizienten aus denselben Realisationen, liegt das Ergebnis bei n = 200 um 1,2 %
+zu tief. Mit dem Koeffizienten aus den jeweils anderen neun Zehnteln verschwindet das (-0,04 %, Standardfehler 0,15 %).
+
+## Nicht übernommen
+
+10 Realisationen der bekannten Schäden gemeinsam und Ereignisse geschlossener Schäden direkt gezogen: 1,8 statt 2,6 ms je
+Realisation für diesen Schritt, rund 15 % der Gesamtzeit. Andere Zufallszahlen, gleiche Verteilung (z unter 1,4 bei
+2.000 Realisationen), aber wenig Gewinn für geänderte Ergebnisse je Seed.

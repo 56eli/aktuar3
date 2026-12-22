@@ -1,3 +1,11 @@
+# sicr 1.1.1.3007 (aktuar3)
+
+* Neues Argument `sicr(exact = TRUE)`: Bruttozahlungen und Quotenanteil werden als exakte Erwartungswerte gerechnet, ohne
+  Zufallszahlen und unabhängig von `n`. Nur der XL-Anteil wird weiter simuliert und mit den exakten Bruttozahlungen je
+  Schaden korrigiert. Für die gleiche Genauigkeit der Nettosumme genügen rund 17-mal weniger Simulationen, für den XL-Anteil
+  rund 4-mal weniger (voller Beispieldatensatz). Ohne XL-Rückversicherung wird nichts simuliert.
+* Voreingestellt ist `exact = FALSE`; Ergebnisse und Rechenzeit bleiben dann wie in 1.1.1.3006.
+
 # sicr 1.1.1.3006 (aktuar3)
 
 Gleiche Zufallszahlen und Ergebnisse wie 1.1.1.3005; Summen über mehrere Schichten können in der letzten Stelle abweichen

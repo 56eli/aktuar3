@@ -10,7 +10,6 @@ here <- dirname(normalizePath(sub("^--file=", "", grep("^--file=", commandArgs(F
 .libPaths(c(normalizePath(arg("lib"), mustWork = TRUE), .libPaths()))
 suppressPackageStartupMessages(library(sicr))
 data.table::setDTthreads(1)
-source(file.path(here, "exact.R"))
 source(file.path(here, "..", "differential", "portfolios.R"))
 for (e in parse(file.path(here, "..", "differential", "run.R"))) {
    if (is.call(e) && identical(e[[1]], as.name("<-")) && identical(e[[2]], as.name("build_pipeline"))) eval(e)
@@ -26,7 +25,7 @@ compare <- function(name) {
             inputs[intersect(names(inputs), c("first_orig_year", "last_orig_year", "indices", "exposure",
                                               "years_for_ibnr_pools", "active_annuities", "age_shift", "mortality"))])
    prepared <- do.call(sicr:::.sicr_prepare, sim)
-   exact <- vapply(exact_layers(prepared), function(x) sum(x), numeric(1))
+   exact <- vapply(c("claim", "active", "future", "ibnr"), function(layer) sum(sicr:::.exact_means(prepared)[[layer]]), numeric(1))
    # batches of 20 realisations give the standard error of each layer
    plan <- list(needs_xl = FALSE, detailed_export = FALSE, setup = sicr:::.sicr_block_setup(prepared))
    set.seed(1)

@@ -90,6 +90,7 @@
 .sicr_run_blocks <- function(range, prepared, block_sizes, streams, plan) {
    .tree_sums(1L, length(block_sizes), range, function(block) {
       assign(".Random.seed", streams[[block]], envir = globalenv())
+      plan$realisations_before <- sum(block_sizes[seq_len(block - 1L)])
       .sicr_sample_block(prepared, block_sizes[block], plan, progress = FALSE, start_time = NULL)
    })
 }

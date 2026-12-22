@@ -42,6 +42,12 @@
 #' The number is an upper limit: `sicr` uses fewer cores, with the same result, if the machine has fewer or too
 #' little free memory, or if `n` is too small for them to pay; `options(sicr.safeguards = FALSE)` turns this off.
 #' Free memory is read directly on Linux and with the package ps elsewhere; if unknown, at most 2 cores are used.
+#' @param exact Default: FALSE. Set to TRUE if the expected values shall be calculated without random numbers where
+#' that is possible: all gross payments and the quota share reinsurance are then exact, as for infinitely large `n`. \cr
+#' Only the xl reinsurance is still simulated with `n` realisations. It is corrected per claim by the difference between
+#' the simulated and the exact gross payments, so far fewer realisations are needed for the same accuracy. \cr
+#' The matrices 8 to 15 of `detailed_export` are simulated as usual. Without xl reinsurance and `detailed_export`
+#' nothing is simulated and `n` has no effect.
 #'
 #' @return
 #' Numeric three-dimensional array with \cr
@@ -136,9 +142,11 @@ sicr <- function(n,
                  progress = TRUE,
                  summary = TRUE,
                  detailed_export = FALSE,
-                 cores = getOption("sicr.cores", 1L)) {
+                 cores = getOption("sicr.cores", 1L),
+                 exact = FALSE) {
 
    .check_n(n, sys.call())
+   if (!isTRUE(exact) && !isFALSE(exact)) {stop("exact must be TRUE or FALSE")}
    cores <- .check_cores(cores)
    prepared <- .sicr_prepare(
       large_claims_list = large_claims_list,
@@ -162,7 +170,8 @@ sicr <- function(n,
       progress = progress,
       summary = summary,
       detailed_export = detailed_export,
-      cores = cores
+      cores = cores,
+      exact = exact
    )
 }
 
@@ -479,7 +488,7 @@ sicr <- function(n,
 .sicr_simulate <- function(prepared, n, seed, progress, summary, detailed_export,
                            series_layers = NULL, series = FALSE,
                            drop_ibnr_claims = FALSE, before_realisation = NULL,
-                           cores = 1L, keep_realisation = NULL) {
+                           cores = 1L, keep_realisation = NULL, exact = FALSE) {
    include_active_annuities <- prepared$include_active_annuities
    include_future_annuities <- prepared$include_future_annuities
    include_reinsurance <- prepared$include_reinsurance
@@ -490,7 +499,9 @@ sicr <- function(n,
       # results nor seed.
       needs_xl = include_reinsurance &&
          (!series || any(c("Reinsurance_sum", "Reinsurance_xl") %in% series_layers)),
-      detailed_export = detailed_export)
+      detailed_export = detailed_export,
+      # exact expected values replace all sums but the xl share
+      exact_gross = if (exact) .exact_means(prepared))
 
    start_time <- NULL
    if (progress) {start_time <- Sys.time()}
@@ -502,6 +513,9 @@ sicr <- function(n,
                          drop_ibnr_claims = drop_ibnr_claims,
                          before_realisation = before_realisation,
                          keep_realisation = keep_realisation)
+   } else if (exact && !include_reinsurance && !detailed_export) {
+      # nothing left to simulate
+      NULL
    } else if (cores > 1L && n > 1L) {
       .sicr_parallel_sums(prepared, n, seed, plan, cores, progress)
    } else {
@@ -511,29 +525,40 @@ sicr <- function(n,
    if (series) {return(sums)}
 
    # calculate mean over all realisations
-   means <- list(claim = sums$claim / n,
-                 active = if (include_active_annuities) sums$active / n,
-                 future = if (include_future_annuities) sums$future / n)
-   # sum up claims' and annuities' payments
-   means$gross <- means$claim
-   if (include_active_annuities) {means$gross <- means$gross + means$active}
-   if (include_future_annuities) {means$gross <- means$gross + means$future}
+   means <- plan$exact_gross
+   if (!exact) {
+      means <- list(claim = sums$claim / n,
+                    active = if (include_active_annuities) sums$active / n,
+                    future = if (include_future_annuities) sums$future / n,
+                    ibnr = if (include_ibnr) sums$ibnr / n)
+      # sum up claims' and annuities' payments
+      means$gross <- means$claim
+      if (include_active_annuities) {means$gross <- means$gross + means$active}
+      if (include_future_annuities) {means$gross <- means$gross + means$future}
+   }
    if (detailed_export) {
       means$reserve_class <- sums$reserve_class / n
       means$dev_year <- sums$dev_year / n
       means$future_annuities_indices <- sums$future_annuities_indices / n
       means$random_index <- sums$random_index / n
    }
-   if (include_reinsurance) {means$xl <- sums$xl / n}
-   if (include_ibnr) {
-      means$ibnr <- sums$ibnr / n
-      means$ibnr_xl <- sums$ibnr_xl / n
+   exact_xl_error <- NULL
+   if (include_reinsurance) {
+      means$xl <- sums$xl / n
+      if (include_ibnr) {means$ibnr_xl <- sums$ibnr_xl / n}
+      if (exact) {
+         correction <- .xl_correction(sums$control, sums$group_sizes,
+                                      c(rowSums(means$gross), if (include_ibnr) rowSums(means$ibnr)))
+         means$xl <- means$xl * correction$factor[seq_len(prepared$claims_count)]
+         if (include_ibnr) {means$ibnr_xl <- means$ibnr_xl * correction$factor[-seq_len(prepared$claims_count)]}
+         exact_xl_error <- correction$standard_error
+      }
    }
 
    output <- .sicr_build_output(prepared, means, detailed_export)
    if (summary) {
       .sicr_print_summary(output, prepared, include_ibnr, sums$gross_results, sums$reinsurance_results,
-                          start_time)
+                          start_time, exact, exact_xl_error)
    }
 
    # the matrices 8 to 15 of the output array help understanding the results in detail but may be
@@ -711,6 +736,7 @@ sicr <- function(n,
    include_ibnr <- prepared$include_ibnr
    needs_xl <- plan$needs_xl
    detailed_export <- plan$detailed_export
+   exact <- !is.null(plan$exact_gross)
 
    # ----- objects computed once for all realisations -----
    # in series mode they are built lazily on first use, so setup errors appear after the first progress line
@@ -724,14 +750,19 @@ sicr <- function(n,
    active_cols <- seq_len(130L)
 
    # ----- objects to save sums over realisations -----
+   zeros <- function(rows, columns) matrix(0, nrow = rows, ncol = columns)
    if (!series) {
-      zeros <- function(rows, columns) matrix(0, nrow = rows, ncol = columns)
-      claim_sum <- zeros(claims_count, used_columns)
-      active_sum <- if (include_active_annuities) zeros(length(setup$active_plan$rows), 130L)
-      future_sum <- if (include_future_annuities) zeros(claims_count, used_columns)
+      if (!exact) {
+         claim_sum <- zeros(claims_count, used_columns)
+         active_sum <- if (include_active_annuities) zeros(length(setup$active_plan$rows), 130L)
+         future_sum <- if (include_future_annuities) zeros(claims_count, used_columns)
+         ibnr_sum <- if (include_ibnr) zeros(ibnr_count, 250L)
+      }
       xl_sum <- if (needs_xl) zeros(claims_count, used_columns)
-      ibnr_sum <- if (include_ibnr) zeros(ibnr_count, 250L)
       ibnr_xl_sum <- if (include_ibnr) zeros(ibnr_count, 250L)
+      # sums for .xl_correction()
+      control <- if (exact) zeros(claims_count + ibnr_count, 4L * .control_groups)
+      group_sizes <- numeric(.control_groups)
    }
 
    detailed <- detailed_sum <- NULL
@@ -815,19 +846,31 @@ sicr <- function(n,
          keep_realisation(realisation, kept$cells, kept$values)
       } else {
          # add result to the sums
-         claim_sum[known$cells] <- claim_sum[known$cells] + known$values
-         if (include_active_annuities) {active_sum <- active_sum + active_block}
-         if (!is.null(future)) {future_sum[future$rows, ] <- future_sum[future$rows, ] + future$block}
+         if (!exact) {
+            claim_sum[known$cells] <- claim_sum[known$cells] + known$values
+            if (include_active_annuities) {active_sum <- active_sum + active_block}
+            if (!is.null(future)) {future_sum[future$rows, ] <- future_sum[future$rows, ] + future$block}
+            if (do_ibnr) {ibnr_sum <- ibnr_sum + ibnr$payments}
+         }
          if (!is.null(xl)) {
             xl_cols <- seq_len(ncol(xl$block))
             xl_sum[xl$rows, xl_cols] <- xl_sum[xl$rows, xl_cols] + xl$block
          }
-         if (do_ibnr) {
-            ibnr_sum <- ibnr_sum + ibnr$payments
-            if (include_reinsurance) {
-               xl_cols <- seq_len(ncol(ibnr$xl$block))
-               ibnr_xl_sum[ibnr$xl$rows, xl_cols] <- ibnr_xl_sum[ibnr$xl$rows, xl_cols] + ibnr$xl$block
-            }
+         if (do_ibnr && include_reinsurance) {
+            xl_cols <- seq_len(ncol(ibnr$xl$block))
+            ibnr_xl_sum[ibnr$xl$rows, xl_cols] <- ibnr_xl_sum[ibnr$xl$rows, xl_cols] + ibnr$xl$block
+         }
+         if (exact && needs_xl) {
+            # gross payments and xl share per claim
+            claim_xl <- numeric(claims_count + ibnr_count)
+            claim_xl[xl$rows] <- rowSums(xl$block)
+            if (do_ibnr) {claim_xl[claims_count + ibnr$xl$rows] <- rowSums(ibnr$xl$block)}
+            claim_gross <- c(rowSums(gross), if (do_ibnr) rowSums(ibnr$payments))
+            group <- (sum(plan$realisations_before) + realisation - 1L) %% .control_groups + 1L
+            group_cols <- (group - 1L) * 4L + 1:4
+            control[, group_cols] <- control[, group_cols] +
+               c(claim_gross, claim_xl, claim_gross * claim_xl, claim_gross^2)
+            group_sizes[group] <- group_sizes[group] + 1
          }
          if (detailed_export) {
             detailed_sum <- if (is.null(detailed_sum)) detailed else Map(`+`, detailed_sum, detailed)
@@ -846,6 +889,12 @@ sicr <- function(n,
 
    if (series) {return(invisible(NULL))}
 
+   totals <- list(gross_results = gross_results,
+                  reinsurance_results = reinsurance_results)
+   if (exact) {
+      return(c(list(xl = xl_sum, ibnr_xl = ibnr_xl_sum, control = control, group_sizes = group_sizes), totals,
+               if (detailed_export) detailed_sum))
+   }
    if (include_active_annuities) {
       # one row per claim; claims without an active annuity have no payments
       active_rows_sum <- active_sum
@@ -857,9 +906,8 @@ sicr <- function(n,
           future = future_sum,
           xl = xl_sum,
           ibnr = ibnr_sum,
-          ibnr_xl = ibnr_xl_sum,
-          gross_results = gross_results,
-          reinsurance_results = reinsurance_results),
+          ibnr_xl = ibnr_xl_sum),
+     totals,
      if (detailed_export) detailed_sum)
 }
 
@@ -1125,14 +1173,15 @@ sicr <- function(n,
 
 # Writes the summary of sicr() to the console.
 .sicr_print_summary <- function(output, prepared, include_ibnr, gross_results, reinsurance_results,
-                                start_time) {
+                                start_time, exact = FALSE, exact_xl_error = NULL) {
    claims_count <- prepared$claims_count
    if (include_ibnr) ibnr_rows <- seq(claims_count + 1, nrow(output))
 
    # Simulation time
    if (!is.null(start_time)) {cat(paste0(" \n \n Simulation time: ", nice_format(Sys.time() - start_time)))}
    cat(paste0("\n \n Gross Best Estimate: ",
-              nice_format(sum(output[,, "Gross_sum"])), .sicr_standard_error(gross_results),
+              nice_format(sum(output[,, "Gross_sum"])),
+              if (exact) "   (exact)" else .sicr_standard_error(gross_results),
               "\n           ...Known claims ",
               nice_format(sum(output[1:claims_count, , "Gross_sum"]))))
 
@@ -1156,7 +1205,9 @@ sicr <- function(n,
       cat(paste0(
          "\n \n Reinsurance Best Estimate: ",
          nice_format(sum(output[,, "Reinsurance_sum"])),
-         .sicr_standard_error(reinsurance_results, reinsurance = TRUE),
+         if (exact) {
+            .standard_error_text(exact_xl_error, sum(output[, , "Reinsurance_xl"]), reinsurance = TRUE)
+         } else .sicr_standard_error(reinsurance_results, reinsurance = TRUE),
          "\n           ...Known Claims ",
          nice_format(sum(output[1:claims_count, , "Reinsurance_sum"])),
          "\n                     ...XL ",
@@ -1176,20 +1227,20 @@ sicr <- function(n,
 
 # Standard error of the mean of results, as text for the summary
 .sicr_standard_error <- function(results, reinsurance = FALSE) {
-   len <- length(results)
-   mean_result <-  mean(results)
-   standard_error <- sd(results) / sqrt(len)
-   return(paste0("   (standard error",
-                 if (reinsurance) {" (only XL)"},
-                 ": ",
-                 if (all(mean_result != 0, length(results) > 1)) {
-                    paste0(nice_format(standard_error / mean_result * 100), "%")
-                 } else {
-                    "-"
-                 },
-                 ")"))
+   .standard_error_text(sd(results) / sqrt(length(results)), mean(results), reinsurance)
 }
 
+.standard_error_text <- function(standard_error, mean_result, reinsurance = FALSE) {
+   paste0("   (standard error",
+          if (reinsurance) {" (only XL)"},
+          ": ",
+          if (mean_result != 0 && !is.na(standard_error)) {
+             paste0(nice_format(standard_error / mean_result * 100), "%")
+          } else {
+             "-"
+          },
+          ")")
+}
 
 
 #' Simplified version of sicr
