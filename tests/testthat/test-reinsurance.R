@@ -486,3 +486,58 @@ test_that("xl_cashflow used_columns branches match the old result", {
    expect_error(call_tiny(future_inf1, 1L),
                 "future_payments must contain finite values", fixed = TRUE)
 })
+
+
+test_that("the xl share of every claim matches a row-by-row calculation", {
+   # one claim at a time and without the shortcut for claims that cannot reach the priority
+   xl_by_row <- function(future, history, index, priority, limit, quota_share) {
+      payments <- c(history, future)
+      gross <- pmax(cumsum(payments), 0)
+      indexed <- pmax(cumsum(payments / index), 0)
+      adj <- ifelse(gross > 0, gross / indexed, 1)
+      layer <- pmax(pmin(gross * (1 - quota_share) - priority * adj, limit * adj), 0)
+      diff(c(0, layer))[-seq_along(history)]
+   }
+
+   # quota share, history (2 years), future (4 years), relative to a priority of 1000 and a limit of 500
+   cases <- rbind(
+      c(0,    0,    0,    0,    0,    0,    0),     # no payment
+      c(0,    100,  0,    200,  0,    0,    300),   # far below
+      c(0,    400,  100,  500,  0,    0,    0),     # exactly at the priority
+      c(0,    400,  100,  501,  0,    0,    0),     # just above
+      c(0,    400,  100,  2000, 0,    100,  0),     # above the limit
+      c(0,    0,    0,    1500, 0,    -900, 0),     # falls below again
+      c(0,    1400, 0,    0,    0,    0,    0),     # share from the history, no future payment
+      c(0,    1400, 0,    -600, 0,    0,    10),    # share from the history is paid back
+      c(0,    -800, 0,    900,  0,    0,    950),   # negative history
+      c(0,    -300, 0,    200,  0,    0,    0),     # negative in total
+      c(0.2,  400,  100,  700,  0,    0,    100),   # quota share: 1000 of 1250
+      c(0.2,  400,  100,  800,  0,    0,    0),
+      c(-0.5, 400,  0,    300,  0,    0,    0))     # quota factor above 1
+   history <- cases[, 2:3]
+   colnames(history) <- 2020:2021
+   future <- cases[, 4:7]
+   n <- nrow(cases)
+   claims_list <- data.frame(Claim_id = paste0("c", seq_len(n)), Origin_year = 2000 + seq_len(n))
+
+   # without indexation, with rising and with falling indices
+   for (index in list(rep(1, 6), c(1, 1, 1.1, 1.3, 1.6, 2), c(1, 1, 0.9, 0.7, 0.6, 0.5))) {
+      for (priority in c(1000, 0, Inf)) {
+         for (limit in c(500, Inf)) {
+            reinsurance <- data.frame(Origin_year = claims_list$Origin_year, Priority = priority,
+                                      Limit = limit, Quota_share = cases[, 1])
+            result <- xl_cashflow(future_payments = future,
+                                  claims_list = claims_list,
+                                  history = history,
+                                  reinsurance = reinsurance,
+                                  xl_indices_per_claim = matrix(index, n, 6, byrow = TRUE))
+            expected <- t(sapply(seq_len(n), function(i) {
+               xl_by_row(future[i, ], history[i, ], index, priority, limit, cases[i, 1])
+            }))
+            expect_equal(unname(result), unname(expected), tolerance = 1e-12,
+                         info = paste("index", index[6], "priority", priority, "limit", limit))
+            if (priority == 1000) expect_gt(sum(abs(expected)), 0)
+         }
+      }
+   }
+})

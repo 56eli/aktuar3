@@ -469,12 +469,11 @@ generate_xl_indices_per_claim <- function(claims_list,
 
    # The layer pays once the indexed cumulative payments after quota share exceed the priority. They stay
    # below this bound, which counts every payment as positive and divides by the smallest index. So only
-   # claims that can reach the priority, or have an xl share from the history, are calculated
-   # (about 100 of 788 in the full benchmark data). The margin covers rounding.
+   # claims that can reach the priority are calculated (about 100 of 788 in the full benchmark data); a
+   # claim with an xl share from the history is always one of them. The margin covers rounding.
    reach <- (abs(xl_state$cum_indexed_end) + absolute_payments / xl_state$min_index) *
       abs(xl_state$quota_factor)
-   active_rows <- which(absolute_payments > 0 &
-                           (reach >= xl_state$priority * (1 - 1e-9) | xl_state$y_history_end > 0))
+   active_rows <- which(absolute_payments > 0 & reach >= xl_state$priority * (1 - 1e-9))
    last_used_column <- 0L
    if (length(active_rows) > 0L) {
       # last year with a payment for one of these claims
