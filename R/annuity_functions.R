@@ -260,7 +260,8 @@ roll_out_annuity <- function(payments, probs, stop.at = "random_death_year"){
    if (stop.at == "random_death_year") {
       if (is.matrix(probs)) {
          # Generate random number of future survival years.
-         return((col(probs) < .survival_years(runif(NROW(probs)), probs)) * payments)
+         survival_years <- max.col(runif(NROW(probs)) <= probs, ties.method = "first")
+         return((col(probs) < survival_years) * payments)
       } else {
          return((seq(130) < which.max(runif(1) <= probs)) * payments)
       }
@@ -273,16 +274,6 @@ roll_out_annuity <- function(payments, probs, stop.at = "random_death_year"){
    if (!stop.at %in% c("random_death_year", "end_of_probs")) {
       stop("stop.at must be 'random_death_year' or 'end_of_probs'")
    }
-}
-
-
-# First year of each row of probs in which the probability of death reaches the random number of the row. The
-# probabilities never fall from one year to the next, so it follows the years below the random number; if no
-# year reaches it, it is the first one (as max.col() returned).
-.survival_years <- function(random_numbers, probs) {
-   years_below <- rowSums(probs < random_numbers)
-   years_below[years_below == ncol(probs)] <- 0
-   years_below + 1
 }
 
 
@@ -372,7 +363,8 @@ roll_out_active_annuities <- function(payments_active_annuities,
 # roll_out_annuity(): one runif per annuity. Sums within a claim run in annuity order, NA becomes 0.
 .active_rollout_draw <- function(plan) {
    annuity <- seq_len(plan$n)
-   # .survival_years() for the same annuities in every realisation: number of probabilities below the random number
+   # The probabilities never fall from one year to the next, so the survival year follows those below the random
+   # number; if no year reaches it, it is the first one (as max.col() returns)
    years_below <- findInterval(annuity + runif(plan$n), plan$row_probs, left.open = TRUE) - (annuity - 1L) * 130L
    years_below[years_below == 130L] <- 0L
    survival_years <- years_below + 1L

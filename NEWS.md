@@ -7,6 +7,8 @@ Gleiche Zufallszahlen und Ergebnisse wie 1.1.1.3005; Summen über mehrere Schich
   n = 300 und 50). Die Simulation verfolgt nur noch offene Schäden und schreibt nur Zellen, die nicht 0 sind.
 * Weniger Speicher bei n = 300: `sicr()` 183 statt 261 MB, `sicr_series()` mit 4 Kernen rund 480 statt 780 MB.
 * `compute_small_claims()` nennt fehlende Ergebnisse der Groß- oder Sonderschäden beim Namen.
+* Schäden mit einer `Exit_reserve_class`, die es in den Pools nicht gibt, oder ohne gültiges `Dev_year_since_large` brechen mit
+  einer klaren Meldung ab. Vorher lieferte `sicr()` dafür stillschweigend falsche Werte.
 * Pools mit ungültiger `Exit_reserve_class` oder unpassender Anzahl brechen mit einer klaren Meldung ab.
 
 # sicr 1.1.1.3005 (aktuar3)

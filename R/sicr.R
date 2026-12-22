@@ -399,6 +399,12 @@ sicr <- function(n,
    used_col_seq <- seq_len(used_columns)
    initial_reserve_class <- as.numeric(large_claims_list$Exit_reserve_class)
    initial_dev_year <- as.numeric(large_claims_list$Dev_year_since_large)
+   if (!all(initial_reserve_class %in% (seq_len(number_of_reserve_classes) - 1))) {
+      stop("Exit_reserve_class in large_claims_list must be one of the reserve classes of pools")
+   }
+   if (!all(is.finite(initial_dev_year) & initial_dev_year >= 1)) {
+      stop("Dev_year_since_large in large_claims_list must be at least 1")
+   }
 
    # The development year of each claim is fixed per simulation year; only the reserve class is random. So
    # the pools of class 0, the cells with a draw and the tail factors are computed once, for a matrix with one

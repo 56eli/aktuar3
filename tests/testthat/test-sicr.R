@@ -826,6 +826,18 @@ test_that("ibnr and future-annuity edge cases match the 1.1.1 baseline or stop",
    pa$indices <- pa$indices[pa$indices$Calendar_year != 1990, , drop = FALSE]
    expect_error(run_prep(pa), "Each calendar year from first_orig_year to last_orig_year \\+ 250 must appear")
 
+   # reserve classes and development years outside of the pools stop
+   prepare_with <- function(column, value) {
+      changed <- large_claims_list
+      changed[[column]][5] <- value
+      sicr:::.sicr_prepare(large_claims_list = changed, first_orig_year = 1989, last_orig_year = 2023,
+                           pools = pools, indices = indices_xmpl, history = history)
+   }
+   expect_error(prepare_with("Exit_reserve_class", 9), "Exit_reserve_class in large_claims_list")
+   expect_error(prepare_with("Exit_reserve_class", NA), "Exit_reserve_class in large_claims_list")
+   expect_error(prepare_with("Dev_year_since_large", 0), "Dev_year_since_large in large_claims_list")
+   expect_error(prepare_with("Dev_year_since_large", NA), "Dev_year_since_large in large_claims_list")
+
    # Candidate C: prepared without IBNR isolates future-annuity scan.
    no_ibnr_idx <- which(large_claims_list$Dev_year_of_growing_large == 1)
    prep_no_ibnr <- sicr:::.sicr_prepare(
