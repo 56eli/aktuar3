@@ -11,7 +11,7 @@ lib <- normalizePath(arg("lib"), mustWork = TRUE)
 if ("--worker" %in% args) {
    .libPaths(c(lib, .libPaths()))
    suppressPackageStartupMessages(library(sicr))
-   source(file.path(dirname(script), "..", "issue-18", "setup.R"))
+   source(file.path(dirname(script), "..", "setup.R"))
    gc()
    options(sicr.cores = as.integer(arg("cores")), sicr.safeguards = FALSE)
    if (nzchar(arg("type"))) options(sicr.parallel_type = arg("type"))

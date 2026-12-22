@@ -1,10 +1,11 @@
 # Testsatz für mehrere Kerne (`cores > 1`, PR #44)
 
-Prüft `sicr()` und `sicr_series()` mit mehreren Kernen; die Zeiten misst `benchmarks/issue-18/multicore.R`.
+Prüft `sicr()` und `sicr_series()` mit mehreren Kernen; die Zeiten misst `times.R` (Lastsperre in `gate.R`).
 
 ```sh
 R CMD INSTALL --library=<lib> .
 Rscript benchmarks/multicore/testset.R --lib=<lib>   # Exit 1 bei einem Fehler
+Rscript benchmarks/multicore/times.R --out=<dir>     # Laufzeit je Kernzahl, Optionen im Skriptkopf
 Rscript benchmarks/multicore/convergence.R --lib=<lib>   # 5 bis 7 Minuten
 Rscript benchmarks/multicore/readme-cores.R --lib=<lib>   # Tabelle in der README, etwa 15 Minuten
 Rscript benchmarks/multicore/memory.R --lib=<lib> --n=300 [--series|--detailed]
@@ -27,7 +28,7 @@ Die Begrenzung selbst prüft `tests/testthat/test-parallel.R`.
 - Der Satz kann fehlschlagen: sechs absichtlich falsche Stände von #44 (gleicher Zufallsstrom für alle Blöcke, letzter
   Block fehlt, Blockzahl hängt von den Kernen ab, falscher Serien-Seed, Generator nicht zurückgesetzt, abgebrochener
   Worker nicht gemeldet) wurden alle erkannt.
-- Zeiten in s (`benchmarks/issue-18/multicore.R`, Median aus 2 Runden, `results/times-cloud4.txt`):
+- Zeiten in s (`times.R`, damals `benchmarks/issue-18/multicore.R`, Median aus 2 Runden, `results/times-cloud4.txt`):
 
 | | n | 1 Kern | 2 Kerne | 4 Kerne |
 |---|---:|---:|---:|---:|

@@ -11,7 +11,7 @@ here <- dirname(normalizePath(sub("^--file=", "", grep("^--file=", commandArgs(F
 lib <- sub("^--lib=", "", grep("^--lib=", args, value = TRUE))
 .libPaths(c(normalizePath(lib, mustWork = TRUE), .libPaths()))
 suppressPackageStartupMessages(library(sicr))
-source(file.path(here, "..", "issue-18", "setup.R"))
+source(file.path(here, "..", "setup.R"))
 runs <- arg("runs", 100L)
 n <- arg("n", 200L)
 

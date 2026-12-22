@@ -4,7 +4,7 @@
 # golden_hash(), das jedes Objekt als <hash>.rds und die Aufrufreihenfolge in
 # order.txt ablegt. Abweichende Aufrufe verbinden Basis- und Kandidaten-Hash;
 # fuer die Basisobjekte entsteht je ein Fingerabdruck.
-# Rscript benchmarks/issue-18/golden-fingerprints.R <basis-dir> <kandidat-dir>
+# Rscript benchmarks/golden-fingerprints.R <basis-dir> <kandidat-dir>
 args <- commandArgs(trailingOnly = TRUE)
 source(file.path("tests", "testthat", "helper-golden.R"))
 base <- readLines(file.path(args[1], "order.txt"))

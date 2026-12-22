@@ -4,10 +4,10 @@ name: Prüfung
 
 on:
   pull_request:
-    paths-ignore: ["docs/**", "doku/**"]
+    paths-ignore: ["archive/**", "docs/**", "doku/**"]
   push:
     branches: [main]
-    paths-ignore: ["docs/**", "doku/**"]
+    paths-ignore: ["archive/**", "docs/**", "doku/**"]
   workflow_dispatch:
 
 permissions:

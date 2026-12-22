@@ -10,7 +10,7 @@ arg <- function(name, default = "") {
 script <- normalizePath(sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)))
 .libPaths(c(normalizePath(arg("lib"), mustWork = TRUE), .libPaths()))
 suppressPackageStartupMessages(library(sicr))
-source(file.path(dirname(script), "..", "issue-18", "setup.R"))
+source(file.path(dirname(script), "..", "setup.R"))
 seeds <- as.integer(arg("seeds", "80"))
 
 # the seeds run in parallel, so the blocks of one call are simulated in its own process (same result)
