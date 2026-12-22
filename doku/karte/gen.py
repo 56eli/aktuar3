@@ -191,7 +191,7 @@ NW, NH, GAP, COMP_GAP = 244, 32, 8, 18
 W = COLX["now"] + NW + 12
 E = html.escape
 COL = {"gleich": "#b8b8b8", "tempo": "#1f9d6b", "umbau": "#8a63d2", "neu": "#3367d6", "fehler": "#e08a00",
-       "aufraeumen": "#8b6b4a", "zusammen": "#c93a82", "funktion": "#0e8fa8"}
+       "aufraeumen": "#8b6b4a", "zusammen": "#c93a82", "funktion": "#0e7f95"}
 KLABEL = {"gleich": "unverändert", "tempo": "schneller gemacht", "umbau": "umgebaut", "neu": "neu abgespalten",
           "fehler": "Fehler behoben", "aufraeumen": "aufgeräumt", "zusammen": "zusammengeführt", "funktion": "erweitert"}
 

@@ -160,7 +160,7 @@ function lineage(id){const on=new Set([id]);let grow=true;
  walk("s","d");const down=new Set(on);const up=new Set([id]);on.clear();on.add(id);walk("d","s");for(const x of down)on.add(x);return on}
 const SV={v111:"sicr 1.1.1",pr15:"nach PR #15",pr58:"nach PR #58",now:"aktuell"};
 const AC={tempo:"#1f9d6b",umbau:"#8a63d2",fehler:"#a35f00",aufraeumen:"#8b6b4a",funktion:"#0e7f95"};
-const AL={tempo:"schneller",umbau:"Umbau",fehler:"Fehler",aufraeumen:"aufgeräumt",funktion:"neue Funktion"};
+const AL={tempo:"schneller",umbau:"Umbau",fehler:"Fehler",aufraeumen:"aufgeräumt",funktion:"Erweiterung"};
 const wide=matchMedia("(min-width:1200px)");
 let opener=null;
 // newest version of a function name; links use it, so #sicr_simulate and #.sicr_simulate both work
