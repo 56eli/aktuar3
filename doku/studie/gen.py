@@ -17,6 +17,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 V111 = "84014856a61ba36bab255d11fbbf1dcc43a441ee"
 HEUTE = "223d937f320337a5d47bc39f639ddd6d4fc1392b"  # Stand von aktuar3, aus dem die Ausschnitte unter "heute" kommen
 GH = "https://github.com/56eli/aktuar3"
+# derselbe Code (R/ und DESCRIPTION) wie V111 im Repository von sicr, nur für Links
+SICR = "https://github.com/dskowasch/sicr/blob/c0ad2ade80dad83b1d6faec1bd4e34bd20233c92"
 E = html.escape
 # diese beiden fügen an derselben Stelle Zeilen ein, der zweite Patch passt dann nicht mehr
 B = {b["id"]: b for b in BAUSTEINE}
@@ -88,7 +90,7 @@ def snippet(datei, von, bis, vers, basis=None):
             while len(rechts) < len(links): rechts.append(leer)
     if not n_neu:
         sys.exit(f"{datei}:{von}-{bis} zeigt keine Änderung")
-    url = f"{GH}/blob/{V111}/{datei}#L{von}-L{bis}"
+    url = f"{SICR}/{datei}#L{von}-L{bis}"
     stelle = f"{datei}, Zeile {von}–{bis}"
     kopf = f"nach Änderung {NR[basis]} · {stelle}" if basis else f'sicr 1.1.1 · <a href="{url}">{stelle}</a>'
     return (f'<div class="paar"><div class="code"><div class="kopf">{kopf}</div>'
@@ -125,7 +127,7 @@ def funktionen(commit):
 def uebersicht():
     """Alle Funktionen von 1.1.1 nach Dateien, daneben, was heute daraus geworden ist."""
     alt, neu = funktionen(V111), funktionen(HEUTE)
-    link = lambda c, f, n: f'<a href="{GH}/blob/{c}/{f[0]}#L{f[1]}-L{f[2]}"><code>{n}</code></a>'
+    link = lambda c, f, n: f'<a href="{SICR if c == V111 else f"{GH}/blob/{c}"}/{f[0]}#L{f[1]}-L{f[2]}"><code>{n}</code></a>'
     seite = {}  # Funktion -> Bausteine auf dieser Seite, die sie ändern
     for b in BAUSTEINE:
         if b.get("patch", True) and not b.get("umbau"):
@@ -177,13 +179,6 @@ def kopf(b):
     return f'''<header id="anfang"><p class="ort">{SCHRITTE[b["schritt"]]} · {b["ort"]}</p><h1>{NR[b["id"]]}. {b["titel"]}</h1><p class="kurz">{b["kurz"]}</p>
 {f'<p class="fazit"><b>Lohnt sich das?</b> {fazit}</p>' if fazit else ""}</header>
 <dl class="werte">{werte}</dl>'''
-
-
-def wahl(b):
-    return f'''<div class="wahl" role="group" aria-label="Entscheidung zu {E(b["titel"])}"><span>Entscheidung</span>
-<button type="button" data-w="ja" aria-pressed="false">Übernehmen</button><button type="button" data-w="spaeter" aria-pressed="false">Später</button>
-<button type="button" data-w="nein" aria-pressed="false">Nicht übernehmen</button></div>
-<label class="notiz">Notiz<textarea rows="2"></textarea></label>'''
 
 
 def lies(*teile):
@@ -252,7 +247,7 @@ und im Quellordner von sicr 1.1.1 einspielen: <code>git apply {bid}.patch</code>
     folge = list(NR)
     k = folge.index(bid)
     nachbar = lambda j, pfeil: f'<a href="{folge[j]}.html">{pfeil.format(f"{j + 1}. {B[folge[j]]['titel']}")}</a>' if 0 <= j < len(folge) else "<span></span>"
-    return (kopf(b) + html_teile + f'<div class="ende">{mehr}{wahl(b)}</div>'
+    return (kopf(b) + html_teile + f'{f'<div class="ende">{mehr}</div>' if mehr else ""}'
             f'<p class="nachbarn">{nachbar(k - 1, "← {}")}{nachbar(k + 1, "{} →")}</p>'), [t for t, _, _ in teile]
 
 
@@ -262,7 +257,7 @@ def leiste(hier=None, teile=()):
         f'<li><a href="#s{k}">{k}. {t}</a></li>' for k, t in enumerate(teile, 1)) + "</ul>"
     ziel = "index.html" if hier else ""
     return oben + "".join(f'<h2><a href="{ziel}#{g}">{titel}</a></h2><ul>' + "".join(
-        f'<li><a href="{i}.html" data-id="{i}"{" class=hier" if i == hier else ""}>{NR[i]}. {B[i]["titel"]}</a></li>' for i in ids) + "</ul>"
+        f'<li><a href="{i}.html"{" class=hier" if i == hier else ""}>{NR[i]}. {B[i]["titel"]}</a></li>' for i in ids) + "</ul>"
         for g, titel, _, _, _, ids in GRUPPEN)
 
 
@@ -275,21 +270,21 @@ def main(ordner):
                      for n, x in BALKEN)
     gruppen = "".join(
         f'''<section class="gruppe" id="{g}"><h2>{titel}</h2>{f'<p class="kurz">{text}</p>' if text else ""}<table class="rang"><tr><th></th><th>Änderung</th><th>Nutzen</th><th>Aufwand</th>'''
-        "<th></th><th>Entscheidung</th></tr>" + "".join(
+        "<th></th></tr>" + "".join(
             f'<tr><td>{NR[i]}</td><td><a href="{i}.html">{B[i]["titel"]}</a></td><td>{stufe(WERT[i][0], STUFEN_NUTZEN, "nutzen")}</td>'
-            f'<td>{stufe(WERT[i][2], STUFEN_AUFWAND, "aufwand")}</td><td>{WERT[i][1]}</td><td data-stand="{i}"></td></tr>' for i in teile)
+            f'<td>{stufe(WERT[i][2], STUFEN_AUFWAND, "aufwand")}</td><td>{WERT[i][1]}</td></tr>' for i in teile)
         + "</table></section>\n" for g, titel, text, _, _, teile in GRUPPEN)
     vorlage = lies("seite.html")
     a, z = vorlage.index("<!--UEBERBLICK-->"), vorlage.index("<!--ENDE-->")
     start = vorlage[a:z].replace("%%PAKETE%%", pakete).replace("%%BALKEN%%", balken).replace("%%GRUPPEN%%", gruppen).replace("%%KARTE%%", uebersicht())
-    titel = json.dumps({i: B[i]["titel"] for i in NR}, ensure_ascii=False)
     os.makedirs(ordner, exist_ok=True)
 
     def schreibe(name, kopfzeile, nav, inhalt, bid):
         out = vorlage[:a] + inhalt + vorlage[z:]
-        for k, v in {"%%SEITE%%": kopfzeile, "%%NAV%%": nav, "%%TITEL%%": titel, "%%ID%%": json.dumps(bid),
+        for k, v in {"%%SEITE%%": kopfzeile, "%%NAV%%": nav, "%%IDS%%": "[]" if bid else json.dumps(list(NR)),
                      "%%ANFANG%%": "index.html" if bid else "#anfang", "%%START%%": "index.html" if bid else ""}.items():
             out = out.replace(k, v)
+        out = re.sub(r"(\d) (s|ms|%)(?=[ .,)<])", "\\1\u00a0\\2", out)  # Zahl und Einheit nicht trennen
         if re.search(r"%%[A-Z]+%%", out):
             sys.exit(f"{name}: Platzhalter übrig")
         open(os.path.join(ordner, name), "w").write(out)

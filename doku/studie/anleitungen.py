@@ -50,9 +50,6 @@ AENDERN = {
     "tail": [("start_of_tail prüfen", "<p>Die Prüfung muss vor der Schleife über <code>2:(start_of_tail - 1)</code> stehen.</p>")],
     "backtesting": [("Den Kommentar durch die Prüfung ersetzen", "<p><code>n_years</code> ist an dieser Stelle schon berechnet.</p>")],
     "output": [("Zuweisen statt vergleichen", "<p>Aus <code>==</code> wird <code>&lt;-</code>.</p>")],
-    "summen": [
-        ("Vor der Schleife: benötigte Matrizen festlegen", "<p>3 sind die Schadenzahlungen, 10 die aktiven Renten, 11 die künftigen Renten und 12 die Summe daraus.</p>"),
-        ("In der Schleife: nur diese addieren", "<p>Die übrigen acht Matrizen bleiben 0. Sie werden ohne <code>detailed_export</code> ohnehin nicht ausgegeben.</p>")],
     "renten": [("Nur bis end_of_tail suchen", "<p>Der Ausschnitt beginnt weiterhin bei Jahr 1. Deshalb stimmen die gefundenen Zeilen- und Spaltennummern auch danach, und die Renten werden in "
                 "derselben Reihenfolge gezogen.</p>")],
     "cum2inc": [("Spalten direkt abziehen", "<p><code>[, -1]</code> lässt die erste Spalte weg, <code>[, -ncol(cum_triangle)]</code> die letzte. Die Differenz ist der Zuwachs je Jahr.</p>")],
@@ -75,7 +72,6 @@ DEMO = {
     "aufteilen": "So arbeiten <code>mget(ls())</code> und <code>list2env()</code> zusammen:",
     "cores": "Blöcke und Zufallsströme:",
     "n": "", "mortality": "", "kleinnull": "", "tail": "", "backtesting": "", "output": "",
-    "summen": "Speicher für zwölf Matrizen und für die vier benötigten:",
     "renten": "", "cum2inc": "Zwei Schäden mit drei kumulierten Jahren:",
     "ibnrzahlung": "Eine Zahlungsreihe um zwei Jahre verschieben:",
     "schleife": "So ziehen drei Schäden gleichzeitig aus zwei Pools:",

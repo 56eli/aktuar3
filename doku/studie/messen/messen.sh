@@ -6,12 +6,12 @@ export ZIEL=${ZIEL:-/tmp/studie}
 M=doku/studie/messen; D=benchmarks/differential
 V111=84014856a61ba36bab255d11fbbf1dcc43a441ee
 mkdir -p "$ZIEL"
-# NUR="xl quote" beschränkt auf einzelne Änderungen; "alle" ist 1.1.1 mit allen Änderungen zugleich, "klein" mit den fünf
+# NUR="xl quote" beschränkt auf einzelne Änderungen; "alle" ist 1.1.1 mit allen Änderungen zugleich, "klein" mit den vier
 # kleinen Beschleunigungen, die einzeln unter der Messgenauigkeit liegen
 # "sofort" sind die Änderungen aus der ersten Gruppe der Seite, "heute" ist aktuar3 selbst
 SOFORT="pause quote exposure history rollout excel xl"
 HEUTE=223d937f320337a5d47bc39f639ddd6d4fc1392b
-KLEIN="summen renten ibnrzahlung ibnrxl cum2inc"
+KLEIN="renten ibnrzahlung ibnrxl cum2inc"
 NUR=${NUR:-$(ls doku/studie/aenderungen | sed "s/\.patch$//") klein sofort alle aufteilen cores heute}
 case "${1:-}" in
 bauen)    # 1.1.1 und je Änderung eine Kopie installieren

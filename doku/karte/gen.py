@@ -14,6 +14,9 @@ VLABEL = {"v111": "sicr 1.1.1", "now": "aktuar3 heute"}
 # commits whose R/ was extracted into fns.tsv; source links point at these exact lines
 SHA = {"v111": "84014856a61ba36bab255d11fbbf1dcc43a441ee",
        "now": "43b0e8da9924f5b460cb27b7145fd9904295cf65"}
+# sicr 1.1.1 links to its own repository; that commit has the same R/ as SHA["v111"]
+SRC = {"v111": "https://github.com/dskowasch/sicr/blob/c0ad2ade80dad83b1d6faec1bd4e34bd20233c92",
+       "now": f"https://github.com/56eli/aktuar3/blob/{SHA['now']}"}
 
 AREA = [  # lane, files (current file decides the lane)
     ("Hauptlauf sicr()", ["sicr.R"]),
@@ -86,7 +89,7 @@ def nid(v, fn):
 for v in VERS:
     for fn, r in F[v].items():
         nodes[nid(v, fn)] = dict(id=nid(v, fn), ver=v, fn=fn, file=r["file"], loc=r["loc"], cc=r["cc"],
-                                 src=f'https://github.com/56eli/aktuar3/blob/{SHA[v]}/R/{r["file"]}#L{r["l0"]}-L{r["l1"]}')
+                                 src=f'{SRC[v]}/R/{r["file"]}#L{r["l0"]}-L{r["l1"]}')
 
 
 def kind_of(prs):
