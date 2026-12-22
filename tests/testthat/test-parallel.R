@@ -178,6 +178,35 @@ test_that("sicr_series stops if its result cannot fit into memory", {
       expect_silent(.check_series_memory(2, 10))
    })
    expect_silent(.check_series_memory(1e9, 10))
+   # memory that is only free after R has collected removed objects
+   reads <- 0
+   with_options(list(sicr.safeguards = TRUE), with_mocked_bindings(
+      expect_silent(.check_series_memory(2000, 10)),
+      .available_memory = function(swap = FALSE) {reads <<- reads + 1; if (reads == 1) 1500 else 3000},
+      .package = "sicr"))
+   expect_equal(reads, 2)
+})
+
+test_that("free memory in a control group includes file cache and allowed swap", {
+   mb <- 1024^2
+   group <- function(...) {
+      dir <- tempfile()
+      dir.create(dir)
+      files <- list(...)
+      for (name in names(files)) {writeLines(format(files[[name]], scientific = FALSE), file.path(dir, name))}
+      dir
+   }
+   stat <- c(paste("inactive_file", 100 * mb), paste("active_file", 500 * mb))
+   version2 <- group(memory.max = 1000 * mb, memory.current = 900 * mb, memory.stat = stat,
+                     memory.swap.max = 300 * mb, memory.swap.current = 100 * mb)
+   expect_equal(.group_free_memory(version2), 700)
+   expect_equal(.group_free_memory(version2, swap = 1000), 900)
+   expect_equal(.group_free_memory(version2, swap = 50), 750)
+   version1 <- group(memory.limit_in_bytes = 1000 * mb, memory.usage_in_bytes = 900 * mb,
+                     memory.memsw.limit_in_bytes = 1000 * mb, memory.memsw.usage_in_bytes = 900 * mb,
+                     memory.stat = c(stat, paste("total_active_file", 600 * mb)))
+   expect_equal(.group_free_memory(version1, swap = 1000), 800)
+   expect_identical(.group_free_memory(group(memory.max = "max", memory.current = 1)), NA_real_)
 })
 
 test_that("limits of control groups are read", {

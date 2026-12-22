@@ -57,6 +57,31 @@
 }
 
 
+# Free memory in MB within the limit of one control group, NA if it has none. The file cache counts as used but
+# is given back when needed. swap: free swap space of the machine in MB, of which the group may allow less.
+.group_free_memory <- function(dir, swap = 0) {
+   number <- function(name) .read_number(file.path(dir, name))
+   limit <- number("memory.max")
+   used <- number("memory.current")
+   group_swap <- number("memory.swap.max") - number("memory.swap.current")
+   if (is.na(limit)) {
+      limit <- number("memory.limit_in_bytes")
+      used <- number("memory.usage_in_bytes")
+      # version 1 limits and counts memory and swap together
+      group_swap <- (number("memory.memsw.limit_in_bytes") - limit) -
+         (number("memory.memsw.usage_in_bytes") - used)
+   }
+   if (is.na(limit) || is.na(used)) {return(NA_real_)}
+   stat <- file.path(dir, "memory.stat")
+   lines <- if (file.exists(stat)) readLines(stat) else character()
+   cache <- sum(vapply(c("inactive_file", "active_file"), function(name) {
+      line <- grep(paste0("^(total_)?", name, " "), lines, value = TRUE)
+      max(0, as.numeric(sub(".* ", "", line)))
+   }, numeric(1)))
+   max(0, limit - used + cache) / 1024^2 + min(swap, max(0, group_swap / 1024^2), na.rm = TRUE)
+}
+
+
 # free memory in MB, NA if unknown. swap = TRUE adds free swap space (Linux only).
 .available_memory <- function(swap = FALSE) {
    if (file.exists("/proc/meminfo")) {
@@ -65,22 +90,12 @@
          line <- grep(paste0("^", name, ":"), info, value = TRUE)
          if (length(line)) as.numeric(gsub("[^0-9]", "", line[1])) / 1024 else NA_real_
       }
-      free <- field("MemAvailable") + if (swap) max(0, field("SwapFree"), na.rm = TRUE) else 0
+      free_swap <- if (swap) max(0, field("SwapFree"), na.rm = TRUE) else 0
+      free <- field("MemAvailable") + free_swap
       for (dir in .cgroup_dirs("memory")) {
-         limit <- .read_number(file.path(dir, "memory.max"))
-         used <- .read_number(file.path(dir, "memory.current"))
-         if (is.na(limit)) {
-            limit <- .read_number(file.path(dir, "memory.limit_in_bytes"))
-            used <- .read_number(file.path(dir, "memory.usage_in_bytes"))
-         }
-         if (is.na(limit) || is.na(used)) {next}
-         # the file cache counts as used but is given back when needed
-         stat <- file.path(dir, "memory.stat")
-         cache <- if (file.exists(stat)) grep("^(total_)?inactive_file ", readLines(stat), value = TRUE)
-         cache <- if (length(cache)) max(as.numeric(sub(".* ", "", cache))) else 0
-         free <- min(free, max(0, limit - used + cache) / 1024^2, na.rm = TRUE)
+         free <- min(free, .group_free_memory(dir, free_swap), na.rm = TRUE)
       }
-      return(free)
+      return(if (is.finite(free)) free else NA_real_)
    }
    if (requireNamespace("ps", quietly = TRUE)) {
       free <- tryCatch(ps::ps_system_memory()[["avail"]] / 1024^2, error = function(e) NA_real_)
@@ -92,9 +107,9 @@
 
 # rough time of the simulation on one core in seconds, only to decide whether workers pay
 .estimated_seconds <- function(prepared, n) {
-   # microseconds per claim, measured on br1 (aarch64) with the example data
-   per_claim <- 6 + 3.5 * prepared$include_reinsurance +
-      8 * (prepared$include_active_annuities || prepared$include_future_annuities)
+   # microseconds per claim, measured with the example data on a cloud VM (Xeon 2.1 GHz)
+   per_claim <- 4 + 2 * prepared$include_reinsurance +
+      5 * (prepared$include_active_annuities || prepared$include_future_annuities)
    n * (prepared$claims_count + prepared$ibnr_count) * per_claim * 1e-6
 }
 
@@ -147,6 +162,11 @@
 .check_series_memory <- function(result_mb, n) {
    if (!.safeguards_on() || result_mb < 1024 || !file.exists("/proc/meminfo")) {return(invisible(NULL))}
    free <- .available_memory(swap = TRUE)
+   if (!is.na(free) && result_mb > free) {
+      # removed objects count as used until R collects them
+      gc()
+      free <- .available_memory(swap = TRUE)
+   }
    if (!is.na(free) && result_mb > free) {
       stop(sprintf(paste("The result of sicr_series() with n = %.0f needs %.1f GB, but only %.1f GB memory are",
                          "free. Use a smaller n or fewer claims."), n, result_mb / 1024, free / 1024),
