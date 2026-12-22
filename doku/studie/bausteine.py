@@ -29,7 +29,7 @@ BAUSTEINE = [
         bedeutung="Ergebnisse bleiben gleich. Mit Fortschrittsanzeige fällt je Realisierung eine Zehntelsekunde Wartezeit weg.",
         werte=[
             ("Ergebnisse", "unverändert", "bitgleich mit 1.1.1"),
-            ("Laufzeit", "@PT1@", "@PT2@"),
+            ("Laufzeit", "24,7 → 16,1 s", "100 Realisierungen mit Anzeige, Median aus je 4 Läufen"),
             ("Aufwand", "1 Zeile löschen", "Der Code wird kürzer."),
             ("Setzt voraus", "nichts", "geht für sich allein"),
         ],
@@ -55,10 +55,10 @@ die Pause zu streichen.</p>""",
         titel="XL nur für Schäden rechnen, die die Priorität erreichen können",
         ort="Großschäden simulieren, in <code>sicr()</code>",
         kurz="Die meisten Großschäden kommen nie an die Priorität. Für sie steht der XL-Anteil schon vorher fest: 0.",
-        bedeutung="Ergebnisse bleiben gleich. @XB@",
+        bedeutung="Ergebnisse bleiben gleich. Im Beispielbestand fällt gut ein Zehntel der Rechenzeit weg.",
         werte=[
             ("Ergebnisse", "unverändert", "bitgleich mit 1.1.1"),
-            ("Laufzeit", "@XT1@", "@XT2@"),
+            ("Laufzeit", "14,8 → 13,1 s", "100 Realisierungen ohne Anzeige, Median aus je 12 Läufen"),
             ("Aufwand", "19 Zeilen dazu, 6 weg", "<code>xl_cashflow()</code> selbst bleibt, wie es ist."),
             ("Setzt voraus", "nichts", "geht für sich allein"),
         ],
@@ -95,7 +95,7 @@ jeder Realisierung. Das ist deutlich mehr Umbau und wird ein eigener Abschnitt.<
         bedeutung="Verändert Ergebnisse, aber nur bei unsortiertem <code>reinsurance</code>. Dann ist der Quotenanteil falsch.",
         werte=[
             ("Ergebnisse", "berichtigt", "nur bei unsortiertem <code>reinsurance</code>, sonst bitgleich"),
-            ("Laufzeit", "unverändert", "eine Zuordnung je Aufruf"),
+            ("Laufzeit", "ohne Bedeutung", "eine Zuordnung je Aufruf, außerhalb der Simulation; nicht eigens gemessen"),
             ("Aufwand", "3 Zeilen", "dieselbe Änderung in drei Dateien"),
             ("Setzt voraus", "nichts", "geht für sich allein"),
         ],
@@ -116,7 +116,9 @@ Künftiger Quotenanteil der Großschäden bei 100 Realisierungen:</p>
 <tr><td>2006</td><td>502.094</td><td>502.094</td><td>502.094</td></tr>
 <tr><td>2023</td><td>2.145.432</td><td>5.363.580</td><td>2.145.432</td></tr>
 <tr><td>Alle Jahre</td><td>37.004.137</td><td>58.682.255</td><td>37.004.137</td></tr></table>
-<p>2006 liegt genau in der Mitte des Zeitraums und trifft deshalb auch umgedreht die eigene Zeile.</p>
+<p>2006 liegt genau in der Mitte des Zeitraums und trifft deshalb auch umgedreht die eigene Zeile.
+Bei Special Claims und Kleinschäden tritt derselbe Fehler auf. Mit der Änderung liefern alle drei Stellen umgedreht bitgleich dasselbe
+wie sortiert.</p>
 <p><code>reinsurance_ok()</code> meldet dazu nichts. Die Funktion prüft, ob jedes Anfalljahr vorhanden ist, aber nicht die Reihenfolge.</p>""",
         urteil="übernehmen",
         empfehlung="""<p>Mit sortiertem <code>reinsurance</code>, wie in der Vignette, waren die bisherigen Ergebnisse richtig und bleiben es.

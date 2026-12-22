@@ -15,19 +15,31 @@ bauen)    # 1.1.1 und je Änderung eine Kopie installieren
       R CMD INSTALL --no-docs --library="$ZIEL/lib-$v" "$ZIEL/$v" >"$ZIEL/install-$v.log" 2>&1 || { tail "$ZIEL/install-$v.log"; exit 1; }
       echo "$v installiert"
    done ;;
-pruefen)  # Ergebnisse gegen 1.1.1, unabhängig von der Last
-   Rscript $M/zaehl.R
-   for v in base quote; do Rscript $M/quote.R $v; done
-   for v in base xl pause quote; do
-      Rscript $D/run.R --lib="$ZIEL/lib-$v" --out="$ZIEL/run-$v.rds" >"$ZIEL/run-$v.log" 2>&1
-      Rscript $D/workflow.R --lib="$ZIEL/lib-$v" --out="$ZIEL/wf-$v.rds" >"$ZIEL/wf-$v.log" 2>&1
-      [ $v = base ] && continue
-      echo "== run base/$v"; Rscript $D/compare.R "$ZIEL/run-base.rds" "$ZIEL/run-$v.rds" | tail -4 || true
-      echo "== workflow base/$v"; Rscript $D/compare.R "$ZIEL/wf-base.rds" "$ZIEL/wf-$v.rds" | tail -4 || true
-   done ;;
+pruefen)  # Ergebnisse gegen 1.1.1, unabhängig von der Last. JOBS Läufe gleichzeitig, je Lauf ein Kern
+   export R_DATATABLE_NUM_THREADS=1 OMP_NUM_THREADS=1 D
+   {
+      for v in base xl pause quote; do
+         echo "wf-$v-vignette workflow.R $v --only=vignette"
+         echo "wf-$v-varianten workflow.R $v --only=varianten"
+         for s in 1 2; do echo "run-$v-$s run.R $v --seeds=$s"; done
+      done
+      echo "zaehl $M/zaehl.R"; for v in base quote; do echo "quote-$v $M/quote.R $v"; done
+   } | xargs -P "${JOBS:-4}" -L1 bash -c '
+      n=$0; s=$1; shift
+      case $n in
+      wf-*|run-*) v=$1; shift; set -- "$D/$s" --lib="$ZIEL/lib-$v" --out="$ZIEL/$n.rds" "$@" ;;
+      *) set -- "$s" "$@" ;;
+      esac
+      Rscript "$@" >"$ZIEL/$n.log" 2>&1 || echo "$n abgebrochen, siehe $ZIEL/$n.log"'
+   cat "$ZIEL/zaehl.log" "$ZIEL/quote-base.log" "$ZIEL/quote-quote.log"
+   # Toleranz 0: nur bitgleiche Zahlen gelten als gleich
+   for v in xl pause quote; do for t in run:1 run:2 wf:vignette wf:varianten; do echo "$v ${t/:/ }"; done; done |
+      xargs -P "${JOBS:-4}" -L1 bash -c 'echo "$1-$0-$2: $(Rscript $D/compare.R "$ZIEL/$1-base-$2.rds" "$ZIEL/$1-$0-$2.rds" --tol=0 | grep "^SUMMARY")"' ;;
 zeiten)   # n = 100, abwechselnd, nur auf einer ruhigen Maschine
    for i in 1 2 3 4; do for v in "base 100 FALSE" "xl 100 FALSE" "base 100 TRUE" "pause 100 TRUE"; do
       echo "Last $(cut -d' ' -f1 /proc/loadavg) $(Rscript $M/zeit.R $v)"
-   done; done ;;
+   done; done
+   # xl: mehr Läufe in wechselnder Reihenfolge, weil der Effekt klein ist
+   for i in 1 2 3 4; do for v in base xl xl base; do Rscript $M/anteil.R $v 100; done; done ;;
 *) echo "bauen, pruefen oder zeiten angeben"; exit 2 ;;
 esac
