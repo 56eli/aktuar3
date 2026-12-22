@@ -1,7 +1,7 @@
 # Multi-core timing of sicr() and sicr_series() (Issue #18 items 1 and 2): wall-clock seconds per core
 # count at n = 10 to 10,000, to find the speed-up and the n from which more cores pay.
 #
-#   Rscript benchmarks/issue-18/multicore.R --out=<dir> [--rounds=3] [--cores=1,2,4,8,max]
+#   Rscript benchmarks/multicore/times.R --out=<dir> [--rounds=3] [--cores=1,2,4,8,max]
 #   --lib=<lib> uses an installed build instead of building the checkout (HEAD) into <out>/lib.
 #   --scale=0.02 multiplies every n (smoke test only; names keep the nominal n).
 #   --max-foreign=0.25 (cores) and --retries=2: the load gate in gate.R. A scenario during which other
@@ -52,7 +52,7 @@ timed <- function(expr) {
 if ("--worker" %in% args) {
    .libPaths(c(normalizePath(arg("lib"), mustWork = TRUE), arg("deps"), .libPaths()))
    suppressPackageStartupMessages(library(sicr))
-   source(file.path(here, "setup.R"))
+   source(file.path(here, "..", "setup.R"))
    cores <- as.integer(arg("cores"))
    N <- function(n) max(2L, as.integer(round(n * scale)))
    run <- function(scenario_args, n, series = FALSE) {
@@ -101,7 +101,7 @@ if ("--worker" %in% args) {
 
 out <- arg("out")
 rounds <- as.integer(arg("rounds", "3"))
-if (!nzchar(out)) stop("usage: Rscript benchmarks/issue-18/multicore.R --out=<dir> [--rounds=3] [--cores=1,2,4,8,max]")
+if (!nzchar(out)) stop("usage: Rscript benchmarks/multicore/times.R --out=<dir> [--rounds=3] [--cores=1,2,4,8,max]")
 dir.create(out, recursive = TRUE, showWarnings = FALSE)
 out <- normalizePath(out)
 repo <- normalizePath(file.path(here, "..", ".."))
@@ -190,7 +190,7 @@ identity <- vapply(scenario_names, function(nm) {
 # the difference; the standard error comes from 200 sicr_series() realisations of the gross sums
 .libPaths(c(lib, .libPaths()))
 suppressPackageStartupMessages(library(sicr))
-source(file.path(here, "setup.R"))
+source(file.path(here, "..", "setup.R"))
 big_n <- max(2L, as.integer(round(10000 * scale)))
 serial <- saved(1L, "sicr_full_n10000")[[1]]
 parallel_result <- saved(max(core_counts), "sicr_full_n10000")[[1]]

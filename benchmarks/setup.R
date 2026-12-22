@@ -1,7 +1,5 @@
-# Gemeinsame Szenarien fuer Issue #18 (Geschwindigkeit Runde 3).
-# Wird von check.R und measure.R per source() geladen, nachdem
-# library(sicr) aus der gewuenschten Bibliothek geladen wurde.
-# Uebernommen aus benchmarks/issue-10/final/measure.R (Datenaufbau).
+# Gemeinsame Beispieldaten und Szenarien fuer die Messskripte in exact/ und multicore/.
+# Wird per source() geladen, nachdem library(sicr) aus der gewuenschten Bibliothek geladen wurde.
 reserve_classes <- c(1, 200001, 400001, 700001, 1400001)
 make_prepared <- function(claims_data, annuities) {
    prepare_data(claims_data = claims_data,

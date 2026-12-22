@@ -8,7 +8,7 @@
 # platforms that differ in the last bits (sum() and cumsum() accumulate in long
 # double: 80-bit on x86, 128-bit on aarch64) or in NaN sign bits: for each
 # golden whose bits differ, golden-fingerprints.rds holds a compact fingerprint
-# of the 1.1.1 object (written by benchmarks/issue-18/golden-fingerprints.R).
+# of the 1.1.1 object (written by benchmarks/golden-fingerprints.R).
 # When the exact hash is unknown, golden_hash() returns the 1.1.1 hash whose
 # fingerprint matches within golden_tolerance, so the expectations keep naming
 # 1.1.1 hashes. Fingerprints cover double arrays and lists of columns (data

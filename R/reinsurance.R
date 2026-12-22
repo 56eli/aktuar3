@@ -434,7 +434,7 @@ generate_xl_indices_per_claim <- function(claims_list,
    # cumulate column by column from the end of the history. The same sums as inc2cum() over history
    # plus future, but in double instead of the long-double accumulation of cumsum(): the sums differ in
    # the last digit, the xl cell (difference at the priority) by up to about 2e-10 relative, measured
-   # in benchmarks/issue-18.
+   # in archive/benchmarks/issue-18.
    block <- .xl_layer(
       .cumulate_from(xl_state$cum_gross_end[rows], payments),
       .cumulate_from(xl_state$cum_indexed_end[rows], payments / xl_indices_future[rows, used, drop = FALSE]),

@@ -11,7 +11,7 @@ lib <- normalizePath(arg("lib"), mustWork = TRUE)
 if ("--worker" %in% args) {
    .libPaths(c(lib, .libPaths()))
    suppressPackageStartupMessages(library(sicr))
-   source(file.path(dirname(script), "..", "issue-18", "setup.R"))
+   source(file.path(dirname(script), "..", "setup.R"))
    run <- function(n, cores) {
       do.call(sicr, c(list(n = n, seed = 12345, progress = FALSE, summary = TRUE, cores = cores), full_args))
    }

@@ -49,9 +49,9 @@ ein R-Prozess je Lauf mit Aufwärmlauf (n = 2), Wanduhrzeit:
 
 Die drei rechten Spalten stammen aus einer Sitzung am 22.12.2026 (10:38 bis 11:11 UTC), die Stände abwechselnd,
 Median aus 7 Läufen (1 bis 100 Simulationen) und aus 2 Läufen (1.000 und 10.000). Rohdaten:
-[`readme-br1-2026-12-22-pr69.txt`](benchmarks/issue-18/results/readme-br1-2026-12-22-pr69.txt). Die Spalte
+[`readme-br1-2026-12-22-pr69.txt`](benchmarks/speed/readme-br1-2026-12-22-pr69.txt). Die Spalte
 sicr 1.1.1 ist nicht neu gemessen: 1.000 und 10.000 am 18.12.2026 in aktuar4, 1 bis 100 am 19.12.2026
-([`readme-small-n.txt`](benchmarks/issue-18/results/readme-small-n.txt), dort mehrere Läufe in einem Prozess).
+([`readme-small-n.txt`](benchmarks/speed/readme-small-n.txt), dort mehrere Läufe in einem Prozess).
 Bei 10.000 Simulationen ist aktuar3 damit etwa 24-mal so schnell wie sicr 1.1.1.
 
 ### Mit mehreren Kernen
@@ -96,14 +96,14 @@ PR #15 in derselben Sitzung (größer als 1 = schneller).
 | nach PR #53 ([`82c1bf3`](https://github.com/56eli/aktuar3/commit/82c1bf3)) | 21.12. | 0,22 s (1,30) | 0,45 s (1,65) | 1,9 s (2,59) | 18 s (2,65) | 2 Min. 54 s (2,69) |
 | nach PR #69 ([`905354b`](https://github.com/56eli/aktuar3/commit/905354b)) | 22.12. | 0,13 s (2,31) | 0,19 s (4,15) | 0,92 s (5,40) | 7,2 s (6,58) | 1 Min. 11 s (6,70) |
 
-Rohdaten: PR #23 in [`readme-tables.txt`](benchmarks/issue-18/results/readme-tables.txt) (1.000 und 10.000, je ein
-Lauf) und [`readme-small-n.txt`](benchmarks/issue-18/results/readme-small-n.txt) (1 bis 100); PR #31 (gemessen an `89fb516`, gleicher R-Code) in
-[`readme-br1-2026-12-20.txt`](benchmarks/issue-18/results/readme-br1-2026-12-20.txt). Zwischen PR #31 und PR #37
+Rohdaten: PR #23 in [`readme-tables.txt`](benchmarks/speed/readme-tables.txt) (1.000 und 10.000, je ein
+Lauf) und [`readme-small-n.txt`](benchmarks/speed/readme-small-n.txt) (1 bis 100); PR #31 (gemessen an `89fb516`, gleicher R-Code) in
+[`readme-br1-2026-12-20.txt`](benchmarks/speed/readme-br1-2026-12-20.txt). Zwischen PR #31 und PR #37
 hat sich der R-Code nicht geändert. PR #37/#38 in
-[`readme-br1-2026-12-20-pr38.txt`](benchmarks/issue-18/results/readme-br1-2026-12-20-pr38.txt), PR #53 (Stand nach den
-PRs #46 bis #53) in [`readme-br1-2026-12-21-pr53.txt`](benchmarks/issue-18/results/readme-br1-2026-12-21-pr53.txt),
+[`readme-br1-2026-12-20-pr38.txt`](benchmarks/speed/readme-br1-2026-12-20-pr38.txt), PR #53 (Stand nach den
+PRs #46 bis #53) in [`readme-br1-2026-12-21-pr53.txt`](benchmarks/speed/readme-br1-2026-12-21-pr53.txt),
 PR #69 (Stand nach den PRs #55 bis #69, ein Kern, ohne `exact`) in
-[`readme-br1-2026-12-22-pr69.txt`](benchmarks/issue-18/results/readme-br1-2026-12-22-pr69.txt).
+[`readme-br1-2026-12-22-pr69.txt`](benchmarks/speed/readme-br1-2026-12-22-pr69.txt).
 Bei einer einzelnen Simulation liegen die Unterschiede bis PR #31 in der Streuung der Läufe.
 
 ## Crashkurs: exakter Modus
@@ -208,10 +208,7 @@ Fehler je Anfalljahr ist über die Jahre summiert und auf die Gesamtsumme bezoge
 |---|---|
 | [`NEWS.md`](NEWS.md) | Versionen, behobene Fehler, strengere Eingaben |
 | [Funktionskarte](https://56eli.github.io/aktuar3/) | Jede Funktion in sicr 1.1.1, nach PR #15 und heute |
-| [`benchmarks/differential/`](benchmarks/differential/README.md) | Vergleich mit sicr 1.1.1 auf 40 Portfolios |
-| [`benchmarks/multicore/`](benchmarks/multicore/README.md) | Testsatz, Speicher und Konvergenz mit mehreren Kernen |
-| [`doku/GESCHWINDIGKEIT.md`](doku/GESCHWINDIGKEIT.md) | Schritte 1–5 aus Issue #10, Abschlussmessung, Verlauf aus Issue #3 |
-| [`doku/CPP-NOTIZ.md`](doku/CPP-NOTIZ.md) | C++-Abwägung aus Issue #16, Auftrag für aktuar4 |
-| [`benchmarks/issue-10/final/`](benchmarks/issue-10/final/README.md) | Rohdaten und Vergleichsskript der Abschlussmessung |
+| [`benchmarks/`](benchmarks/README.md) | Vergleich mit sicr 1.1.1, Tests für mehrere Kerne und `exact`, Rohdaten der Tabellen oben |
+| [`archive/`](archive/README.md) | Abgeschlossene Geschwindigkeitsrunden (Issues #1, #10, #18), Verlauf und C++-Notiz |
 
 Lizenz wie sicr: [LICENSE.md](LICENSE.md).
