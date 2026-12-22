@@ -2,594 +2,600 @@
 
 stellen:    (Datei, von, bis[, Einleitung]), Zeilen in sicr 1.1.1
 heute_code: (Datei, von, bis), Zeilen in aktuar3 beim Commit HEUTE in gen.py
-rang:       Platz in der Liste nach Bedeutung
+rang:       Platz in der Liste nach Wichtigkeit
 Die Prüfung zum Nachrechnen steht in pruefen/<id>.R und ist so auf 1.1.1 gelaufen.
 """
 
 SCHRITTE = [
-    ("parameter", "Allgemeine Parameter"),
-    ("eingabe", "Eingabedaten und ihre Prüfung"),
-    ("daten", "extended_claims_data"),
-    ("pools", "Pools"),
+    ("eingabe", "Eingabedaten prüfen"),
+    ("pools", "Pools bilden"),
     ("special", "Special Claims"),
-    ("vorbereiten", "Großschäden: Simulation vorbereiten"),
-    ("simulieren", "Großschäden: simulieren"),
-    ("verdichten", "Großschäden: auf Anfalljahre verdichten"),
+    ("vorbereiten", "Großschäden vorbereiten"),
+    ("simulieren", "Großschäden simulieren"),
+    ("verdichten", "Großschäden je Anfalljahr"),
     ("klein", "Kleinschäden"),
-    ("excel", "Ausgabe nach Excel"),
+    ("excel", "Excel-Ausgabe"),
     ("plots", "Plots und Backtesting"),
-    ("groesser", "Größere Neuerungen, nicht als einzelne Änderung"),
+    ("groesser", "Größere Neuerungen"),
 ]
 
-# Absatz unter „Alle zusammen“
-ALLE = """<p>Eine Fassung von 1.1.1 mit allen achtzehn Änderungen rechnet im Beispiel weiterhin bitgleich. 100 Realisierungen dauern damit
-7,0 statt 11,1 s, mit Fortschrittsanzeige 7,2 statt 21,6 s (Median aus je 6 und je 4 Läufen).</p>
-<p>Mit Anzeige bringt die gestrichene <a href="#pause">Pause</a> den größten Teil. Ohne Anzeige tragen die
-<a href="#xl">Auswahl beim XL</a> und die fünf kleinen Beschleunigungen ähnlich viel bei. Diese fünf (<a href="#renten">Renten</a>, <a href="#summen">Summen</a>, <a href="#cum2inc">cum2inc()</a>, <a href="#ibnrxl">XL-Indizes</a> und
-<a href="#ibnrzahlung">IBNR-Zahlungen</a>) gehen einzeln in der Streuung der Läufe unter. Zusammen kommen sie auf 9,2 statt 11,0 s. Das liegt
-am Speicher: Etwa ein Drittel der Laufzeit braucht R in 1.1.1, um nicht mehr benötigte Matrizen wieder freizugeben. Legt eine einzelne
-Stelle weniger davon an, verschiebt sich dieses Aufräumen oft nur an eine andere. Erst mehrere Änderungen zusammen
-senken es spürbar.</p>
-<p>Wer nur wenig ändern möchte, fängt am besten oben in der Liste nach Bedeutung an. Die fünf kleinen lohnen sich vor allem als Paket.</p>"""
+# Abschnitt „Was bringt das alles zusammen?“
+ALLE = """<p>Baut man alle achtzehn Änderungen gleichzeitig in sicr 1.1.1 ein, kommen im Beispiel weiterhin exakt dieselben Zahlen heraus,
+nur schneller:</p>
+<table class="zeiten"><tr><th>100 Realisierungen</th><th>sicr 1.1.1</th><th>mit Änderung</th></tr>
+<tr><td>alle 18, mit Fortschrittsanzeige</td><td>21,6 s</td><td>7,2 s</td></tr>
+<tr><td>alle 18, ohne Anzeige</td><td>11,1 s</td><td>7,0 s</td></tr>
+<tr><td>nur <a href="#pause">ohne die Pause</a>, mit Anzeige</td><td>21,6 s</td><td>11,5 s</td></tr>
+<tr><td>nur die <a href="#xl">Auswahl beim XL</a></td><td>11,1 s</td><td>9,6 s</td></tr>
+<tr><td>nur die fünf kleinen Beschleunigungen</td><td>11,0 s</td><td>9,2 s</td></tr></table>
+<p>Mit den fünf kleinen sind <a href="#renten">Renten</a>, <a href="#summen">Summen</a>, <a href="#cum2inc">cum2inc()</a>,
+<a href="#ibnrzahlung">IBNR-Zahlungen</a> und <a href="#ibnrxl">XL-Indizes</a> gemeint. Jede für sich bringt so wenig, dass man es bei
+der üblichen Schwankung nicht sicher messen kann. Zusammen lohnen sie sich trotzdem. Das liegt am Speicher: sicr 1.1.1 verbringt etwa
+ein Drittel der Zeit damit, nicht mehr benötigte Matrizen wegzuräumen. Spart man nur an einer Stelle, räumt R oft einfach
+woanders auf. Erst wenn an mehreren Stellen weniger Matrizen entstehen, macht sich das bemerkbar.</p>"""
+
+UNGEMESSEN = ('Laufzeit', 'kein spürbarer Unterschied zu erwarten', 'deshalb nicht gemessen')
+KLEINE = ('Laufzeit', 'für sich allein kaum messbar', 'mit den anderen <a href="#alle">kleinen Beschleunigungen</a> zusammen 11,0 → 9,2 s')
+VORHER_NACHHER = """<p>Das Skript einmal vor und einmal nach der Änderung im selben Ordner ausführen. Beim ersten Mal speichert es das Ergebnis,
+beim zweiten Mal vergleicht es damit. Am Ende muss <code>TRUE</code> stehen.</p>"""
 
 BAUSTEINE = [
     dict(
         id="mortality", schritt="eingabe", rang=7,
-        titel='Sterbewahrscheinlichkeiten wirklich prüfen',
-        ort='Eingabeprüfung, <code>mortality_ok()</code>',
-        kurz='Ein Tippfehler im Spaltennamen schaltet die Prüfung ab, ob jede Wahrscheinlichkeit zwischen 0 und 1 liegt.',
-        bedeutung='Verändert Ergebnisse nicht, fängt aber falsche Sterbetafeln ab, die 1.1.1 durchlässt.',
+        titel='Ein Tippfehler legt die Prüfung der Sterbetafel lahm',
+        ort='<code>mortality_ok()</code>',
+        kurz='Eigentlich soll die Funktion melden, wenn eine Sterbewahrscheinlichkeit nicht zwischen 0 und 1 liegt. Wegen eines vertippten '
+             'Spaltennamens tut sie das nie.',
+        bedeutung='Fehlerhafte Sterbetafeln fallen auf, bevor damit gerechnet wird.',
         werte=[
-            ('Ergebnisse', 'unverändert', 'bitgleich bei gültiger Sterbetafel'),
-            ('Laufzeit', 'ohne Bedeutung', 'nicht eigens gemessen'),
-            ('Aufwand', '1 Zeile', 'ein fehlender Buchstabe, zweimal'),
-            ("Setzt voraus", "nichts", "geht für sich allein"),
+            ('Ergebnisse', 'bleiben gleich', 'solange die Sterbetafel in Ordnung ist'),
+            UNGEMESSEN,
+            ('Aufwand', '1 Zeile', 'ein fehlender Buchstabe'),
         ],
-        methode="""<p><code>mortality_ok()</code> prüft die Sterbetafel, bevor <code>sicr()</code> daraus die Laufzeiten der Renten zieht.</p>""",
+        methode="""<p>Aus der Sterbetafel zieht <code>sicr()</code>, wie lange eine Rente noch läuft. Vorher soll <code>mortality_ok()</code> sicherstellen, dass
+die Tafel stimmt.</p>""",
         stellen=[
             ('R/data_checks.R', 684, 688),
         ],
-        warum="""<p>Die Spalte heißt <code>Probability</code>, abgefragt wird <code>Probabilty</code>. Eine Spalte, die es nicht gibt, liefert in R
-<code>NULL</code>, und <code>any(NULL &lt; 0)</code> ist <code>FALSE</code>. Die Prüfung läuft deshalb ohne Fehlermeldung durch, findet aber nie etwas.</p>""",
+        warum="""<p>Die Spalte heißt <code>Probability</code>, im Code steht aber <code>Probabilty</code>. R beschwert sich darüber nicht: Eine Spalte, die es
+nicht gibt, ist einfach <code>NULL</code>, und <code>any(NULL &lt; 0)</code> ergibt <code>FALSE</code>. Die Prüfung sieht also aus, als wäre
+alles in Ordnung, egal was in der Tafel steht.</p>""",
         urteil='übernehmen',
-        empfehlung="""<p>Eine Zeile, kein Risiko. Mit einer gültigen Sterbetafel ändert sich nichts.</p>""",
-        pruefen_text="""<p>Dafür muss am Paket nichts geändert werden. In 1.1.1 kommt <code>TRUE</code> heraus, mit der Änderung eine Meldung und <code>FALSE</code>.</p>""",
-        heute="""<p>In aktuar3 steht dieselbe Zeile mit dem richtigen Namen.</p>""",
+        empfehlung="""<p>Es fehlt nur ein Buchstabe, an zwei Stellen in derselben Zeile. Wer mit einer gültigen Sterbetafel arbeitet, merkt davon nichts.</p>""",
+        pruefen_text="""<p>Das Skript schreibt eine negative Wahrscheinlichkeit in die Sterbetafel. sicr 1.1.1 meldet trotzdem <code>TRUE</code>. Nach der Änderung
+kommt ein Hinweis und <code>FALSE</code>.</p>""",
+        heute="""<p>In aktuar3 ist der Spaltenname genauso berichtigt.</p>""",
         heute_code=[('R/data_checks.R', 587, 591)],
     ),
     dict(
         id="tail", schritt="pools", rang=5,
-        titel='Der Tail beginnt frühestens in Abwicklungsjahr 3',
-        ort='Pools bilden, <code>generate_pools()</code>',
-        kurz='Mit <code>start_of_tail = 2</code> entstehen zwei Pools vor dem Tail statt keinem. Eine Meldung gibt es nicht.',
-        bedeutung='Verändert Ergebnisse nur bei <code>start_of_tail = 2</code>. Statt mit falschen Pools zu rechnen, bricht die Funktion ab.',
+        titel='Ein Tail ab Jahr 2 führt zu falschen Pools',
+        ort='<code>generate_pools()</code>',
+        kurz='Bei <code>start_of_tail = 2</code> dürfte es vor dem Tail gar keinen Pool geben. Tatsächlich entstehen zwei, und niemand erfährt davon.',
+        bedeutung='Betrifft nur <code>start_of_tail = 2</code>. Statt mit falschen Pools weiterzurechnen, bricht die Funktion mit einer Meldung ab.',
         werte=[
-            ('Ergebnisse', 'unverändert', 'ab <code>start_of_tail = 3</code> bitgleich'),
-            ('Laufzeit', 'ohne Bedeutung', 'nicht eigens gemessen'),
-            ('Aufwand', '5 Zeilen dazu', 'eine Prüfung am Anfang'),
-            ("Setzt voraus", "nichts", "geht für sich allein"),
+            ('Ergebnisse', 'bleiben gleich', 'ab <code>start_of_tail = 3</code>'),
+            UNGEMESSEN,
+            ('Aufwand', '5 neue Zeilen', 'eine Prüfung am Anfang der Funktion'),
         ],
-        methode="""<p>Vor dem Tail gibt es je Reserveklasse und Abwicklungsjahr einen Pool, vom Jahr 2 bis zum Jahr vor dem Tail. Ab
-<code>start_of_tail</code> gibt es nur noch einen gemeinsamen Pool je Reserveklasse.</p>""",
+        methode="""<p>Bis zum Tail hat jedes Abwicklungsjahr seinen eigenen Pool je Reserveklasse, angefangen mit Jahr 2. Ab <code>start_of_tail</code>
+werden alle späteren Jahre in einem gemeinsamen Pool je Reserveklasse zusammengefasst.</p>""",
         stellen=[
             ('R/generate_pools.R', 67, 73),
         ],
-        warum="""<p>Die Schleife läuft über <code>2:(start_of_tail - 1)</code>. Bei <code>start_of_tail = 2</code> ist das <code>2:1</code>, und R zählt
-dann rückwärts: erst Jahr 2, dann Jahr 1. Statt keinem Pool entstehen zwei, und <code>pools2matrix()</code> leitet aus dieser Anzahl
-ab, dass der Tail erst in Jahr 4 beginnt.</p>""",
+        warum="""<p>Die Schleife über die Jahre vor dem Tail läuft über <code>2:(start_of_tail - 1)</code>. Beginnt der Tail schon in Jahr 2, wird daraus
+<code>2:1</code>. R macht daraus keine leere Schleife, sondern zählt rückwärts: erst Jahr 2, dann Jahr 1. So entstehen zwei Pools, die es nicht
+geben sollte. <code>pools2matrix()</code> schließt aus ihrer Anzahl dann auch noch, dass der Tail erst in Jahr 4 beginnt.</p>""",
         urteil='übernehmen',
-        empfehlung="""<p>Übliche Werte wie 17 sind nicht betroffen. Die Prüfung kostet nichts und verhindert ein Ergebnis, dem man den Fehler nicht ansieht.</p>""",
-        pruefen_text="""<p>Dafür muss am Paket nichts geändert werden. Erwartet ist die Anzahl <code>start_of_tail - 2</code>, also 2, 1 und 0. 1.1.1 liefert 2, 1 und 2, mit der Änderung bricht
-der letzte Aufruf mit einer Meldung ab.</p>""",
-        heute="""<p>aktuar3 prüft beide Grenzen des Tails an einer Stelle, auch auf ganze Zahlen.</p>""",
+        empfehlung="""<p>Bei üblichen Werten wie 17 passiert nichts davon. Gerade deshalb ist die Prüfung nützlich: Dem Ergebnis selbst würde man den Fehler
+nicht ansehen.</p>""",
+        pruefen_text="""<p>Das Skript zählt die Pools vor dem Tail. Richtig wären <code>start_of_tail - 2</code>, also 2, 1 und 0. sicr 1.1.1 kommt auf 2, 1
+und 2. Nach der Änderung endet der letzte Aufruf mit einer Meldung.</p>""",
+        heute="""<p>aktuar3 prüft Anfang und Ende des Tails gemeinsam und achtet dabei auch auf ganze Zahlen.</p>""",
         heute_code=[('R/basic.R', 348, 357)],
     ),
     dict(
         id="rollout", schritt="special", rang=4,
-        titel='Ein Tippfehler im Rollout_type darf die Reserve nicht auf 0 setzen',
-        ort='Special Claims, <code>roll_out_single_claim()</code>',
-        kurz='Bei unbekanntem <code>Rollout_type</code> kündigt die Warnung eine lineare Abwicklung an. Gerechnet wird aber mit 0.',
-        bedeutung='Verändert Ergebnisse, aber nur bei unbekanntem <code>Rollout_type</code>. Dann fehlen die künftigen Zahlungen des Schadens ganz.',
+        titel='Bei einem vertippten Rollout_type verschwindet die Reserve',
+        ort='<code>roll_out_single_claim()</code>',
+        kurz='Kennt die Funktion den <code>Rollout_type</code> nicht, kündigt sie eine lineare Abwicklung an. Heraus kommen aber lauter Nullen.',
+        bedeutung='Betrifft nur einen unbekannten <code>Rollout_type</code>. In dem Fall fehlen bisher alle künftigen Zahlungen des Schadens.',
         werte=[
-            ('Ergebnisse', 'berichtigt', 'nur bei unbekanntem <code>Rollout_type</code>, sonst bitgleich'),
-            ('Laufzeit', 'ohne Bedeutung', 'nicht eigens gemessen'),
-            ('Aufwand', '2 Zeilen', 'eine davon nur der Text der Warnung'),
-            ("Setzt voraus", "nichts", "geht für sich allein"),
+            ('Ergebnisse', 'werden berichtigt', 'nur bei unbekanntem <code>Rollout_type</code>, sonst bleiben sie gleich'),
+            UNGEMESSEN,
+            ('Aufwand', '2 Zeilen', 'davon eine nur im Text der Warnung'),
         ],
-        methode="""<p>Für jeden Special Claim wird die gewählte Reserve auf künftige Jahre verteilt: linear fallend, gleichmäßig oder nach einem
-eigenen Muster.</p>""",
+        methode="""<p>Für jeden Special Claim wird die festgelegte Reserve auf die künftigen Jahre verteilt. Das geht linear fallend, gleichmäßig oder nach
+einem eigenen Muster.</p>""",
         stellen=[
             ('R/special_claims.R', 28, 34),
         ],
-        warum="""<p>Der Ersatzwert landet in <code>art</code>, abgefragt wird danach aber <code>type</code>. Vermutlich hieß der Parameter früher einmal
-<code>art</code>. So trifft keiner der drei Fälle zu, und der Vektor mit den 250 Nullen kommt unverändert zurück.</p>
-<p>Es genügt schon <code>"Linear"</code> mit großem L. Aus einer Reserve von 1.000.000 werden dann künftige Zahlungen von 0.</p>""",
+        warum="""<p>Der Ersatzwert wird in <code>art</code> gespeichert, die Abfragen danach schauen aber auf <code>type</code>. Vermutlich hieß der Parameter
+früher einmal <code>art</code>. Deshalb passt keiner der drei Fälle, und die Funktion gibt den vorbereiteten Vektor mit 250 Nullen
+unverändert zurück.</p>
+<p>Schon <code>"Linear"</code> mit großem L reicht dafür aus. Von einer Reserve von 1.000.000 bleibt dann nichts übrig.</p>""",
         urteil='übernehmen',
-        empfehlung="""<p>Die Warnung beschreibt schon, was geschehen soll. Mit der Änderung geschieht es auch.</p>""",
-        pruefen_text="""<p>Dafür muss am Paket nichts geändert werden. Beide Summen müssten 1.000.000 sein. In 1.1.1 ist die zweite 0.</p>""",
-        heute="""<p>In aktuar3 steht dieselbe Korrektur.</p>""",
+        empfehlung="""<p>Die Warnung sagt schon richtig, was passieren soll. Mit der Änderung passiert es auch.</p>""",
+        pruefen_text="""<p>Beide Summen müssten 1.000.000 ergeben. In sicr 1.1.1 ist die zweite 0.</p>""",
+        heute="""<p>In aktuar3 ist die Stelle genauso berichtigt.</p>""",
         heute_code=[('R/special_claims.R', 28, 33)],
     ),
     dict(
         id="n", schritt="vorbereiten", rang=6,
-        titel='n muss eine ganze Zahl ab 1 sein',
-        ort='Großschäden, Anfang von <code>sicr()</code>',
-        kurz='Mit <code>n = 2.5</code> rechnet 1.1.1 zwei Realisierungen und teilt durch 2,5. Das Ergebnis ist um ein Fünftel zu klein.',
-        bedeutung='Verändert Ergebnisse nur bei ungültigem <code>n</code>. Dann kommt eine Meldung statt einer falschen Zahl.',
+        titel='n muss eine ganze Zahl sein',
+        ort='<code>sicr()</code>, am Anfang',
+        kurz='Mit <code>n = 2.5</code> simuliert <code>sicr()</code> zweimal, teilt die Summe aber durch 2,5. Das Ergebnis ist dann um ein Fünftel zu klein.',
+        bedeutung='Betrifft nur ein ungültiges <code>n</code>. Dann kommt eine Meldung statt einer falschen Zahl.',
         werte=[
-            ('Ergebnisse', 'unverändert', 'bitgleich bei jedem gültigen <code>n</code>'),
-            ('Laufzeit', 'ohne Bedeutung', 'nicht eigens gemessen'),
-            ('Aufwand', '5 Zeilen dazu', 'eine Prüfung am Anfang'),
-            ("Setzt voraus", "nichts", "geht für sich allein"),
+            ('Ergebnisse', 'bleiben gleich', 'bei jedem gültigen <code>n</code>'),
+            UNGEMESSEN,
+            ('Aufwand', '5 neue Zeilen', 'eine Prüfung am Anfang der Funktion'),
         ],
-        methode="""<p><code>sicr()</code> summiert die Realisierungen auf und teilt am Ende durch <code>n</code>.</p>""",
+        methode="""<p><code>sicr()</code> zählt alle Realisierungen zusammen und teilt am Ende durch <code>n</code>.</p>""",
         stellen=[
             ('R/sicr.R', 127, 133),
         ],
-        warum="""<p>Die Schleife läuft über <code>seq(n)</code>. Bei 2,5 sind das zwei Durchläufe, geteilt wird trotzdem durch 2,5. Aus 118.857.509
-werden so 95.086.007. Bei <code>n = 0</code> zählt <code>seq(0)</code> rückwärts über 1 und 0, und die Teilung durch 0 ergibt
-<code>NaN</code>.</p>""",
+        warum="""<p>Die Schleife läuft über <code>seq(n)</code>, und das sind bei 2,5 nur zwei Durchläufe. Geteilt wird trotzdem durch 2,5. Im Beispiel werden
+so aus 118.857.509 nur noch 95.086.007. Bei <code>n = 0</code> zählt <code>seq(0)</code> rückwärts, erst 1, dann 0, und die Division
+durch 0 liefert <code>NaN</code>.</p>""",
         urteil='übernehmen',
-        empfehlung="""<p>Von Hand gibt niemand 2,5 ein. Wird <code>n</code> aber ausgerechnet, etwa als Anteil einer anderen Zahl, kann das leicht vorkommen.</p>""",
-        pruefen_text="""<p>Dafür muss am Paket nichts geändert werden. In 1.1.1 kommen drei Zahlen heraus, mit der Änderung bricht der zweite Aufruf ab.</p>""",
-        heute="""<p>aktuar3 prüft dasselbe in einer kleinen Hilfsfunktion, die auch <code>sicr_series()</code> nutzt.</p>""",
+        empfehlung="""<p>Von Hand tippt natürlich niemand 2,5 ein. Wird <code>n</code> aber berechnet, etwa als Bruchteil einer anderen Zahl, kann das schnell
+passieren.</p>""",
+        pruefen_text="""<p>sicr 1.1.1 nimmt alle drei Aufrufe an: Der zweite liefert eine zu kleine Zahl, der dritte <code>NaN</code>. Nach der Änderung bricht schon der zweite mit einer Meldung ab.</p>""",
+        heute="""<p>aktuar3 hat dafür eine kleine Hilfsfunktion, die auch <code>sicr_series()</code> verwendet.</p>""",
         heute_code=[('R/sicr.R', 178, 184)],
     ),
     dict(
         id="exposure", schritt="vorbereiten", rang=2,
-        titel='Das Exposure dem richtigen Anfalljahr zuordnen',
-        ort='Großschäden, <code>prepare_ibnr()</code>',
-        kurz='Ist <code>exposure</code> nicht nach Anfalljahr sortiert, landen Spätschäden im falschen Anfalljahr, oder <code>sicr()</code> bricht mit einer unklaren Meldung ab.',
-        bedeutung='Verändert Ergebnisse, aber nur bei unsortiertem <code>exposure</code>. Dann stimmen Anzahl und Anfalljahr der IBNR-Schäden nicht.',
+        titel='Die Reihenfolge im Exposure darf keine Rolle spielen',
+        ort='<code>prepare_ibnr()</code>',
+        kurz='Ist <code>exposure</code> nicht nach Anfalljahr sortiert, landen Spätschäden im falschen Jahr. Manchmal bricht <code>sicr()</code> '
+             'auch mit einer Meldung ab, die nicht weiterhilft.',
+        bedeutung='Betrifft nur ein unsortiertes <code>exposure</code>. Dann stimmen weder die Anzahl noch die Anfalljahre der IBNR-Schäden.',
         werte=[
-            ('Ergebnisse', 'berichtigt', 'nur bei unsortiertem <code>exposure</code>, sonst bitgleich'),
-            ('Laufzeit', 'ohne Bedeutung', 'nicht eigens gemessen'),
-            ('Aufwand', '3 Zeilen dazu', 'einmal in <code>prepare_ibnr()</code>'),
-            ("Setzt voraus", "nichts", "geht für sich allein"),
+            ('Ergebnisse', 'werden berichtigt', 'nur bei unsortiertem <code>exposure</code>, sonst bleiben sie gleich'),
+            UNGEMESSEN,
+            ('Aufwand', '3 neue Zeilen', 'an einer einzigen Stelle'),
         ],
-        methode="""<p>Aus dem additiven Modell und dem Exposure ergibt sich je Anfalljahr und Abwicklungsjahr eine erwartete Anzahl künftiger
-Spätschäden. <code>get_expected_ibnr_numbers()</code> setzt dazu das obere Dreieck auf 0, denn dort liegt die Vergangenheit.</p>""",
+        methode="""<p>Aus dem additiven Modell und dem Exposure ergibt sich, wie viele Spätschäden je Anfalljahr und Abwicklungsjahr noch zu erwarten sind.
+Das obere Dreieck gehört zur Vergangenheit. <code>get_expected_ibnr_numbers()</code> setzt es deshalb auf 0.</p>""",
         stellen=[
             ('R/ibnr.R', 367, 375),
         ],
-        warum="""<p>Welche Felder zur Vergangenheit gehören, liest <code>get_expected_ibnr_numbers()</code> an der Zeilennummer ab, nicht am
-Anfalljahr. Das stimmt nur, wenn die Zeilen aufsteigend sortiert sind und mit <code>last_orig_year</code> enden. Die Funktion davor,
-<code>get_additive_ibnr_model()</code>, sucht das Exposure bereits mit <code>match()</code> heraus.</p>
-<p>Schon zwei vertauschte Zeilen genügen. <code>exposure_ok()</code> liefert dabei <code>TRUE</code>, und eine Meldung gibt es nicht:</p>
-<table><tr><th>IBNR-Schäden</th><th>sortiert</th><th>2022 und 2023 vertauscht, 1.1.1</th><th>vertauscht, mit Änderung</th></tr>
+        warum="""<p>Was zur Vergangenheit gehört, erkennt <code>get_expected_ibnr_numbers()</code> an der Zeilennummer und nicht am Anfalljahr. Das klappt nur,
+wenn die Zeilen aufsteigend sortiert sind und mit <code>last_orig_year</code> enden. Die Funktion direkt davor,
+<code>get_additive_ibnr_model()</code>, sucht das passende Exposure dagegen schon mit <code>match()</code>.</p>
+<p>Es reicht, zwei Zeilen zu vertauschen. <code>exposure_ok()</code> hat daran nichts auszusetzen, und eine Meldung erscheint auch nicht:</p>
+<table><tr><th>IBNR-Schäden</th><th>sortiert</th><th>2022 und 2023 vertauscht, sicr 1.1.1</th><th>vertauscht, mit Änderung</th></tr>
 <tr><td>Anfalljahr 2022</td><td>7</td><td>11</td><td>7</td></tr>
 <tr><td>Anfalljahr 2023</td><td>12</td><td>7</td><td>12</td></tr>
 <tr><td>alle Anfalljahre</td><td>43</td><td>42</td><td>43</td></tr>
 <tr><td>Zahlungen, n = 100</td><td>18.537.106</td><td>18.314.069</td><td>18.537.106</td></tr></table>
-<p>Ist die Tabelle ganz umgedreht, bricht <code>sicr()</code> mit „invalid 'times' argument“ ab. Woran es liegt, sagt die Meldung nicht.</p>""",
+<p>Dreht man die ganze Tabelle um, bricht <code>sicr()</code> mit „invalid 'times' argument“ ab. Dass es an der Sortierung liegt, muss man
+dann selbst herausfinden.</p>""",
         urteil='übernehmen',
-        empfehlung="""<p>Mit sortiertem <code>exposure</code>, wie in der Vignette, waren die Ergebnisse richtig und bleiben es. Es ist derselbe Gedanke wie bei der Quote.</p>""",
-        pruefen_text="""<p>Dafür muss am Paket nichts geändert werden. Beide Tabellen müssten gleich sein. In 1.1.1 stehen in der zweiten für 2022 elf statt sieben Schäden und für 2023 sieben statt zwölf.</p>""",
-        heute="""<p>aktuar3 sortiert an derselben Stelle und nennt außerdem ein Anfalljahr, das fehlt.</p>""",
+        empfehlung="""<p>In der Vignette ist <code>exposure</code> sortiert, dort war also immer alles richtig. Dahinter steckt dasselbe Problem wie bei der
+<a href="#quote">Quote</a>.</p>""",
+        pruefen_text="""<p>Beide Tabellen müssten gleich aussehen. In sicr 1.1.1 stehen in der zweiten für 2022 elf statt sieben Schäden und für 2023 sieben
+statt zwölf.</p>""",
+        heute="""<p>aktuar3 sortiert an derselben Stelle. Fehlt ein Anfalljahr, wird es in der Meldung genannt.</p>""",
         heute_code=[('R/ibnr.R', 412, 419)],
     ),
     dict(
         id="history", schritt="vorbereiten", rang=3,
-        titel='Die Historie über die Schadennummer zuordnen',
-        ort='Großschäden, Anfang von <code>sicr()</code>',
-        kurz='<code>history</code> und <code>large_claims_list</code> werden Zeile für Zeile verbunden. Stehen die Schäden in anderer Reihenfolge, bekommt jeder die Zahlungen eines anderen.',
-        bedeutung='Verändert Ergebnisse, aber nur bei abweichender Reihenfolge. Dann sind XL-Anteil und Spätschäden falsch.',
+        titel='Jeder Schaden soll seine eigene Historie bekommen',
+        ort='<code>sicr()</code>, am Anfang',
+        kurz='<code>history</code> und <code>large_claims_list</code> werden einfach Zeile für Zeile zusammengesetzt. Sind die Schäden unterschiedlich '
+             'sortiert, bekommt ein Schaden die Zahlungen eines anderen.',
+        bedeutung='Betrifft nur unterschiedlich sortierte Tabellen. Dann sind der XL-Anteil und die Spätschäden falsch.',
         werte=[
-            ('Ergebnisse', 'berichtigt', 'nur bei abweichender Reihenfolge, sonst bitgleich'),
-            ('Laufzeit', 'ohne Bedeutung', 'nicht eigens gemessen'),
-            ('Aufwand', '5 Zeilen dazu', 'einmal am Anfang'),
-            ("Setzt voraus", "nichts", "geht für sich allein"),
+            ('Ergebnisse', 'werden berichtigt', 'nur bei abweichender Reihenfolge, sonst bleiben sie gleich'),
+            UNGEMESSEN,
+            ('Aufwand', '5 neue Zeilen', 'einmal am Anfang der Funktion'),
         ],
-        methode="""<p>Die Historie braucht <code>sicr()</code> an zwei Stellen: Der XL rechnet mit den bisherigen Zahlungen jedes Schadens, und die
-IBNR-Schäden kopieren die Historie eines früheren Schadens.</p>""",
+        methode="""<p><code>sicr()</code> braucht die Historie zweimal: Beim XL zählen die bisherigen Zahlungen jedes Schadens mit, und ein IBNR-Schaden übernimmt
+die Historie eines früheren Schadens.</p>""",
         stellen=[
             ('R/sicr.R', 139, 142),
         ],
-        warum="""<p>Aus <code>generate_history_per_claim()</code> und <code>generate_claims_list()</code> kommen beide Objekte in derselben Reihenfolge.
-Wird eines davon zwischendurch sortiert oder gefiltert, passt es nicht mehr, und <code>sicr()</code> bemerkt das nicht. Die
-Schadennummern stehen aber in den Zeilennamen von <code>history</code>, damit lässt sich die Reihenfolge wiederherstellen.</p>
-<p>Im Beispiel unten sinkt der XL-Anteil allein durch das Sortieren nach Schadennummer von 7.492.459 auf 5.710.502.</p>""",
+        warum="""<p><code>generate_history_per_claim()</code> und <code>generate_claims_list()</code> liefern die Schäden in derselben Reihenfolge. Sortiert oder
+filtert man danach eines der beiden Objekte, passen sie nicht mehr zusammen, und <code>sicr()</code> merkt davon nichts. Zum Glück stehen
+die Schadennummern in den Zeilennamen von <code>history</code>. Damit lässt sich die richtige Reihenfolge wiederherstellen.</p>
+<p>Wie viel das ausmacht, zeigt das Prüfskript: Der XL-Anteil fällt dort von 7.492.459 auf 5.710.502, nur weil nach Schadennummer sortiert
+wurde.</p>""",
         urteil='übernehmen',
-        empfehlung="""<p>Wer die Objekte unverändert weitergibt wie in der Vignette, hat richtige Ergebnisse. Fehlt ein Schaden in <code>history</code> oder
-gibt es keine Schadennummern, bleibt es bei der bisherigen Zuordnung nach Reihenfolge.</p>""",
-        pruefen_text="""<p>Dafür muss am Paket nichts geändert werden. Beide Zahlen müssten 7.492.459 sein. In 1.1.1 ist die zweite 5.710.502. Gerechnet wird hier mit 5 Realisierungen und ohne Renten.</p>""",
-        heute="""<p>aktuar3 ordnet genauso zu und bricht ab, wenn ein Schaden fehlt oder doppelt vorkommt.</p>""",
+        empfehlung="""<p>Wer beide Objekte so weitergibt, wie sie in der Vignette entstehen, hat bisher richtig gerechnet. Fehlt ein Schaden in
+<code>history</code> oder gibt es gar keine Schadennummern, bleibt es bei der alten Zuordnung nach Reihenfolge.</p>""",
+        pruefen_text="""<p>Beide Zahlen müssten 7.492.459 sein, in sicr 1.1.1 ist die zweite 5.710.502. Damit es schnell geht, rechnet das Skript nur mit
+5 Realisierungen und ohne Renten.</p>""",
+        heute="""<p>aktuar3 ordnet genauso zu, bricht aber ab, wenn ein Schaden fehlt oder doppelt vorkommt.</p>""",
         heute_code=[('R/reinsurance.R', 283, 305)],
     ),
     dict(
         id="pause", schritt="simulieren", rang=11.5,
-        titel="Die Pause hinter der Fortschrittsanzeige",
-        ort="Großschäden simulieren, in <code>sicr()</code>",
-        kurz="Nach jeder Realisierung wartet <code>sicr()</code> eine Zehntelsekunde. Die Anzeige braucht diese Pause nicht.",
-        bedeutung="Ergebnisse bleiben gleich. Mit Fortschrittsanzeige fällt je Realisierung eine Zehntelsekunde Wartezeit weg.",
+        titel="Die Fortschrittsanzeige kommt ohne Pause aus",
+        ort="<code>sicr()</code>, in der Schleife über die Realisierungen",
+        kurz="Bei eingeschalteter Anzeige wartet <code>sicr()</code> nach jeder Realisierung eine Zehntelsekunde. Nötig ist das nicht.",
+        bedeutung="Mit Fortschrittsanzeige halbiert sich im Beispiel fast die Laufzeit.",
         werte=[
-            ("Ergebnisse", "unverändert", "bitgleich mit 1.1.1"),
+            ("Ergebnisse", "bleiben gleich", "bis zur letzten Nachkommastelle"),
             ("Laufzeit", "21,6 → 11,5 s", "100 Realisierungen mit Anzeige, Median aus je 4 Läufen"),
-            ("Aufwand", "1 Zeile löschen", "Der Code wird kürzer."),
-            ("Setzt voraus", "nichts", "geht für sich allein"),
+            ("Aufwand", "1 Zeile löschen", ""),
         ],
-        methode="""<p>Mit <code>progress = TRUE</code>, der Voreinstellung, schreibt die Schleife über die Realisierungen
-bei jedem Durchlauf eine Zeile mit dem Stand und der geschätzten Restzeit. Mit dem Verfahren selbst hat das nichts zu tun.</p>""",
+        methode="""<p>Voreingestellt ist <code>progress = TRUE</code>. Dann zeigt die Schleife bei jedem Durchlauf an, wie weit sie ist und wie lange es
+voraussichtlich noch dauert. Auf die Rechnung selbst hat das keinen Einfluss.</p>""",
         stellen=[("R/sicr.R", 426, 438)],
-        warum="""<p><code>flush.console()</code> sorgt schon dafür, dass die Zeile sofort erscheint. <code>Sys.sleep(0.1)</code> hält
-danach nur noch die Rechnung an. Vermutlich sollte die Anzeige damit ruhiger laufen; ein Kommentar dazu steht nicht im Code.</p>
-<p>Bei wenigen Realisierungen fällt das kaum auf, die Pause wächst aber mit <code>n</code>: 100 Realisierungen warten zusammen
-10 Sekunden, 10.000 Realisierungen knapp 17 Minuten.</p>""",
+        warum="""<p>Dass die Zeile sofort auf dem Bildschirm erscheint, erledigt bereits <code>flush.console()</code>. <code>Sys.sleep(0.1)</code> hält danach nur
+noch die Rechnung auf. Vielleicht sollte die Anzeige dadurch ruhiger wirken, im Code steht dazu nichts.</p>
+<p>Bei wenigen Realisierungen fällt das kaum auf. Bei 100 sind es aber schon 10 Sekunden Wartezeit und bei 10.000 knapp 17 Minuten.</p>""",
         urteil="übernehmen",
-        empfehlung="""<p>Am Ergebnis kann sich nichts ändern, weil die Zeile weder Daten noch Zufallszahlen berührt. Wer schon immer mit
-<code>progress = FALSE</code> rechnet, merkt keinen Unterschied.</p>""",
-        pruefen_text="""<p>Dafür muss am Paket nichts geändert werden. Der Unterschied zwischen den beiden Zeiten ist bei 50 Realisierungen
-fast ganz die Pause, also rund 5 Sekunden.</p>""",
-        heute="""<p>aktuar3 geht einen Schritt weiter: Die Zeile wird bei der ersten und der letzten Realisierung geschrieben, dazwischen
-höchstens einmal je Sekunde. Das lohnt sich erst, wenn eine Realisierung nur noch wenige Millisekunden dauert. Für 1.1.1 genügt es,
-die Pause zu streichen.</p>""",
+        empfehlung="""<p>Hier kann nichts schiefgehen, denn die Zeile hat weder mit den Daten noch mit den Zufallszahlen zu tun. Wer ohnehin immer mit
+<code>progress = FALSE</code> rechnet, bemerkt keinen Unterschied.</p>""",
+        pruefen_text="""<p>Das Skript misst 50 Realisierungen einmal mit und einmal ohne Anzeige. In sicr 1.1.1 liegen rund 5 Sekunden dazwischen, und das
+ist fast ausschließlich die Pause.</p>""",
+        heute="""<p>aktuar3 geht noch einen Schritt weiter und aktualisiert die Anzeige höchstens einmal pro Sekunde. Das lohnt sich erst, wenn eine
+Realisierung nur noch wenige Millisekunden dauert. Für sicr 1.1.1 reicht es, die Pause zu streichen.</p>""",
         heute_code=[("R/basic.R", 490, 494)],
     ),
     dict(
         id="renten", schritt="simulieren", rang=13,
-        titel='Neue Renten nur bis zum Ende des Tails suchen',
-        ort='Großschäden simulieren, in <code>sicr()</code>',
-        kurz='1.1.1 sucht in allen 250 künftigen Jahren nach neuen Renten. Nach <code>end_of_tail</code> kann es keine mehr geben.',
-        bedeutung='Ergebnisse bleiben gleich. Die Suche nach neuen Renten dauert im Beispiel nur noch ein Sechstel der Zeit.',
+        titel='Nach dem Tail entstehen keine neuen Renten mehr',
+        ort='<code>sicr()</code>, in der Schleife über die Realisierungen',
+        kurz='sicr 1.1.1 sucht in allen 250 künftigen Jahren nach neuen Renten. Nach <code>end_of_tail</code> kann aber keine mehr dazukommen.',
+        bedeutung='Die Suche nach neuen Renten dauert im Beispiel nur noch ein Sechstel der Zeit.',
         werte=[
-            ('Ergebnisse', 'unverändert', 'bitgleich mit 1.1.1'),
-            ('Laufzeit', 'einzeln kaum messbar', 'alle <a href="#alle">fünf kleinen</a> zusammen: 11,0 → 9,2 s'),
-            ('Aufwand', '2 Zeilen', 'eine geändert, eine gelöscht, ein Kommentar'),
-            ("Setzt voraus", "nichts", "geht für sich allein"),
+            ('Ergebnisse', 'bleiben gleich', 'bis zur letzten Nachkommastelle'),
+            KLEINE,
+            ('Aufwand', '2 Zeilen', 'eine ändern, eine löschen'),
         ],
-        methode="""<p>Bei jeder Ziehung aus einem Pool können bis zu fünf neue Renten mitkommen. Nach der Schleife über die Jahre sucht
-<code>which()</code> alle Felder heraus, in denen eine Rente steht, und wickelt sie ab.</p>""",
+        methode="""<p>Mit jeder Ziehung aus einem Pool können bis zu fünf neue Renten entstehen. Sind alle Jahre durchlaufen, sucht <code>which()</code> die Felder
+heraus, in denen eine Rente steht. Danach wird eine nach der anderen abgewickelt.</p>""",
         stellen=[
             ('R/sicr.R', 463, 470),
         ],
-        warum="""<p>Gezogen wird nur bis <code>end_of_tail</code>, im Beispiel also in 50 von 250 Jahren. Durchsucht werden 788 × 250 × 5 Felder,
-rund 985.000 je Realisierung. Mit der Änderung sind es ein Fünftel davon. Die Renten werden in derselben Reihenfolge gefunden, deshalb
-bleiben auch die Zufallszahlen gleich.</p>
-<p>Die Zeile mit <code>array</code> kann ganz weg. Das Objekt wird danach nirgends benutzt.</p>""",
+        warum="""<p>Gezogen wird nur bis <code>end_of_tail</code>, im Beispiel also in 50 von 250 Jahren. Durchsucht werden trotzdem alle, und das sind
+788 × 250 × 5 oder rund 985.000 Felder je Realisierung. Beschränkt man die Suche auf den Tail, bleibt ein Fünftel davon übrig. Die Renten werden
+weiterhin in derselben Reihenfolge gefunden, deshalb ändern sich auch die Zufallszahlen nicht.</p>
+<p>Die Zeile mit <code>array</code> kann ganz entfallen, denn das Objekt wird nirgends mehr verwendet.</p>""",
         urteil='übernehmen',
-        empfehlung="""<p>Eine kleine, leicht zu prüfende Änderung.</p>""",
-        pruefen_text="""<p>Einmal vor und einmal nach dem Umbau ausführen, im selben Ordner. Die letzte Zeile muss <code>TRUE</code> ergeben.</p>""",
-        heute="""<p>aktuar3 merkt sich neue Renten schon beim Ziehen und muss gar nicht mehr suchen. Außerdem werden alle Renten einer Realisierung
-in einem Aufruf abgewickelt statt einzeln in einer Schleife.</p>""",
+        empfehlung="""<p>Die Änderung ist klein und leicht nachzuvollziehen.</p>""",
+        pruefen_text=VORHER_NACHHER,
+        heute="""<p>aktuar3 merkt sich neue Renten gleich beim Ziehen und muss sie später gar nicht mehr suchen. Außerdem wickelt es alle Renten einer
+Realisierung auf einmal ab.</p>""",
         heute_code=[('R/sicr.R', 684, 700)],
     ),
     dict(
         id="summen", schritt="simulieren", rang=14,
-        titel='Nur die Matrizen aufsummieren, die ausgegeben werden',
-        ort='Großschäden simulieren, in <code>sicr()</code>',
-        kurz='Nach jeder Realisierung werden zwölf Matrizen aufsummiert. Ohne <code>detailed_export</code> werden davon acht am Ende verworfen.',
-        bedeutung='Ergebnisse bleiben gleich. Es wird je Realisierung deutlich weniger Speicher angelegt.',
+        titel='Nur aufsummieren, was am Ende gebraucht wird',
+        ort='<code>sicr()</code>, in der Schleife über die Realisierungen',
+        kurz='Nach jeder Realisierung werden zwölf Matrizen aufaddiert. Ohne <code>detailed_export</code> werden acht davon am Ende wieder verworfen.',
+        bedeutung='Bei jeder Realisierung wird deutlich weniger Speicher gebraucht.',
         werte=[
-            ('Ergebnisse', 'unverändert', 'bitgleich mit 1.1.1'),
-            ('Laufzeit', 'einzeln kaum messbar', 'alle <a href="#alle">fünf kleinen</a> zusammen: 11,0 → 9,2 s'),
-            ('Aufwand', '7 Zeilen dazu, 1 weg', 'mit Kommentar'),
-            ("Setzt voraus", "nichts", "geht für sich allein"),
+            ('Ergebnisse', 'bleiben gleich', 'bis zur letzten Nachkommastelle'),
+            KLEINE,
+            ('Aufwand', '7 neue Zeilen', 'dafür entfällt eine'),
         ],
-        methode="""<p><code>known_claims_realisation</code> enthält für jeden Schaden und jedes künftige Jahr zwölf Werte: die Zahlungen, aber auch
-Reserveklasse, Abwicklungsjahr, die Nummern neuer Renten und die gezogene Zeile. Nach jeder Realisierung wird alles auf
+        methode="""<p><code>known_claims_realisation</code> enthält für jeden Schaden und jedes künftige Jahr zwölf Werte. Neben den Zahlungen sind das zum Beispiel
+Reserveklasse, Abwicklungsjahr, die Nummern neuer Renten und die gezogene Zeile. Nach jeder Realisierung wird all das zu
 <code>known_claims_array</code> addiert.</p>""",
         stellen=[
-            ('R/sicr.R', 419, 424, 'Vor der Schleife wird festgelegt, welche Matrizen gebraucht werden:'),
-            ('R/sicr.R', 500, 501, 'In der Schleife werden nur diese addiert:'),
+            ('R/sicr.R', 419, 424, 'Welche Matrizen gebraucht werden, steht schon vor der Schleife fest:'),
+            ('R/sicr.R', 500, 501, 'In der Schleife werden dann nur noch diese addiert:'),
         ],
-        warum="""<p>Das sind 788 × 250 × 12, also rund 2,4 Millionen Additionen je Realisierung, und jedes Mal legt R dafür ein neues Array an. In die
-Ausgabe kommen ohne <code>detailed_export</code> nur Schadenzahlungen, aktive Renten, künftige Renten und deren Summe.</p>""",
+        warum="""<p>Aufaddiert werden 788 × 250 × 12 Werte, das sind rund 2,4 Millionen Additionen je Realisierung, und jedes Mal legt R dafür ein neues Array an. Ohne
+<code>detailed_export</code> stehen in der Ausgabe aber nur die Schadenzahlungen, die aktiven Renten, die künftigen Renten und deren Summe.</p>""",
         urteil='übernehmen',
-        empfehlung="""<p>Mit <code>detailed_export = TRUE</code> wird wie bisher alles aufsummiert.</p>""",
-        pruefen_text="""<p>Einmal vor und einmal nach dem Umbau ausführen, im selben Ordner. Die letzte Zeile muss <code>TRUE</code> ergeben.</p>""",
-        heute="""<p>aktuar3 hat das Array mit den zwölf Matrizen ganz aufgegeben und führt nur noch die Zahlungen, die nicht 0 sind. Das bringt deutlich
-mehr, ist aber ein Umbau der ganzen Schleife.</p>""",
+        empfehlung="""<p>Mit <code>detailed_export = TRUE</code> wird weiterhin alles aufsummiert.</p>""",
+        pruefen_text=VORHER_NACHHER,
+        heute="""<p>aktuar3 kommt ganz ohne das Array mit den zwölf Matrizen aus und merkt sich nur Zahlungen, die nicht 0 sind. Das bringt noch einmal
+deutlich mehr, dafür musste aber die ganze Schleife umgebaut werden.</p>""",
         heute_code=[('R/sicr.R', 871, 882)],
     ),
     dict(
         id="xl", schritt="simulieren", rang=12.5,
-        titel="XL nur für Schäden rechnen, die die Priorität erreichen können",
-        ort="Großschäden simulieren, in <code>sicr()</code>",
-        kurz="Die meisten Großschäden kommen nie an die Priorität. Für sie steht der XL-Anteil schon vorher fest: 0.",
-        bedeutung="Ergebnisse bleiben gleich. Im Beispielbestand fällt gut ein Zehntel der Rechenzeit weg.",
+        titel="Den XL nur rechnen, wo er greifen kann",
+        ort="<code>sicr()</code>, in der Schleife über die Realisierungen",
+        kurz="Die meisten Großschäden bleiben immer unter der Priorität. Dass ihr XL-Anteil 0 ist, weiß man schon vor der Rechnung.",
+        bedeutung="Im Beispielbestand spart das gut ein Zehntel der Rechenzeit.",
         werte=[
-            ("Ergebnisse", "unverändert", "bitgleich mit 1.1.1"),
+            ("Ergebnisse", "bleiben gleich", "bis zur letzten Nachkommastelle"),
             ("Laufzeit", "11,1 → 9,6 s", "100 Realisierungen ohne Anzeige, Median aus je 6 Läufen"),
-            ("Aufwand", "19 Zeilen dazu, 6 weg", "<code>xl_cashflow()</code> selbst bleibt, wie es ist."),
-            ("Setzt voraus", "nichts", "geht für sich allein"),
+            ("Aufwand", "19 neue Zeilen", "dafür entfallen 6; <code>xl_cashflow()</code> bleibt unverändert"),
         ],
-        methode="""<p>Am Ende jeder Realisierung wird für jeden bekannten Großschaden der XL-Anteil gebildet.
-<code>xl_cashflow()</code> hängt dazu die gezogenen Zahlungen an die Historie, kumuliert, indexiert die Priorität und zieht die Quote ab.
-Das sind je Schaden 35 vergangene und 250 künftige Jahre, und zwar in jeder Realisierung neu.</p>""",
+        methode="""<p>Am Ende jeder Realisierung berechnet <code>xl_cashflow()</code> für jeden bekannten Großschaden den XL-Anteil. Dazu hängt die Funktion die gezogenen
+Zahlungen an die Historie, kumuliert sie, indexiert die Priorität und zieht die Quote ab. Je Schaden sind das 35 vergangene und 250 künftige
+Jahre, und zwar bei jeder Realisierung von Neuem.</p>""",
         stellen=[
-            ("R/sicr.R", 409, 416, "Vor der Schleife kommen zwei Werte je Schaden dazu. Beide ändern sich während der Simulation nicht:"),
-            ("R/sicr.R", 504, 513, "In der Schleife wird damit ausgewählt, welche Schäden an <code>xl_cashflow()</code> gehen:"),
+            ("R/sicr.R", 409, 416, "Vor der Schleife werden zwei Werte je Schaden berechnet, die sich während der Simulation nicht ändern:"),
+            ("R/sicr.R", 504, 513, "In der Schleife entscheiden sie, welche Schäden überhaupt an <code>xl_cashflow()</code> gehen:"),
         ],
-        warum="""<p>Im Beispielbestand gibt es 788 Großschäden. In 100 Realisierungen hatten nur 98 davon überhaupt einmal einen
-künftigen XL-Anteil. 1.1.1 rechnet trotzdem jedes Mal alle 788. Mit der Änderung sind es im Mittel 223.</p>
-<p>Ausgewählt wird mit einer groben Abschätzung zur sicheren Seite. Gezählt werden alle positiven Zahlungen eines Schadens aus
-Historie und Zukunft. Bleibt schon diese Summe unter der niedrigsten Priorität, die nach der Indexierung möglich ist, dann kann der XL
-nicht zahlen. Rückflüsse und die Quote bleiben dabei außen vor. Beides könnte den Betrag nur senken, deshalb wird höchstens
-ein Schaden zu viel gerechnet und keiner zu wenig.</p>""",
+        warum="""<p>Im Beispielbestand gibt es 788 Großschäden. In 100 Realisierungen hatten nur 98 davon überhaupt jemals einen künftigen XL-Anteil. sicr 1.1.1
+rechnet trotzdem jedes Mal alle 788 durch. Mit der Änderung sind es im Schnitt noch 223.</p>
+<p>Welche Schäden wegfallen dürfen, wird bewusst vorsichtig geschätzt. Man zählt alle positiven Zahlungen eines Schadens aus Historie und Zukunft
+zusammen. Bleibt schon diese Summe unter der niedrigsten Priorität, die nach der Indexierung möglich ist, kann der XL nicht greifen.
+Rückflüsse und die Quote bleiben außen vor, denn sie könnten den Betrag nur kleiner machen. So wird höchstens ein Schaden zu viel gerechnet,
+aber nie einer zu wenig.</p>""",
         urteil="übernehmen",
-        empfehlung="""<p>Es kommt eine Überlegung hinzu, die man beim Lesen verstehen muss. Deshalb sollte der Kommentar mit in den Code.
-Die Ersparnis hängt vom Bestand ab: Je höher die Priorität im Vergleich zu den Schäden liegt, desto mehr fällt weg. Liegt sie bei 0,
-wird jeder Schaden gerechnet wie bisher.</p>""",
-        pruefen_text="""<p>Einmal vor und einmal nach dem Umbau ausführen, im selben Ordner. Die Tabelle zeigt, wie wenige Schäden den XL
-erreichen. Die letzte Zeile muss <code>TRUE</code> ergeben.</p>""",
-        heute="""<p>In aktuar3 steht dieselbe Idee in <code>.xl_rows()</code>. Die Abschätzung ist dort etwas schärfer, weil sie auch die
-Quote berücksichtigt. Außerdem wird der Teil der Rechnung, der nur von der Historie abhängt, einmal vor der Schleife vorbereitet statt in
-jeder Realisierung. Das ist deutlich mehr Umbau.</p>""",
+        empfehlung="""<p>Wer den Code später liest, muss diese Überlegung nachvollziehen können. Deshalb gehört der Kommentar unbedingt dazu. Wie viel man
+spart, hängt vom Bestand ab: Je höher die Priorität im Verhältnis zu den Schäden liegt, desto mehr. Bei einer Priorität von 0 wird
+wie bisher jeder Schaden gerechnet.</p>""",
+        pruefen_text="""<p>Die Tabelle zeigt, wie wenige Schäden den XL erreichen.</p>""" + VORHER_NACHHER,
+        heute="""<p>In aktuar3 steckt dieselbe Idee in <code>.xl_rows()</code>. Dort zählt auch die Quote mit, die Schätzung ist also etwas genauer.
+Außerdem wird alles, was nur von der Historie abhängt, einmal vor der Schleife vorbereitet. Dafür musste deutlich mehr umgebaut werden.</p>""",
         heute_code=[("R/reinsurance.R", 409, 421)],
     ),
     dict(
         id="cum2inc", schritt="simulieren", rang=15,
-        titel='cum2inc() ohne Transponieren',
-        ort='Hilfsfunktion, benutzt von <code>xl_cashflow()</code>',
-        kurz='Aus kumulierten Werten werden Jahreswerte. Dafür genügt es, die Spalten voneinander abzuziehen.',
-        bedeutung='Ergebnisse bleiben gleich. Der Gewinn an Zeit ist klein, die Zeile wird aber einfacher.',
+        titel='cum2inc() muss die Matrix nicht drehen',
+        ort='<code>cum2inc()</code>, aufgerufen von <code>xl_cashflow()</code>',
+        kurz='Um aus kumulierten Werten wieder Jahreswerte zu machen, reicht es, benachbarte Spalten voneinander abzuziehen.',
+        bedeutung='Bringt wenig Zeit, macht die Zeile aber einfacher.',
         werte=[
-            ('Ergebnisse', 'unverändert', 'bitgleich mit 1.1.1'),
-            ('Laufzeit', 'einzeln kaum messbar', 'alle <a href="#alle">fünf kleinen</a> zusammen: 11,0 → 9,2 s'),
+            ('Ergebnisse', 'bleiben gleich', 'bis zur letzten Nachkommastelle'),
+            KLEINE,
             ('Aufwand', '1 Zeile', ''),
-            ("Setzt voraus", "nichts", "geht für sich allein"),
         ],
-        methode="""<p><code>xl_cashflow()</code> rechnet kumuliert und wandelt den XL-Anteil am Ende mit <code>cum2inc()</code> in Jahreswerte um.</p>""",
+        methode="""<p><code>xl_cashflow()</code> rechnet mit kumulierten Zahlungen. Ganz am Ende macht <code>cum2inc()</code> aus dem kumulierten XL-Anteil wieder
+Werte je Jahr.</p>""",
         stellen=[
             ('R/basic.R', 450, 460),
         ],
-        warum="""<p><code>diff()</code> arbeitet spaltenweise. Die Matrix wird deshalb erst gedreht, dann werden Differenzen gebildet, dann wird zurückgedreht.
-Zieht man stattdessen die Matrix ohne letzte Spalte von der Matrix ohne erste Spalte ab, entfällt das Drehen, und es wird genau
-dieselbe Subtraktion gerechnet.</p>""",
+        warum="""<p><code>diff()</code> bildet Differenzen nur entlang der Spalten. Deshalb wird die Matrix erst gedreht und danach wieder zurückgedreht. Einfacher
+geht es, wenn man die Matrix ohne ihre letzte Spalte von der Matrix ohne ihre erste Spalte abzieht. Gerechnet wird dabei genau dasselbe.</p>""",
         urteil='übernehmen',
-        empfehlung="""<p>Eine Zeile, die auch leichter zu lesen ist. Zusammen mit der XL-Auswahl bleibt weniger davon übrig, weil dann weniger Schäden durch die Funktion laufen.</p>""",
-        pruefen_text="""<p>Dafür muss am Paket nichts geändert werden, beide Fassungen stehen im Skript. Die letzte Zeile muss <code>TRUE</code> ergeben.</p>""",
-        heute="""<p>In aktuar3 steht dieselbe Subtraktion.</p>""",
+        empfehlung="""<p>Die neue Zeile ist auch leichter zu lesen. Wer schon die <a href="#xl">Auswahl beim XL</a> übernimmt, spart hier entsprechend weniger, weil
+dann weniger Schäden durch die Funktion laufen.</p>""",
+        pruefen_text="""<p>Im Skript stehen beide Fassungen nebeneinander, das Paket bleibt also, wie es ist. Am Ende muss <code>TRUE</code> stehen.</p>""",
+        heute="""<p>aktuar3 rechnet hier genauso.</p>""",
         heute_code=[('R/basic.R', 442, 450)],
     ),
     dict(
         id="ibnrzahlung", schritt="simulieren", rang=17,
-        titel='Die Zahlungen der IBNR-Schäden als Matrix kopieren',
-        ort='Großschäden simulieren, <code>sample_ibnr()</code>',
-        kurz='Für jeden Spätschaden wird ein früherer Schaden kopiert und verschoben. Das geht ohne <code>Vectorize()</code>.',
-        bedeutung='Ergebnisse bleiben gleich. Der Gewinn an Zeit ist klein, der Code wird aber kürzer.',
+        titel='Zahlungen für IBNR-Schäden direkt in eine Matrix schreiben',
+        ort='<code>sample_ibnr()</code> in <code>sicr()</code>',
+        kurz='Jeder Spätschaden übernimmt die Zahlungen eines früheren Schadens, nur um einige Jahre verschoben. Das geht auch ohne <code>Vectorize()</code>.',
+        bedeutung='Bringt wenig Zeit, macht den Code aber kürzer.',
         werte=[
-            ('Ergebnisse', 'unverändert', 'bitgleich mit 1.1.1'),
-            ('Laufzeit', 'einzeln kaum messbar', 'alle <a href="#alle">fünf kleinen</a> zusammen: 11,0 → 9,2 s'),
-            ('Aufwand', '8 Zeilen dazu, 15 weg', 'Der Code wird kürzer.'),
-            ("Setzt voraus", "nichts", "geht für sich allein"),
+            ('Ergebnisse', 'bleiben gleich', 'bis zur letzten Nachkommastelle'),
+            KLEINE,
+            ('Aufwand', '8 neue Zeilen', 'dafür entfallen 15'),
         ],
-        methode="""<p>Jeder erwartete Spätschaden zieht aus seinem Pool einen früheren Schaden, der im selben Abwicklungsjahr zum Großschaden wurde. Dessen
-Zahlungen aus Historie und Zukunft werden übernommen und um den Abstand der Anfalljahre nach hinten verschoben.</p>""",
+        methode="""<p>Für jeden erwarteten Spätschaden wird ein früherer Schaden gezogen, der im selben Abwicklungsjahr zum Großschaden wurde. Der Spätschaden
+übernimmt dessen vergangene und künftige Zahlungen, verschoben um den Abstand zwischen den beiden Anfalljahren.</p>""",
         stellen=[
-            ('R/sicr.R', 203, 218, 'Die beiden Hilfsfunktionen entfallen:'),
-            ('R/sicr.R', 224, 229, 'Die Zahlungen werden stattdessen direkt in eine Matrix geschrieben:'),
+            ('R/sicr.R', 203, 218, 'Diese beiden Hilfsfunktionen werden nicht mehr gebraucht:'),
+            ('R/sicr.R', 224, 229, 'Stattdessen kommen die Zahlungen direkt in eine Matrix:'),
         ],
-        warum="""<p><code>Vectorize()</code> macht aus einer Funktion für einen Schaden eine Funktion für alle, ruft sie aber trotzdem einzeln auf und setzt die
-Teile danach zusammen. Hinzu kommt das <code>t()</code>, weil die Ergebnisse als Spalten zurückkommen. Mit einer vorbereiteten Matrix
-fällt beides weg.</p>""",
-        urteil='nach Geschmack',
-        empfehlung="""<p>Der Gewinn ist klein. Für die Änderung spricht eher, dass kein Umweg über eine Funktion in der Funktion mehr nötig ist.</p>""",
-        pruefen_text="""<p>Einmal vor und einmal nach dem Umbau ausführen, im selben Ordner. Die letzte Zeile muss <code>TRUE</code> ergeben.</p>""",
-        heute="""<p>aktuar3 verschiebt nur die Zahlungen, die nicht 0 sind. Das ist schneller, aber schwerer zu lesen.</p>""",
+        warum="""<p><code>Vectorize()</code> klingt schneller, als es ist: Die Funktion wird trotzdem für jeden Schaden einzeln aufgerufen, und R muss die Teile
+danach zusammensetzen. Weil sie als Spalten zurückkommen, ist auch noch ein <code>t()</code> nötig. Legt man die Matrix vorher
+an, spart man sich beides.</p>""",
+        urteil='Geschmackssache',
+        empfehlung="""<p>Viel Zeit spart man damit nicht. Eher spricht dafür, dass man beim Lesen nicht mehr den Umweg über eine Funktion in der Funktion
+gehen muss.</p>""",
+        pruefen_text=VORHER_NACHHER,
+        heute="""<p>aktuar3 verschiebt nur Zahlungen, die nicht 0 sind. Das ist schneller, aber nicht so leicht zu lesen.</p>""",
         heute_code=[('R/sicr.R', 981, 998)],
     ),
     dict(
         id="ibnrxl", schritt="simulieren", rang=16,
-        titel='Die XL-Indizes der IBNR-Schäden einmal berechnen',
-        ort='Großschäden simulieren, <code>sample_ibnr()</code>',
-        kurz='Für die bekannten Schäden werden die Indizes einmal vor der Schleife berechnet, für die IBNR-Schäden in jeder Realisierung neu.',
-        bedeutung='Ergebnisse bleiben gleich. Die Indizes werden einmal statt in jeder Realisierung berechnet.',
+        titel='XL-Indizes der IBNR-Schäden nur einmal berechnen',
+        ort='<code>sample_ibnr()</code> in <code>sicr()</code>',
+        kurz='Bei den bekannten Schäden werden die Indizes einmal vor der Schleife berechnet. Bei den IBNR-Schäden passiert es in jeder Realisierung '
+             'aufs Neue, obwohl immer dasselbe herauskommt.',
+        bedeutung='Die Indizes werden nur noch einmal statt in jeder Realisierung berechnet.',
         werte=[
-            ('Ergebnisse', 'unverändert', 'bitgleich mit 1.1.1'),
-            ('Laufzeit', 'einzeln kaum messbar', 'alle <a href="#alle">fünf kleinen</a> zusammen: 11,0 → 9,2 s'),
-            ('Aufwand', '12 Zeilen dazu, 1 geändert', ''),
-            ("Setzt voraus", "nichts", "geht für sich allein"),
+            ('Ergebnisse', 'bleiben gleich', 'bis zur letzten Nachkommastelle'),
+            KLEINE,
+            ('Aufwand', '11 neue Zeilen', 'und eine geänderte'),
         ],
-        methode="""<p>Priorität und Limit werden über Indizes fortgeschrieben, die vom Anfalljahr und vom Vertrag abhängen.
-<code>generate_xl_indices_per_claim()</code> stellt sie je Schaden zusammen.</p>""",
+        methode="""<p>Priorität und Limit werden von Jahr zu Jahr mit einem Index fortgeschrieben, der vom Anfalljahr und vom Vertrag abhängt.
+<code>generate_xl_indices_per_claim()</code> stellt diese Indizes für jeden Schaden zusammen.</p>""",
         stellen=[
-            ('R/sicr.R', 409, 416, 'Vor der Schleife kommt die Berechnung für die IBNR-Schäden dazu:'),
-            ('R/sicr.R', 247, 259, 'In <code>sample_ibnr()</code> wird sie nur noch übergeben:'),
+            ('R/sicr.R', 409, 416, 'Die Berechnung für die IBNR-Schäden wandert vor die Schleife:'),
+            ('R/sicr.R', 247, 259, 'In <code>sample_ibnr()</code> wird das Ergebnis nur noch übergeben:'),
         ],
-        warum="""<p>Welche Spätschäden mit welchem Anfalljahr erwartet werden, steht vor der Simulation fest. Gezogen wird nur, wessen Zahlungen sie
-kopieren. Die Indizes sind deshalb in jeder Realisierung dieselben. <code>xl_cashflow()</code> hat für diesen Fall schon den Parameter
+        warum="""<p>Wie viele Spätschäden in welchem Anfalljahr zu erwarten sind, steht schon vor der Simulation fest. Zufällig ist nur, wessen Zahlungen sie
+übernehmen. Die Indizes ändern sich also nie. <code>xl_cashflow()</code> hat dafür sogar schon den passenden Parameter
 <code>xl_indices_per_claim</code>, er wird hier nur nicht genutzt.</p>""",
         urteil='übernehmen',
-        empfehlung="""<p>Die Änderung folgt dem Weg, der für die bekannten Schäden schon im Code steht.</p>""",
-        pruefen_text="""<p>Einmal vor und einmal nach dem Umbau ausführen, im selben Ordner. Die letzte Zeile muss <code>TRUE</code> ergeben.</p>""",
-        heute="""<p>aktuar3 legt vor der Schleife alles bereit, was für die IBNR-Schäden feststeht, neben den Indizes auch Priorität, Limit und Quote.</p>""",
+        empfehlung="""<p>Für die bekannten Schäden ist es im Code schon so gelöst. Die IBNR-Schäden ziehen hier nur nach.</p>""",
+        pruefen_text=VORHER_NACHHER,
+        heute="""<p>aktuar3 bereitet vor der Schleife alles vor, was für die IBNR-Schäden feststeht. Dazu gehören neben den Indizes auch Priorität, Limit und
+Quote.</p>""",
         heute_code=[('R/sicr.R', 939, 947)],
     ),
     dict(
         id="output", schritt="simulieren", rang=9,
-        titel='xl_cashflow() hält sich an die eigene Warnung',
-        ort='Hilfsfunktion <code>xl_cashflow()</code>',
-        kurz='Bei ungültigem <code>output</code> kündigt die Warnung die Zukunft an, zurück kommen aber Historie und Zukunft zusammen.',
-        bedeutung='Verändert Ergebnisse nur bei einem eigenen Aufruf mit ungültigem <code>output</code>. <code>sicr()</code> selbst ist nicht betroffen.',
+        titel='xl_cashflow() tut nicht, was die Warnung ankündigt',
+        ort='<code>xl_cashflow()</code>',
+        kurz='Bei einem ungültigen <code>output</code> verspricht die Warnung, dass nur die künftigen Jahre zurückkommen. Tatsächlich kommen alle Jahre.',
+        bedeutung='Betrifft nur, wer <code>xl_cashflow()</code> selbst mit ungültigem <code>output</code> aufruft. <code>sicr()</code> macht das nie.',
         werte=[
-            ('Ergebnisse', 'berichtigt', 'nur bei ungültigem <code>output</code>, sonst bitgleich'),
-            ('Laufzeit', 'ohne Bedeutung', 'nicht eigens gemessen'),
+            ('Ergebnisse', 'werden berichtigt', 'nur bei ungültigem <code>output</code>, sonst bleiben sie gleich'),
+            UNGEMESSEN,
             ('Aufwand', '1 Zeile', '<code>&lt;-</code> statt <code>==</code>'),
-            ("Setzt voraus", "nichts", "geht für sich allein"),
         ],
-        methode="""<p><code>output</code> legt fest, ob <code>xl_cashflow()</code> die vergangenen Jahre, die künftigen oder beide zurückgibt.</p>""",
+        methode="""<p>Mit <code>output</code> legt man fest, ob <code>xl_cashflow()</code> die vergangenen Jahre, die künftigen oder alle zurückgibt.</p>""",
         stellen=[
             ('R/reinsurance.R', 310, 325),
         ],
-        warum="""<p><code>output == "future"</code> vergleicht nur und verwirft das Ergebnis. <code>output</code> behält also den ungültigen Wert, keine der
-beiden Abfragen danach trifft zu, und es bleibt der letzte Fall mit allen Jahren.</p>""",
+        warum="""<p><code>output == "future"</code> ist ein Vergleich und keine Zuweisung. In <code>output</code> steht danach also immer noch der ungültige Wert.
+Keine der beiden folgenden Abfragen passt, und deshalb greift der letzte Fall, der alle Jahre zurückgibt.</p>""",
         urteil='übernehmen',
-        empfehlung="""<p>Ein Zeichen, kein Risiko.</p>""",
-        pruefen_text="""<p>Dafür muss am Paket nichts geändert werden. Beide Male müssten es 250 Spalten sein. In 1.1.1 sind es beim zweiten Aufruf 285.</p>""",
-        heute="""<p>In aktuar3 steht dieselbe Korrektur.</p>""",
+        empfehlung="""<p>Die Korrektur ist winzig, und an richtigen Aufrufen ändert sie nichts.</p>""",
+        pruefen_text="""<p>Beide Aufrufe müssten 250 Spalten liefern. In sicr 1.1.1 sind es beim zweiten 285.</p>""",
+        heute="""<p>In aktuar3 ist die Zeile genauso berichtigt.</p>""",
         heute_code=[('R/reinsurance.R', 461, 464)],
     ),
     dict(
         id="quote", schritt="verdichten", rang=1,
-        titel="Die Quote dem richtigen Anfalljahr zuordnen",
-        ort="Großschäden auf Anfalljahre verdichten, ebenso bei Special Claims und Kleinschäden",
-        kurz="Sind die Zeilen in <code>reinsurance</code> nicht nach Anfalljahr sortiert, rechnet 1.1.1 mit der Quote eines anderen Jahres. "
-             "Eine Meldung gibt es nicht.",
-        bedeutung="Verändert Ergebnisse, aber nur bei unsortiertem <code>reinsurance</code>. Dann ist der Quotenanteil falsch.",
+        titel="Die Quote muss zum Anfalljahr passen",
+        ort="<code>aggregate_large_claims_results()</code>, <code>compute_special_claims()</code> und <code>compute_small_claims()</code>",
+        kurz="Sind die Zeilen in <code>reinsurance</code> nicht nach Anfalljahr sortiert, rechnet sicr 1.1.1 mit der Quote eines anderen Jahres. "
+             "Einen Hinweis darauf gibt es nicht.",
+        bedeutung="Betrifft nur ein unsortiertes <code>reinsurance</code>. Dann ist der Quotenanteil falsch, im Beispiel um mehr als die Hälfte zu hoch.",
         werte=[
-            ("Ergebnisse", "berichtigt", "nur bei unsortiertem <code>reinsurance</code>, sonst bitgleich"),
-            ("Laufzeit", "ohne Bedeutung", "eine Zuordnung je Aufruf, außerhalb der Simulation; nicht eigens gemessen"),
+            ("Ergebnisse", "werden berichtigt", "nur bei unsortiertem <code>reinsurance</code>, sonst bleiben sie gleich"),
+            UNGEMESSEN,
             ("Aufwand", "3 Zeilen", "dieselbe Änderung in drei Dateien"),
-            ("Setzt voraus", "nichts", "geht für sich allein"),
         ],
-        methode="""<p>Nach der Simulation werden die Schäden zu einer Zeile je Anfalljahr zusammengefasst, vom ersten bis zum letzten Jahr.
-Jede Zeile wird mit der Quote ihres Anfalljahres multipliziert. Das ergibt <code>large_ceded_quota_payments</code>.</p>""",
+        methode="""<p>Nach der Simulation werden die Schäden je Anfalljahr zusammengefasst. Jedes Anfalljahr wird dann mit seiner Quote multipliziert, und
+daraus entsteht <code>large_ceded_quota_payments</code>.</p>""",
         stellen=[
             ("R/aggregate_large_claims_results.R", 189, 194, "Bei den Großschäden:"),
             ("R/special_claims.R", 347, 350, "Bei den Special Claims:"),
             ("R/small_claims.R", 610, 613, "Bei den Kleinschäden:"),
         ],
-        warum="""<p><code>%in%</code> beantwortet nur die Frage, <em>ob</em> ein Jahr im Zeitraum liegt. Die Quoten kommen deshalb in der
-Reihenfolge heraus, in der sie in <code>reinsurance</code> stehen. <code>match()</code> sucht dagegen für jedes Anfalljahr die passende Zeile.
-<code>sicr()</code> und <code>xl_cashflow()</code> machen es in 1.1.1 bereits so, nur diese drei Stellen nicht.</p>
-<p>Zum Vergleich wurde der Beispielvertrag umgedreht, also das jüngste Jahr zuerst. Am Vertrag selbst ändert das nichts.
-Künftiger Quotenanteil der Großschäden bei 100 Realisierungen:</p>
-<table><tr><th>Anfalljahr</th><th>sortiert</th><th>umgedreht, 1.1.1</th><th>umgedreht, mit Änderung</th></tr>
+        warum="""<p><code>%in%</code> sagt nur, <em>ob</em> ein Jahr im Zeitraum liegt. Die Quoten kommen deshalb in der Reihenfolge heraus, in der sie in
+<code>reinsurance</code> stehen. <code>match()</code> sucht dagegen zu jedem Anfalljahr die passende Zeile. <code>sicr()</code> und
+<code>xl_cashflow()</code> machen das auch in sicr 1.1.1 schon so, nur diese drei Stellen nicht.</p>
+<p>Zum Vergleich wurde der Beispielvertrag umgedreht, sodass das jüngste Jahr oben steht. Am Vertrag selbst ändert das nichts, am künftigen
+Quotenanteil der Großschäden aber sehr wohl (100 Realisierungen):</p>
+<table><tr><th>Anfalljahr</th><th>sortiert</th><th>umgedreht, sicr 1.1.1</th><th>umgedreht, mit Änderung</th></tr>
 <tr><td>1989</td><td>229.319</td><td>91.728</td><td>229.319</td></tr>
 <tr><td>2006</td><td>502.094</td><td>502.094</td><td>502.094</td></tr>
 <tr><td>2023</td><td>2.145.432</td><td>5.363.580</td><td>2.145.432</td></tr>
-<tr><td>Alle Jahre</td><td>37.004.137</td><td>58.682.255</td><td>37.004.137</td></tr></table>
-<p>2006 liegt genau in der Mitte des Zeitraums und trifft deshalb auch umgedreht die eigene Zeile.
-Bei Special Claims und Kleinschäden tritt derselbe Fehler auf. Mit der Änderung liefern alle drei Stellen umgedreht bitgleich dasselbe
-wie sortiert.</p>
-<p><code>reinsurance_ok()</code> meldet dazu nichts. Die Funktion prüft, ob jedes Anfalljahr vorhanden ist, aber nicht die Reihenfolge.</p>""",
+<tr><td>alle Jahre</td><td>37.004.137</td><td>58.682.255</td><td>37.004.137</td></tr></table>
+<p>2006 stimmt nur deshalb, weil es genau in der Mitte liegt und beim Umdrehen an seinem Platz bleibt. Bei Special Claims und
+Kleinschäden passiert dasselbe. Mit der Änderung ist es an allen drei Stellen egal, wie die Tabelle sortiert ist.</p>
+<p>Auch <code>reinsurance_ok()</code> hilft hier nicht: Die Funktion prüft, ob alle Anfalljahre da sind, aber nicht, in welcher Reihenfolge.</p>""",
         urteil="übernehmen",
-        empfehlung="""<p>Mit sortiertem <code>reinsurance</code>, wie in der Vignette, waren die bisherigen Ergebnisse richtig und bleiben es.
-Die Änderung schützt für den Fall, dass die Tabelle einmal anders sortiert ankommt, etwa aus Excel.</p>""",
-        pruefen_text="""<p>Dafür muss am Paket nichts geändert werden. Die beiden Summen am Ende müssten gleich sein. In 1.1.1 sind sie
-141.470.291 und 148.814.212, mit der Änderung zweimal 141.470.291. Hier ist die Historie enthalten, und es sind nur
-5 Realisierungen, deshalb weichen die Zahlen von der Tabelle oben ab.</p>""",
-        heute="""<p>aktuar3 hat dafür eine kleine Hilfsfunktion, die alle drei Stellen aufrufen. Sie bricht außerdem mit einer Meldung ab, wenn
-ein Anfalljahr fehlt.</p>""",
+        empfehlung="""<p>In der Vignette ist <code>reinsurance</code> sortiert, dort war also immer alles richtig. Die Änderung hilft, wenn die Tabelle einmal anders
+sortiert ankommt, zum Beispiel aus Excel.</p>""",
+        pruefen_text="""<p>Die beiden Summen am Ende müssten gleich sein. In sicr 1.1.1 sind es 141.470.291 und 148.814.212, nach der Änderung zweimal
+141.470.291. Anders als in der Tabelle oben zählt hier auch die Historie mit, und gerechnet wird nur mit 5 Realisierungen.</p>""",
+        heute="""<p>In aktuar3 rufen alle drei Stellen dieselbe kleine Hilfsfunktion auf. Fehlt ein Anfalljahr, bricht sie mit einer Meldung ab.</p>""",
         heute_code=[("R/reinsurance.R", 271, 280)],
     ),
     dict(
         id="kleinnull", schritt="klein", rang=8,
-        titel='Kleinschäden auch ohne Rückversicherung vollständig ausgeben',
-        ort='Kleinschäden, <code>compute_small_claims()</code>',
-        kurz='Ohne <code>reinsurance</code> ist <code>small_ceded_quota_payments</code> leer statt eine Matrix mit Nullen.',
-        bedeutung='Verändert nur die Form der Ausgabe ohne Rückversicherung. Der Excel-Export dieser Tabelle ist damit möglich.',
+        titel='Kleinschäden ohne Rückversicherung: Nullen statt nichts',
+        ort='<code>compute_small_claims()</code>',
+        kurz='Gibt es keine Rückversicherung, sollte <code>small_ceded_quota_payments</code> eine Matrix voller Nullen sein. Stattdessen ist es leer.',
+        bedeutung='Betrifft nur Rechnungen ohne Rückversicherung. Die Tabelle lässt sich danach ganz normal nach Excel ausgeben.',
         werte=[
-            ('Ergebnisse', 'ergänzt', 'nur ohne <code>reinsurance</code>, sonst bitgleich'),
-            ('Laufzeit', 'ohne Bedeutung', 'nicht eigens gemessen'),
-            ('Aufwand', '1 Zeile', 'zwei Anführungszeichen weg'),
-            ("Setzt voraus", "nichts", "geht für sich allein"),
+            ('Ergebnisse', 'werden ergänzt', 'nur ohne <code>reinsurance</code>, sonst bleiben sie gleich'),
+            UNGEMESSEN,
+            ('Aufwand', '1 Zeile', 'zwei Anführungszeichen löschen'),
         ],
-        methode="""<p>Am Ende wird der Quotenanteil der Kleinschäden berechnet, wenn es eine Rückversicherung gibt. Für den anderen Fall steht am Anfang
-der Funktion schon eine Matrix mit Nullen bereit.</p>""",
+        methode="""<p>Zum Schluss berechnet die Funktion den Quotenanteil der Kleinschäden, sofern es eine Rückversicherung gibt. Für den anderen Fall
+legt sie schon am Anfang eine Matrix mit Nullen bereit.</p>""",
         stellen=[
             ('R/small_claims.R', 607, 615),
         ],
-        warum="""<p>Geprüft wird das Wort <code>"reinsurance"</code> und nicht das Objekt. Ein Wort ist nie <code>NULL</code>, deshalb wird immer gerechnet,
-auch ohne Rückversicherung. Die Quote ist dann leer, und die vorbereitete Matrix wird mit einem leeren Ergebnis überschrieben.</p>""",
+        warum="""<p>Abgefragt wird das Wort <code>"reinsurance"</code> in Anführungszeichen und nicht das Objekt. Ein Wort ist aber nie <code>NULL</code>, also wird
+immer gerechnet, auch ganz ohne Rückversicherung. Die Quote ist dann leer, und das leere Ergebnis überschreibt die
+vorbereiteten Nullen.</p>""",
         urteil='übernehmen',
-        empfehlung="""<p>So hat die Ausgabe immer dieselbe Form, und nachfolgender Code braucht keinen Sonderfall.</p>""",
-        pruefen_text="""<p>Dafür muss am Paket nichts geändert werden. In 1.1.1 kommen <code>NULL</code> und 0 heraus, mit der Änderung 35 Zeilen und 285 Spalten.</p>""",
-        heute="""<p>In aktuar3 steht dieselbe Abfrage.</p>""",
+        empfehlung="""<p>Die Ausgabe sieht dann immer gleich aus, und wer damit weiterrechnet, braucht keine Sonderbehandlung.</p>""",
+        pruefen_text="""<p>sicr 1.1.1 liefert <code>NULL</code> und die Länge 0. Nach der Änderung sind es 35 Zeilen und 285 Spalten.</p>""",
+        heute="""<p>In aktuar3 ist die Abfrage genauso berichtigt.</p>""",
         heute_code=[('R/small_claims.R', 620, 627)],
     ),
     dict(
         id="excel", schritt="excel", rang=10,
-        titel='Lange Ketten beim Excel-Export',
-        ort='Ausgabe nach Excel, <code>add_sicr_worksheet()</code>',
-        kurz='Werden viele Blätter mit <code>%&gt;%</code> aneinandergehängt, wird der Export nicht mehr fertig.',
-        bedeutung='Verändert keine Zahl. Lange Ketten wie die in der Vignette laufen damit überhaupt erst durch.',
+        titel='Der Excel-Export bleibt bei vielen Blättern hängen',
+        ort='<code>add_sicr_worksheet()</code> und <code>add_sicr_aggr_worksheet()</code>',
+        kurz='Hängt man wie in der Vignette viele Blätter mit <code>%&gt;%</code> aneinander, wird der Export nicht mehr fertig.',
+        bedeutung='Lange Ketten wie in der Vignette laufen damit überhaupt erst durch.',
         werte=[
-            ('Ergebnisse', 'unverändert', 'dieselben Tabellenblätter'),
-            ('Laufzeit', 'über 110 → 0,7 s', 'Mappe mit vier Blättern; in 1.1.1 nach 110 s abgebrochen'),
-            ('Aufwand', '6 Zeilen dazu', 'dieselbe Zeile in zwei Funktionen'),
-            ("Setzt voraus", "nichts", "geht für sich allein"),
+            ('Ergebnisse', 'bleiben gleich', 'es entstehen dieselben Blätter'),
+            ('Laufzeit', '0,7 s statt über 110 s', 'für vier Blätter; mit sicr 1.1.1 nach 110 s abgebrochen'),
+            ('Aufwand', '6 neue Zeilen', 'dieselbe Ergänzung in zwei Funktionen'),
         ],
-        methode="""<p>In der Vignette entsteht die Arbeitsmappe in einer Kette: Jedes <code>add_sicr_worksheet()</code> nimmt die Mappe entgegen, fügt ein Blatt hinzu
-und gibt sie an den nächsten Schritt weiter.</p>""",
+        methode="""<p>In der Vignette entsteht die Arbeitsmappe in einer langen Kette. Jedes <code>add_sicr_worksheet()</code> nimmt die Mappe, fügt ein Blatt hinzu und
+reicht sie weiter.</p>""",
         stellen=[
             ('R/Excel_Output.R', 34, 38, 'In <code>add_sicr_worksheet()</code>:'),
             ('R/Excel_Output.R', 257, 261, 'In <code>add_sicr_aggr_worksheet()</code>:'),
         ],
-        warum="""<p>R wertet Argumente erst aus, wenn sie gebraucht werden, und <code>%&gt;%</code> gibt sie genauso weiter. Die Mappe wird in
-<code>add_sicr_worksheet()</code> erst tief in der eigenen langen Kette zum ersten Mal gebraucht. Dann beginnt die Auswertung des
-vorigen Blatts, darin die des vorvorigen, und so weiter. Ab vier Blättern wird die Verschachtelung so tief, dass R an seine Grenze stößt. Dann wird auf jeder Ebene neu angesetzt, und der Export kommt nicht mehr zum Ende. Geprüft wurde das mit openxlsx2 1.32, mit älteren Fassungen kann es anders sein.</p>
-<p><code>force(workbook)</code> wertet die Mappe gleich am Anfang aus. Danach liegt immer nur ein Schritt offen.</p>""",
+        warum="""<p>R berechnet ein Argument erst, wenn es wirklich gebraucht wird, und daran ändert auch <code>%&gt;%</code> nichts. In
+<code>add_sicr_worksheet()</code> wird die Mappe aber erst tief im Inneren einer weiteren langen Kette gebraucht. Dort fängt R an, das vorige Blatt
+zu bauen, und stößt dabei auf das Blatt davor, und so weiter. Ab vier Blättern ist das so tief verschachtelt, dass R an eine Grenze stößt und
+auf jeder Ebene wieder von vorn anfängt. Der Export kommt dann nicht mehr zum Ende.</p>
+<p><code>force(workbook)</code> sorgt dafür, dass die Mappe gleich zu Beginn fertig vorliegt. So ist immer nur ein Blatt in Arbeit.</p>
+<p>Ausprobiert wurde das mit openxlsx2 1.32. Mit einer älteren Version kann es sich anders verhalten.</p>""",
         urteil='übernehmen',
-        empfehlung="""<p>Die Kette aus der Vignette mit ihren 32 Blättern läuft damit in rund 8 Sekunden in einem Stück durch. Ohne die Änderung hilft es, die Mappe nach jedem Blatt einer Variablen zuzuweisen.</p>""",
-        pruefen_text="""<p>Das Skript baut Mappen mit einem bis vier Blättern und zeigt jeweils die Zeit. In 1.1.1 erscheinen drei Zeiten, die vierte Mappe muss abgebrochen werden. Mit der Änderung erscheinen alle vier, jede um eine Sekunde oder darunter.</p>""",
-        heute="""<p>In aktuar3 steht dieselbe Zeile in beiden Funktionen.</p>""",
+        empfehlung="""<p>Die Kette aus der Vignette mit ihren 32 Blättern läuft damit in rund 8 Sekunden durch. Ohne die Änderung kann man sich behelfen, indem man
+die Mappe nach jedem Blatt in einer Variablen speichert.</p>""",
+        pruefen_text="""<p>Das Skript baut Mappen mit einem, zwei, drei und vier Blättern und stoppt jeweils die Zeit. Mit sicr 1.1.1 erscheinen nur drei Zeiten, danach
+muss man abbrechen. Nach der Änderung dauert jede Mappe rund eine Sekunde oder weniger.</p>""",
+        heute="""<p>aktuar3 macht es in beiden Funktionen genauso.</p>""",
         heute_code=[('R/Excel_Output.R', 34, 37)],
     ),
     dict(
         id="backtesting", schritt="plots", rang=11,
-        titel='Backtesting ohne neues Kalenderjahr abfangen',
-        ort='Plots, <code>backtesting_multiyears()</code>',
-        kurz='Enthalten die neuen Daten noch kein Jahr nach <code>last_orig_year</code>, zeichnet 1.1.1 trotzdem ein Diagramm.',
-        bedeutung='Verändert Ergebnisse nicht. Statt eines Diagramms ohne Aussage kommt eine Meldung.',
+        titel='Backtesting braucht mindestens ein neues Jahr',
+        ort='<code>backtesting_multiyears()</code>',
+        kurz='Reichen die neuen Daten noch gar nicht über <code>last_orig_year</code> hinaus, gibt es nichts zu vergleichen. sicr 1.1.1 zeichnet trotzdem '
+             'ein Diagramm.',
+        bedeutung='Statt eines Diagramms ohne Aussage kommt eine Meldung.',
         werte=[
-            ('Ergebnisse', 'unverändert', 'bitgleich, sobald ein neues Jahr vorliegt'),
-            ('Laufzeit', 'ohne Bedeutung', 'nicht eigens gemessen'),
-            ('Aufwand', '4 Zeilen dazu, 1 weg', ''),
-            ("Setzt voraus", "nichts", "geht für sich allein"),
+            ('Ergebnisse', 'bleiben gleich', 'sobald ein neues Jahr vorliegt'),
+            UNGEMESSEN,
+            ('Aufwand', '4 neue Zeilen', 'dafür entfällt ein Kommentar'),
         ],
-        methode="""<p><code>backtesting_multiyears()</code> vergleicht für jedes Jahr nach der Reservierung die erwarteten mit den tatsächlichen Zahlungen.</p>""",
+        methode="""<p><code>backtesting_multiyears()</code> stellt für jedes Jahr nach der Reservierung die erwarteten Zahlungen den tatsächlichen gegenüber.</p>""",
         stellen=[
             ('R/plots.R', 1982, 1990),
         ],
-        warum="""<p>Im Code steht dazu schon ein Kommentar: „Fehler abfangen, dass years_count &lt; 1“. Die Abfrage selbst fehlt noch.
-Ohne neues Jahr ist <code>n_years</code> gleich 0, die Schleife läuft über <code>1:0</code> und damit rückwärts. Das Diagramm zeigt dann zwei
-Jahre, 2024 und 2023, mit demselben Erwartungswert.</p>""",
+        warum="""<p>Im Code ist der Fall schon als Kommentar vorgemerkt: „Fehler abfangen, dass years_count &lt; 1“. Nur die Abfrage dazu fehlt noch. Ohne
+neues Jahr ist <code>n_years</code> gleich 0. Die Schleife läuft dann über <code>1:0</code>, also rückwärts, und das Diagramm zeigt die beiden
+Jahre 2024 und 2023 mit demselben Erwartungswert.</p>""",
         urteil='übernehmen',
-        empfehlung="""<p>Damit ist der offene Punkt aus dem Kommentar erledigt.</p>""",
-        pruefen_text="""<p>Dafür muss am Paket nichts geändert werden. In 1.1.1 kommt eine Tabelle mit den Jahren 2024 und 2023 heraus, mit der Änderung eine Meldung.</p>""",
+        empfehlung="""<p>Damit ist der vorgemerkte Punkt erledigt.</p>""",
+        pruefen_text="""<p>sicr 1.1.1 gibt eine Tabelle mit den Jahren 2024 und 2023 zurück. Nach der Änderung erscheint stattdessen eine Meldung.</p>""",
         heute="""<p>In aktuar3 steht dieselbe Prüfung.</p>""",
         heute_code=[('R/plots.R', 1511, 1514)],
     ),
     dict(
         id="exact", schritt="groesser", rang=20, patch=False,
         titel="Erwartungswerte ausrechnen statt simulieren",
-        ort="Großschäden simulieren, <code>sicr(exact = TRUE)</code> in aktuar3",
-        kurz="Bis auf den XL-Anteil lässt sich der Best Estimate ohne Zufallszahlen ausrechnen. Simuliert wird dann nur noch der XL.",
-        bedeutung="Eigene Rechenart, kein Ersatz. Der Best Estimate brutto hat dann keinen Zufallsfehler mehr.",
+        ort="<code>sicr(exact = TRUE)</code> in aktuar3",
+        kurz="Den Best Estimate kann man fast vollständig ausrechnen, ganz ohne Zufallszahlen. Nur für den XL braucht man noch die Simulation.",
+        bedeutung="Ein zusätzlicher Rechenweg. Der Best Estimate brutto hängt dann nicht mehr vom Zufall ab.",
         werte=[
-            ("Ergebnisse", "andere Zahlen", "derselbe Erwartungswert, ohne Zufallsfehler im Brutto"),
-            ("Laufzeit", "nicht gemessen", "für den Vergleich mit 1.1.1 auf dieser Seite"),
+            ("Ergebnisse", "andere Zahlen", "derselbe Erwartungswert, aber brutto ohne Zufallsfehler"),
+            ("Laufzeit", "nicht gemessen", ""),
             ("Aufwand", "groß", "186 Zeilen in einer eigenen Datei"),
-            ("Setzt voraus", "einen Umbau", "in aktuar3 baut es auf der aufgeteilten <code>sicr()</code> auf"),
+            ("Voraussetzung", "ein Umbau", "in aktuar3 ist <code>sicr()</code> dafür in kleinere Schritte aufgeteilt"),
         ],
-        methode="""<p>Die Simulation nähert sich mit wachsendem <code>n</code> einem Erwartungswert. Für Schadenzahlungen, Renten, IBNR und Quote
-lässt sich dieser Wert direkt angeben, weil jede Zahlung nur einfach in die Summe eingeht.</p>
-<p>Beim XL geht das nicht. Priorität und Limit hängen am ganzen Zahlungsverlauf eines Schadens, deshalb bleibt es dort bei der
-Simulation.</p>""",
-        warum="""<p>Aus einem Pool wird jede Zeile mit derselben Wahrscheinlichkeit gezogen. Statt einer Zeile nimmt man den Mittelwert der Zahlungen
-und merkt sich für jeden Schaden, mit welcher Wahrscheinlichkeit er im nächsten Jahr in welcher Reserveklasse steht. So geht es Jahr für
-Jahr bis zum Ende des Tails weiter. Renten werden mit ihrer Überlebenswahrscheinlichkeit gewichtet, ein IBNR-Schaden ist der Mittelwert
-seines Pools.</p>
-<p>Verteilungen und Quantile gibt es auf diesem Weg nicht. Dafür bleibt die Simulation nötig.</p>""",
+        methode="""<p>Je mehr Realisierungen man rechnet, desto näher kommt die Simulation einem festen Erwartungswert. Bei Schadenzahlungen, Renten, IBNR und
+Quote kann man diesen Wert direkt angeben, denn jede Zahlung fließt dort einfach in eine Summe ein.</p>
+<p>Beim XL geht das nicht. Ob Priorität und Limit erreicht werden, hängt vom ganzen Verlauf eines Schadens ab. Dort wird deshalb weiter
+simuliert.</p>""",
+        warum="""<p>Aus einem Pool wird jede Zeile mit derselben Wahrscheinlichkeit gezogen. Statt eine Zeile zu ziehen, nimmt man also gleich den Mittelwert der
+Zahlungen. Außerdem merkt man sich für jeden Schaden, mit welcher Wahrscheinlichkeit er im nächsten Jahr in welcher Reserveklasse steht,
+und geht so Jahr für Jahr bis zum Ende des Tails. Bei Renten zählt jede Zahlung mit der Wahrscheinlichkeit, dass die Person noch lebt. Ein
+IBNR-Schaden ist einfach der Durchschnitt seines Pools.</p>
+<p>Verteilungen und Quantile bekommt man auf diesem Weg nicht. Dafür bleibt die Simulation nötig.</p>""",
         urteil="später ansehen",
-        empfehlung="""<p>Die Methode bleibt dieselbe, es ist aber deutlich mehr als eine Korrektur. Als unabhängige Probe ist die Idee auch ohne Übernahme
-nützlich: Mit großem <code>n</code> muss die Simulation auf den ausgerechneten Wert zulaufen.</p>""",
-        heute="""<p>Der Ausschnitt zeigt den Einstieg. Die Schritte darunter stehen in derselben Datei.</p>""",
+        empfehlung="""<p>Das Verfahren bleibt dasselbe, aber der Aufwand geht weit über eine Korrektur hinaus. Nützlich ist die Idee auch so, nämlich als
+unabhängige Probe: Mit großem <code>n</code> muss sich die Simulation dem ausgerechneten Wert nähern.</p>""",
+        heute="""<p>Der Ausschnitt zeigt den Einstieg, die einzelnen Schritte folgen in derselben Datei.</p>""",
         heute_code=[("R/exact.R", 1, 23)],
     ),
     dict(
         id="cores", schritt="groesser", rang=21, patch=False,
         titel="Auf mehreren Kernen rechnen",
-        ort="Großschäden simulieren, <code>sicr(cores = 4)</code> in aktuar3",
-        kurz="Die Realisierungen hängen nicht voneinander ab. Sie lassen sich deshalb auf mehrere Kerne verteilen.",
-        bedeutung="Spart Wartezeit bei großem <code>n</code>. Die gezogenen Zufallszahlen sind dann andere als auf einem Kern.",
+        ort="<code>sicr(cores = 4)</code> in aktuar3",
+        kurz="Die Realisierungen hängen nicht voneinander ab. Deshalb können mehrere Prozessorkerne gleichzeitig daran arbeiten.",
+        bedeutung="Spart bei großem <code>n</code> viel Wartezeit. Die Zufallszahlen sind dann allerdings andere als auf einem Kern.",
         werte=[
             ("Ergebnisse", "andere Zufallszahlen", "gleiches Verfahren, gleicher Erwartungswert"),
-            ("Laufzeit", "nicht gemessen", "für den Vergleich mit 1.1.1 auf dieser Seite"),
+            ("Laufzeit", "nicht gemessen", ""),
             ("Aufwand", "groß", "232 Zeilen in einer eigenen Datei"),
-            ("Setzt voraus", "einen Umbau", "Vorbereitung und Schleife müssen getrennt sein"),
+            ("Voraussetzung", "ein Umbau", "Vorbereitung und Schleife müssen getrennt sein"),
         ],
-        methode="""<p><code>sicr()</code> zieht eine Realisierung nach der anderen und summiert auf. Keine braucht das Ergebnis der vorigen, nur die
-Zufallszahlen laufen fortlaufend weiter.</p>""",
-        warum="""<p>Damit das Ergebnis bei gleichem <code>seed</code> immer dasselbe ist, teilt aktuar3 die Realisierungen in feste Blöcke. Jeder Block bekommt
-einen eigenen Zufallsstrom, der aus <code>seed</code> abgeleitet wird. Ob zwei oder vier Kerne die Blöcke abarbeiten, ändert dann nichts.</p>
-<p>Aufwendig ist weniger das Rechnen als das Drumherum: Jeder Prozess braucht eigenen Speicher, und das Starten kostet Zeit. Bei kleinem
-<code>n</code> lohnt es sich nicht.</p>""",
+        methode="""<p><code>sicr()</code> rechnet eine Realisierung nach der anderen und zählt sie zusammen. Keine davon braucht das Ergebnis der vorigen, nur die
+Zufallszahlen werden fortlaufend gezogen.</p>""",
+        warum="""<p>Bei gleichem <code>seed</code> soll immer dasselbe herauskommen. aktuar3 teilt die Realisierungen deshalb in feste Blöcke auf, und jeder Block
+bekommt seine eigenen Zufallszahlen, die sich aus <code>seed</code> ergeben. Dann ist es egal, ob zwei oder vier Kerne die Blöcke abarbeiten.</p>
+<p>Die meiste Arbeit steckt nicht im Rechnen, sondern im Drumherum: Jeder Prozess braucht eigenen Speicher, und schon das Starten kostet Zeit. Bei
+kleinem <code>n</code> lohnt sich das nicht.</p>""",
         urteil="später ansehen",
-        empfehlung="""<p>Die einzelnen Beschleunigungen weiter oben sind einfacher und ändern keine Zahl. Sie kommen besser zuerst.</p>""",
-        heute="""<p>Der Ausschnitt zeigt, wie die Realisierungen aufgeteilt werden und jeder Block seinen Zufallsstrom bekommt.</p>""",
+        empfehlung="""<p>Die kleineren Beschleunigungen weiter oben sind einfacher und ändern keine einzige Zahl. Es liegt nahe, mit ihnen anzufangen.</p>""",
+        heute="""<p>Hier sieht man, wie die Realisierungen aufgeteilt werden und jeder Block seine Zufallszahlen bekommt.</p>""",
         heute_code=[("R/parallel.R", 26, 42)],
     ),
 ]

@@ -1,78 +1,108 @@
 <!doctype html>
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>sicr 1.1.1 und aktuar3: die Änderungen zum Durcharbeiten</title>
+<title>Von sicr 1.1.1 zu aktuar3: Was sich geändert hat</title>
 <style>
-:root{--ink:#1c2430;--mute:#5b6675;--line:#dbe0e6;--acc:#1b5fa8;--weg:#fdebe8;--neu:#e5f4e8}
+:root{--ink:#1c2430;--mute:#5b6675;--line:#dbe0e6;--acc:#1b5fa8;--weg:#fdebe8;--neu:#e5f4e8;--leiste:#f6f7f9}
 *{box-sizing:border-box}
-body{margin:0;font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:#fff}
-main{max-width:1000px;margin:0 auto;padding:40px 24px 120px}
-a{color:var(--acc)}p,li,dd{overflow-wrap:break-word}
-main>p,article>p,article>ul,article>ol,details>p,header p{max-width:720px}
-h1{font-size:30px;line-height:1.25;margin:0 0 12px}h2{font-size:25px;line-height:1.3;margin:0 0 8px}h3{font-size:18px;margin:30px 0 6px}
+body{margin:0;font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:#fff;display:grid;grid-template-columns:300px minmax(0,1fr)}
+a{color:var(--acc)}p,li,dd{overflow-wrap:break-word}p{margin:0 0 14px}
+h1{font-size:32px;line-height:1.2;margin:0 0 16px}h2{font-size:27px;line-height:1.25;margin:0 0 8px}h3{font-size:18px;line-height:1.35;margin:0 0 8px}
+p+h3,table+h3,dl+h3{margin-top:26px}
 code,pre,.z{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-code{font-size:.9em}pre{font-size:12.5px;line-height:1.5;overflow:auto;background:#f6f7f9;border:1px solid var(--line);padding:12px;border-radius:4px}
-.entwurf{border:1px solid #d9b65c;background:#fdf7e6;padding:10px 14px;border-radius:4px}
-.ablauf{list-style:none;padding:0;margin:12px 0 0;border-top:1px solid var(--line)}
-.ablauf li{display:grid;grid-template-columns:270px 1fr;gap:4px 20px;padding:8px 0;border-bottom:1px solid var(--line)}
-.ablauf li b{font-weight:600}.ablauf li a{display:block}.ablauf li a+a{margin-top:4px}.ablauf span{color:var(--mute)}
-.rang li{margin:6px 0}.rang span{display:block;color:var(--mute);font-size:15px}
-.b{border-top:3px solid var(--ink);margin-top:64px;padding-top:20px}
-.ort{color:var(--mute);margin:0 0 4px;font-size:15px}.kurz{font-size:18px;margin:0 0 18px}
-.werte{display:grid;grid-template-columns:repeat(4,1fr);margin:0;border:1px solid var(--line);border-radius:4px}
-.werte div{padding:12px 14px;border-left:1px solid var(--line)}.werte div:first-child{border-left:0}
-.werte dt{color:var(--mute);font-size:14px}.werte dd{margin:2px 0 0;font-size:14px;line-height:1.45}.werte dd b{display:block;font-size:16px}
+code{font-size:.9em}pre{font-size:13px;line-height:1.5;overflow:auto;background:var(--leiste);border:1px solid var(--line);padding:12px;border-radius:4px;margin:0 0 14px}
+nav{position:sticky;top:0;height:100vh;overflow-y:auto;background:var(--leiste);border-right:1px solid var(--line);padding:26px 0 40px;font-size:14.5px;line-height:1.4}
+nav p,nav h4{margin:0;padding:0 22px}nav p{color:var(--mute)}nav h4{font-size:13.5px;margin-top:18px;padding-bottom:3px;color:var(--mute);font-weight:600}
+nav ul{list-style:none;margin:0;padding:0}
+nav a{display:block;padding:5px 22px 5px 34px;color:var(--ink);text-decoration:none;position:relative}nav a.oben{padding-left:22px;font-weight:600}
+nav a:hover{background:#e9edf2}nav a[aria-current]{background:#dfe8f3;color:#103f74}
+nav a[data-w]::before{content:"";position:absolute;left:17px;top:11px;width:9px;height:9px;border-radius:50%;border:1.5px solid #9aa5b3}
+nav a[data-w=ja]::before{background:#2f8a4a;border-color:#2f8a4a}nav a[data-w=spaeter]::before{background:#d99a1c;border-color:#d99a1c}nav a[data-w=nein]::before{background:#8a94a1;border-color:#8a94a1}
+main{padding:40px 48px 120px;max-width:2200px}
+.spalten{display:grid;grid-template-columns:minmax(380px,5fr) minmax(0,7fr);gap:0 48px;align-items:start}
+.text{max-width:760px}.quelle{min-width:0;container-type:inline-size}
+.b{border-top:3px solid var(--ink);margin-top:72px;padding-top:22px;scroll-margin-top:0}
+.b>header{max-width:1000px}.ort{color:var(--mute);margin:0 0 4px;font-size:15px}.kurz{font-size:19px;line-height:1.5;margin:0 0 20px}
+.werte{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);margin:0 0 28px;border-block:1px solid var(--line)}
+.werte div{padding:12px 20px}.werte div+div{border-left:1px solid var(--line)}.werte div:first-child{padding-left:0}
+.werte dt{color:var(--mute);font-size:14px}.werte dd{margin:2px 0 0;font-size:14.5px;line-height:1.45;color:var(--mute)}.werte dd b{display:block;font-size:17px;color:var(--ink)}
 .stelle{margin:18px 0 6px}
-.paar{display:grid;gap:10px;margin:10px 0 16px}.code{min-width:0;border:1px solid var(--line);border-radius:4px;overflow:hidden}
-.kopf{font-size:13.5px;padding:6px 12px;background:#f6f7f9;border-bottom:1px solid var(--line)}
-.z{overflow-x:auto;font-size:12.5px;line-height:1.55;padding:6px 0}
-.l{display:flex;width:max-content;min-width:100%;white-space:pre}.l b{flex:none;width:44px;padding-right:12px;text-align:right;color:#8a94a1;font-weight:400;user-select:none}
+.paar{display:grid;gap:10px;margin:0 0 18px}.code{min-width:0;border:1px solid var(--line);border-radius:4px;overflow:hidden}
+.kopf{font-size:14px;padding:6px 12px;background:var(--leiste);border-bottom:1px solid var(--line)}
+.z{overflow-x:auto;font-size:13px;line-height:1.55;padding:6px 0}
+.l{display:flex;width:max-content;min-width:100%;white-space:pre}.l b{flex:none;width:44px;padding-right:12px;text-align:right;color:#6d7886;font-weight:400;user-select:none}
 .l span{padding-right:14px}.l i{color:#4c6b52;font-style:normal}.l.weg{background:var(--weg)}.l.neu{background:var(--neu)}.l.leer{display:none}
-details{border-top:1px solid var(--line);padding:10px 0}details:first-of-type{margin-top:26px}
-summary{cursor:pointer;font-weight:600}
-.wahl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;border-top:1px solid var(--line);padding-top:16px}.wahl span{font-weight:600;margin-right:6px}
+@container (min-width:1300px){.paar{grid-template-columns:1fr 1fr}.l.leer{display:flex}}
+details{border-top:1px solid var(--line);padding:10px 0}details:last-of-type{border-bottom:1px solid var(--line)}
+details[open] summary{margin-bottom:10px}summary{cursor:pointer;font-weight:600}
+.wahl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:26px}.wahl span{flex-basis:100%;font-weight:600}
 button{font:inherit;font-size:15px;min-height:40px;padding:6px 14px;border:1px solid #9aa5b3;border-radius:4px;background:#fff;color:var(--ink);cursor:pointer}
 button:hover{background:#f1f4f8}button[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
 :focus-visible{outline:3px solid #7fb0e6;outline-offset:2px}
-.notiz{display:block;margin-top:14px;font-weight:600}.notiz textarea{display:block;width:100%;max-width:720px;margin-top:4px;font:inherit;font-weight:400;padding:8px 10px;border:1px solid #9aa5b3;border-radius:4px}
-#liste{white-space:pre-wrap;max-width:720px;font-size:14px}
-table{border-collapse:collapse;font-size:15px;margin:10px 0}th,td{padding:5px 16px 5px 0;text-align:right;border-bottom:1px solid var(--line)}th:first-child,td:first-child{text-align:left}
-.karte{width:100%;font-size:14.5px}.karte th,.karte td{text-align:left;vertical-align:top}.karte td:first-child{width:340px}
-.karte .datei th{padding-top:18px;color:var(--mute);font-weight:600}
-@media(max-width:720px){main{padding:24px 16px 80px}.werte{grid-template-columns:1fr 1fr}.werte div:nth-child(odd){border-left:0}.werte div:nth-child(n+3){border-top:1px solid var(--line)}
-.ablauf li{grid-template-columns:1fr}.karte{table-layout:fixed}.karte td:first-child{width:45%}.karte td{overflow-wrap:anywhere}table{font-size:14px}th,td{padding-right:8px}th:last-child,td:last-child{padding-right:0}button{min-height:44px}.l b{width:36px;padding-right:8px}}
-</style></head><body><main>
-<header><h1>sicr 1.1.1 und aktuar3: die Änderungen zum Durcharbeiten</h1>
-<p>aktuar3 ist aus sicr 1.1.1 entstanden. Diese Seite zeigt Änderung für Änderung, was heute anders ist, warum, und was es
-bringt. Achtzehn davon stehen für sich: Jede wurde einzeln in sicr 1.1.1 eingebaut und mit dem
-Original verglichen. So lässt sich bei jeder entscheiden, ob sie in sicr übernommen werden soll. Zwei größere Neuerungen am Ende
-werden nur beschrieben, weil sie einen Umbau voraussetzen.</p>
-<p>„Bitgleich“ heißt: Alle Zahlen stimmen bis zur letzten Stelle mit 1.1.1 überein. Geprüft wurde das für jede Änderung an 38 Varianten des
-Beispielbestands mit je zwei Seeds, dazu am Ablauf der Vignette einschließlich Excel-Ausgabe und an 36 weiteren Eingabevarianten. Die
-Laufzeiten stammen vom Beispielbestand mit 100 Realisierungen, Original und Änderung im Wechsel auf derselben Maschine
-(Cloud-Rechner, Intel Xeon mit 2,1 GHz, 4 Kerne, Linux, R 4.3.3). Einzelne Läufe schwankten um etwa 10 %, vereinzelt auch mehr.</p>
-<p>Unten stehen die Änderungen in der Reihenfolge der Vignette, danach nach Bedeutung. Am Ende folgt eine <a href="#funktionen">Übersicht
-aller Funktionen</a> und die eigene <a href="#auswahl">Auswahl</a> zum Kopieren.</p></header>
-<h3>In der Reihenfolge der Vignette</h3><ul class="ablauf">%%WEG%%</ul>
-<h3>Nach Bedeutung</h3><p>Zuerst, was Ergebnisse verändert, danach der Anteil an der Laufzeit.</p><ol class="rang">%%BEDEUTUNG%%</ol>
-<h3 id="alle">Alle zusammen</h3>%%ALLE%%
+.notiz{display:block;margin-top:14px;font-weight:600}.notiz textarea{display:block;width:100%;margin-top:4px;font:inherit;font-weight:400;padding:8px 10px;border:1px solid #9aa5b3;border-radius:4px}
+#liste{white-space:pre-wrap;max-width:1000px;font-size:14px}
+table{border-collapse:collapse;font-size:15px;line-height:1.45;margin:0 0 16px}th,td{padding:7px 18px 7px 0;text-align:right;vertical-align:top;border-bottom:1px solid var(--line)}th{vertical-align:bottom}th:first-child,td:first-child{text-align:left}
+.text td,.zeiten td{font-variant-numeric:tabular-nums}.zeiten{width:100%}
+.rang,.karte{width:100%}.rang th,.rang td,.karte th,.karte td{text-align:left}
+.rang td:first-child{color:var(--mute);width:34px}.rang td:nth-child(2){width:32%}.rang td:nth-child(4){white-space:nowrap}.rang td:last-child{white-space:nowrap}
+.karte td:first-child{width:27%}.karte td:last-child{width:30%}.karte td:last-child a{display:block}
+.karte .datei th{padding-top:20px;color:var(--mute);font-weight:600}
+#anfang>h3{margin-top:36px}
+@media(max-width:1600px){body{grid-template-columns:270px minmax(0,1fr)}main{padding:36px 32px 120px}.spalten{grid-template-columns:minmax(350px,2fr) minmax(0,3fr);gap:0 36px}.z,pre{font-size:12.5px}}
+@media(max-width:1150px){.karte{table-layout:fixed}.karte td,.karte th{overflow-wrap:anywhere}.spalten{grid-template-columns:minmax(0,1fr)}.quelle{margin-top:28px}}
+@media(max-width:800px){body{display:block}nav{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line)}main{padding:24px 16px 80px}
+.werte{grid-auto-flow:row}.werte div{padding-left:0}.werte div+div{border-left:0;border-top:1px solid var(--line)}
+.spalten{grid-template-columns:minmax(0,1fr)}table{font-size:14px}th,td{padding-right:8px;overflow-wrap:anywhere}.rang th:nth-child(4),.rang td:nth-child(4),.rang th:last-child,.rang td:last-child{display:none}.karte{table-layout:fixed}button,nav a{min-height:44px}}
+</style></head><body>
+<nav aria-label="Abschnitte"><a class="oben" href="#anfang">Überblick</a><p id="stand"></p>
+%%WEG%%
+<h4>Zum Nachschlagen</h4><ul><li><a class="oben" href="#funktionen">Alle Funktionen</a></li><li><a class="oben" href="#auswahl">Meine Auswahl</a></li></ul></nav>
+<main>
+<section id="anfang"><h1>Von sicr 1.1.1 zu aktuar3: Was sich geändert hat</h1>
+<div class="spalten"><div class="text">
+<p>aktuar3 ist aus sicr 1.1.1 hervorgegangen. Diese Seite erklärt Schritt für Schritt, was seitdem anders geworden ist und warum. Bei jeder
+Änderung kann man in Ruhe entscheiden, ob man sie in sicr übernehmen möchte.</p>
+<p>Achtzehn Änderungen sind so klein, dass sie sich einzeln einbauen lassen, in beliebiger Reihenfolge. Jede wurde für sich in sicr 1.1.1
+ausprobiert. Zwei größere Neuerungen am Ende werden nur vorgestellt, weil man dafür erst umbauen müsste.</p>
+<p>Links stehen alle Änderungen in der Reihenfolge der Vignette. Entscheidungen und Notizen landen unter <a href="#auswahl">Meine
+Auswahl</a> und bleiben im Browser gespeichert.</p>
+<h3>Wie geprüft wurde</h3>
+<p>„Ergebnisse bleiben gleich“ ist hier wörtlich gemeint: Alle Zahlen stimmen bis zur letzten Nachkommastelle mit sicr 1.1.1 überein.
+Verglichen wurden 38 Varianten des Beispielbestands mit je zwei Seeds, der komplette Ablauf der Vignette samt Excel-Ausgabe und 36 weitere
+Varianten der Eingaben.</p>
+<p>Alle Laufzeiten gelten für den Beispielbestand mit 100 Realisierungen. Gemessen wurde abwechselnd mit und ohne Änderung auf demselben
+Rechner (Cloud-Rechner mit Intel Xeon, 2,1 GHz, 4 Kerne, Linux, R 4.3.3). Von Lauf zu Lauf schwankten die Zeiten um etwa 10 %, vereinzelt auch
+stärker.</p></div>
+<div class="quelle" id="alle"><h3>Was bringt das alles zusammen?</h3>%%ALLE%%</div></div>
+<h3>Womit anfangen?</h3>
+<p>Ganz oben stehen Fehler, die Ergebnisse verfälschen können. Danach folgt, was Zeit spart.</p>
+<table class="rang"><tr><th></th><th>Änderung</th><th>Was sie bringt</th><th>Aufwand</th><th>Empfehlung</th></tr>%%BEDEUTUNG%%</table></section>
 %%BAUSTEINE%%
 <section class="b" id="funktionen"><h2>Alle Funktionen im Überblick</h2>
 %%KARTE%%</section>
-<section class="b" id="auswahl"><h2>Auswahl</h2>
-<p>Entscheidungen und Notizen bleiben nur in diesem Browser gespeichert. Zum Weitergeben oder Aufheben die Liste kopieren.</p>
+<section class="b" id="auswahl"><h2>Meine Auswahl</h2>
+<p>Die Liste ist nur in diesem Browser gespeichert. Wer sie weitergeben oder aufheben möchte, kann sie hier kopieren.</p>
 <pre id="liste"></pre><button type="button" id="kopieren">Liste kopieren</button></section>
 </main><script>
 const IDS=%%IDS%%, W={ja:"Übernehmen",spaeter:"Später",nein:"Nicht übernehmen"}, K="sicr-studie";
 let st={};try{st=JSON.parse(localStorage.getItem(K))||{}}catch(e){}
 const art=id=>document.getElementById(id), liste=document.getElementById("liste");
+const nav=Object.fromEntries(IDS.map(id=>[id,document.querySelector(`nav a[href="#${id}"]`)]));
 function zeigen(){
- for(const id of IDS){const s=st[id]||{};art(id).querySelectorAll(".wahl button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.w===s.w))}
+ for(const id of IDS){const s=st[id]||{};art(id).querySelectorAll(".wahl button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.w===s.w));
+  nav[id].dataset.w=s.w||"";nav[id].title=s.w?W[s.w]:""}
+ document.getElementById("stand").textContent=IDS.filter(id=>(st[id]||{}).w).length+" von "+IDS.length+" entschieden";
  liste.textContent=IDS.map(id=>{const s=st[id]||{};return art(id).dataset.titel+": "+(W[s.w]||"offen")+(s.n?"\n   Notiz: "+s.n:"")}).join("\n")}
 function merken(id,o){st[id]=Object.assign(st[id]||{},o);try{localStorage.setItem(K,JSON.stringify(st))}catch(e){}zeigen()}
 for(const id of IDS){const a=art(id),t=a.querySelector("textarea");t.value=(st[id]||{}).n||"";
  a.querySelectorAll(".wahl button").forEach(b=>b.onclick=()=>merken(id,{w:(st[id]||{}).w===b.dataset.w?"":b.dataset.w}));
  t.oninput=()=>merken(id,{n:t.value.trim()})}
 document.getElementById("kopieren").onclick=async e=>{const b=e.target;try{await navigator.clipboard.writeText(liste.textContent);b.textContent="Kopiert"}
- catch(x){getSelection().selectAllChildren(liste);b.textContent="Markiert, mit Strg+C kopieren"}setTimeout(()=>b.textContent="Liste kopieren",2500)};
+ catch(x){getSelection().selectAllChildren(liste);b.textContent="Markiert, jetzt Strg+C drücken"}setTimeout(()=>b.textContent="Liste kopieren",2500)};
 zeigen();
+// markiert links den Abschnitt, der gerade gelesen wird
+const links=[...document.querySelectorAll("nav a")],leiste=document.querySelector("nav");let jetzt;
+function markieren(){let a=links[0];for(const l of links){const z=art(l.hash.slice(1));if(z&&z.getBoundingClientRect().top<innerHeight*.35)if(a===links[0]||z.getBoundingClientRect().top>=art(a.hash.slice(1)).getBoundingClientRect().top)a=l}
+ if(a===jetzt)return;jetzt&&jetzt.removeAttribute("aria-current");(jetzt=a).setAttribute("aria-current","true");
+ if(getComputedStyle(leiste).position==="sticky"){const r=a.getBoundingClientRect();if(r.top<60||r.bottom>innerHeight-40)leiste.scrollTop+=r.top-innerHeight/2}}
+addEventListener("scroll",markieren,{passive:true});addEventListener("resize",markieren);markieren();
 </script></body></html>
