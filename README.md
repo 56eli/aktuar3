@@ -75,20 +75,10 @@ mit einem; das Ergebnis hängt dann nur von `seed` und der Zahl der Simulationen
 Läufen (1 bis 100 Simulationen), 3 (1.000) und 2 (10.000):
 [`readme-cores-cloud4.txt`](benchmarks/multicore/results/readme-cores-cloud4.txt).
 
-### Exakte Erwartungswerte
+### Mit weniger Simulationen
 
-`sicr(..., exact = TRUE)` rechnet Bruttozahlungen und Quotenanteil direkt als Erwartungswert, ohne Zufallszahlen (unter 0,1 s).
-Nur der XL-Anteil wird simuliert und je Schaden mit den exakten Bruttozahlungen korrigiert. Mittlerer Fehler bei
-200 Simulationen, voller Beispieldatensatz:
-
-| | Brutto | XL-Anteil | Netto | Netto je Anfalljahr |
-|---|---:|---:|---:|---:|
-| `exact = FALSE` | 0,38 % | 1,9 % | 0,34 % | 1,8 % |
-| `exact = TRUE` | 0 | 0,93 % | 0,08 % | 0,24 % |
-
-Der Fehler je Anfalljahr ist über die Jahre summiert und auf die Gesamtsumme bezogen. Das Argument
-ändert nur Erwartungswerte; für Verteilungen und Quantile
-bleibt `sicr_series()`. Messung: [`benchmarks/exact`](benchmarks/exact/README.md).
+Wer nur Erwartungswerte braucht, kommt mit `exact = TRUE` mit weit weniger Simulationen aus, siehe
+[Crashkurs: exakter Modus](#crashkurs-exakter-modus).
 
 ### Meilensteine
 
@@ -112,6 +102,102 @@ hat sich der R-Code nicht geändert. PR #37/#38 in
 [`readme-br1-2026-12-20-pr38.txt`](benchmarks/issue-18/results/readme-br1-2026-12-20-pr38.txt), PR #53 (Stand nach den
 PRs #46 bis #53) in [`readme-br1-2026-12-21-pr53.txt`](benchmarks/issue-18/results/readme-br1-2026-12-21-pr53.txt).
 Bei einer einzelnen Simulation liegen die Unterschiede bis PR #31 in der Streuung der Läufe.
+
+## Crashkurs: exakter Modus
+
+`sicr(..., exact = TRUE)` rechnet dasselbe Modell wie sonst, aber Erwartungswerte, die sich ausrechnen lassen, werden
+nicht mehr simuliert. Voreingestellt ist `exact = FALSE`.
+
+### Wie?
+
+Ein Argument mehr, sonst bleibt der Aufruf wie in der
+[Vignette](https://dskowasch.github.io/sicr/articles/sicr.html):
+
+```r
+result <- sicr(n = 600,
+               large_claims_list = large_claims_list,
+               first_orig_year = first_orig_year,
+               last_orig_year = last_orig_year,
+               pools = pools,
+               indices = indices,
+               history = history,
+               exposure = exposure,
+               years_for_ibnr_pools = 2014:2023,
+               active_annuities = active_annuities,
+               age_shift = age_shift,
+               mortality = mortality,
+               reinsurance = reinsurance,
+               exact = TRUE)
+```
+
+Das Ergebnis hat dasselbe Format wie sonst. In der Zusammenfassung steht beim Brutto `(exact)` statt eines
+Standardfehlers; beim XL-Anteil steht weiter einer. Beispieldatensatz, n = 600:
+
+```
+Gross Best Estimate: 124.660.506,39   (exact)
+Reinsurance Best Estimate: 47.507.660,42   (standard error (only XL): 0,41%)
+```
+
+**Welches `n`?** 600 Simulationen sind beim Netto rechnerisch etwa so genau wie sonst 10.000 (Beispieldatensatz). Ist der
+Standardfehler des XL-Anteils noch zu groß, `n` erhöhen: viermal so viele Simulationen halbieren ihn. Ohne
+Rückversicherung (`reinsurance = NULL`) wird nichts simuliert, dann genügt `n = 1`.
+
+### Warum?
+
+Ein Mittelwert braucht keinen Würfel. Liegen in einem Pool die Zahlungen 0, 0 und 300, ergeben 10.000 Ziehungen im
+Mittel ungefähr 100, Zusammenzählen und Teilen genau 100. So wird jeder Teil behandelt:
+
+| Teil | mit `exact = TRUE` |
+|---|---|
+| Schadenzahlungen | exakt: statt einer gezogenen Reserveklasse wird die Wahrscheinlichkeit jeder Klasse fortgeschrieben |
+| Renten | exakt: Zahlung mal Überlebenswahrscheinlichkeit |
+| IBNR | exakt: Mittel über alle Schäden des Pools |
+| Quotenanteil | exakt |
+| XL-Anteil | simuliert, denn Priorität und Limit hängen vom ganzen Verlauf eines Schadens ab; danach korrigiert |
+
+Zur Korrektur: Lag das simulierte Brutto eines Schadens über dem exakten Wert, war meist auch sein XL-Anteil zu hoch und
+wird entsprechend gesenkt, und umgekehrt.
+
+Mittlerer Fehler bei 200 Simulationen, voller Beispieldatensatz, 100 Läufe. Netto heißt hier Brutto minus XL-Anteil:
+
+| | Brutto | XL-Anteil | Netto | Netto je Anfalljahr |
+|---|---:|---:|---:|---:|
+| `exact = FALSE` | 0,38 % | 1,9 % | 0,34 % | 1,8 % |
+| `exact = TRUE` | 0 | 0,93 % | 0,08 % | 0,24 % |
+
+Für die gleiche Genauigkeit braucht das Netto damit rund 17-mal weniger Simulationen, der XL-Anteil rund 4-mal weniger. Der
+Fehler je Anfalljahr ist über die Jahre summiert und auf die Gesamtsumme bezogen. Messung:
+[`benchmarks/exact`](benchmarks/exact/README.md).
+
+### Wann?
+
+| Aufgabe | Empfehlung |
+|---|---|
+| Best Estimate, Cashflow, Reserve je Anfalljahr oder Schaden | `exact = TRUE` |
+| Varianten vergleichen (Pools, Tail, Indizes, Rückversicherung) | `exact = TRUE`: Unterschiede im Brutto sind echt, kein Zufall |
+| Portfolio ohne Rückversicherung | `exact = TRUE`, das Ergebnis steht sofort fest |
+| Verteilung, Quantile, Value at Risk | `sicr_series()`, dort gibt es `exact` nicht |
+| Zahlen aus sicr 1.1.1 mit gleichem Seed nachrechnen | `exact = FALSE` |
+
+### Vor- und Nachteile
+
+**Vorteile**
+
+- Brutto und Quotenanteil sind frei von Zufallsfehlern und hängen weder von `seed` noch von `n` ab.
+- Viel weniger Simulationen für die gleiche Genauigkeit, am deutlichsten je Anfalljahr und je Schaden.
+- Die exakten Werte kosten unter 0,1 s, unabhängig von `n`.
+- Mit der Simulation überprüfbar: `exact = FALSE` nähert sich mit wachsendem `n` denselben Werten.
+
+**Nachteile**
+
+- Nur Erwartungswerte, keine Aussage über die Streuung.
+- Der XL-Anteil bleibt eine Schätzung mit Zufallsfehler. Je größer er im Portfolio ist, desto kleiner der Gewinn; der
+  Faktor 17 gilt für den Beispieldatensatz.
+- Bei gleichem `n` und mit Rückversicherung dauert ein Lauf rund ein Zehntel länger; der Gewinn kommt aus dem kleineren `n`.
+- Die Zahlen weichen von einem Lauf mit `exact = FALSE` ab, auch bei gleichem Seed, denn dieser enthält noch den Zufallsfehler.
+- „Exakt“ heißt exakt im Modell. Passen die Pools oder Annahmen nicht zum Portfolio, ändert `exact` daran nichts.
+- Geprüft gegen die Simulation an 38 Portfolios, die meisten davon Varianten des Beispieldatensatzes. Bei einem ganz anderen
+  Portfolio lohnt sich einmal der Vergleich mit `exact = FALSE` und großem `n`.
 
 ## Weiterlesen
 
