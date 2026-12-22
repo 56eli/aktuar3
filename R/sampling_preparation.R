@@ -1,196 +1,60 @@
-#' Convert pools to matrix
-#'
-#' @description
-#' This function reduces the complexity of the pools structure by converting it to a matrix to sample from. See details
-#' for more information.
-#'
-#' @param pools List as output of [generate_pools()].
-#'
-#' @return List of three objects representing the pools, see details.
-#' @keywords internal
-#'
-#' @details
-#' The list `pools` contains the objects `pretail_pools`, `tail_pools` and `pool_of_annuities`. The first two are lists
-#' that contain lists themselves that contain pools per development year and reserve class. This format makes it
-#' easy to get a good overview of a pool by accessing it via the assigned indices of the lists. But on the other side,
-#' this format doesn't allow for vectorized sampling. \cr
-#' Hence this function turns the first two objects of `pools` into a `sample_matrix`. This matrix contains 7 columns
-#' that are needed for sampling, that is `Ind_cl_payment_cal`, `Exit_reserve_class`, `New_annuity_1`, ...,
-#' `New_annuity_5`. The rows of the pools are appended to the matrix, starting
-#' with reserve class 0 and development year 2, continuing with reserve class 0 and development year 3 to `tail_start - 1`
-#' and the same procedure with the other reserve classes. The tail pools are attached at the end. \cr \cr
-#' As different pool sizes make it hard to find the start and the end of a pool in this matrix, every pool gets assigned
-#' the same number of rows, and that is the maximum size of all pools. Every row that does not belong to the
-#' original pool is set to 0. \cr \cr
-#' __Example:__ A setup consisting of the reserve classes 0 to 3 and the development years 2 to 16 plus tail will
-#' result in \eqn{4 * (15 + 1) = 64} pools. If the maximum size of the pools is 1.000 rows, each pool will be assigned 1.000
-#' rows in `sample_matrix`, so the matrix has dimension `(64.000, 7)`. \cr \cr
-#' Of course not every pool is of this maximum size, so the vector `lengths_vector` is created which contains the sizes
-#' of every pool. \cr \cr
-#' The first row of the pool in `sample_matrix` is calculated by
-#'
-#' \deqn{
-#' row_1 =
-#' \left\{
-#'    \begin{array}{l}
-#'       \bigl(rc \cdot \left( tail_1 - 2 \right) + dy - 2 \bigr) \cdot n_{pool,\ max} + 1 \quad \text{for pretail pools } \\
-#'       \bigl(n_{rc} \cdot \left( tail_1 - 2 \right) + rc \bigr) \cdot n_{pool,\ max} + 1 \quad \text{for tail pools}
-#'    \end{array}
-#' \right.
-#' }
-#' where
-#' \deqn{
-#' \begin{array}{l}
-#'    rc \quad \text{is the reserve class} \\
-#'    dy \quad \text{is the desired development year} \\
-#'    tail_1 \quad \text{is the first tail year} \\
-#'    n_{rc} \quad \text{is the number of reserve classes and} \\
-#'    n_{pool,\ max} \quad \text{is the maximum pool size}
-#' \end{array}
-#' }
-#'
-#' The rows to sample from can be derived from \eqn{row_1} and the corresponding entry of `lengths_vector`. The function
-#' [get_matrix_info()] returns these values.
-#'
-#'
-#' @examples \dontrun{
-#' # this example uses data provided with this package
-#' new_data <- prepare_data(claims_data = minimal_claims_data_xmpl,
-#'                          indices = indices_xmpl,
-#'                          threshold = 400000,
-#'                          first_orig_year = 1989,
-#'                          last_orig_year = 2023,
-#'                          expected_year_of_growing_large = 3,
-#'                          reserve_classes = c(1, 200001, 400001, 700001, 1400001),
-#'                          pool_of_annuities = minimal_pool_of_annuities_xmpl)
-#' pools <- generate_pools(extended_claims_data = new_data,
-#'                         reserve_classes = c(1, 200001, 400001, 700001, 1400001),
-#'                         years_for_pools = 2014:2023,
-#'                         start_of_tail = 17,
-#'                         end_of_tail = 50,
-#'                         lower_outlier_limit = -Inf,
-#'                         upper_outlier_limit = Inf,
-#'                         pool_of_annuities = minimal_pool_of_annuities_xmpl)
-#' pools_as_matrix <- pools2matrix(pools)}
-pools2matrix <- function(pools) {
-   ### lengths vector
-   # start_of_tail and number_of_reserve_classes is derived from pools
-   start_of_tail <-  length(pools[[1]][[1]]) + 2
-   number_of_reserve_classes <- length(pools[[1]])
-
-   # Initialise and fill vector with pool sizes, at first only for pretail pools
-   lengths_vector <- vector("numeric", number_of_reserve_classes * (start_of_tail - 2))
-
-   for (reserve_class in 0:(number_of_reserve_classes - 1)) {
-      for (dev_year in 2:(start_of_tail - 1)) {
-         lengths_vector[reserve_class * (start_of_tail - 2) + dev_year - 1] <-
-            NROW(pools[[1]][[reserve_class + 1]][[dev_year - 1]])
-      }
+# The pools of generate_pools() as vectors to sample from. The lists of pools per reserve class and development
+# year are easy to read, but do not allow vectorised sampling. Hence all pools are written one after another,
+# ordered by development year 2, 3, ..., start_of_tail (the tail pools) and within a year by reserve class 0, 1,
+# .... So the pool of a claim has the number (development year - 2) * number of reserve classes + reserve
+# class + 1.
+#
+# Returns a list with one entry per pool:
+#   start    number of rows before the pool
+#   size     number of rows of the pool
+# and one entry per row of the pools (annuity_indices: matrix with five columns):
+#   payment, reserve_class, annuity_indices
+#   next_pool        number of the pool a claim is in one year after it has drawn this row
+#   next_pool_open   the same, but 0 if the claim is closed then
+#   has_payment, has_annuity     does the row have a payment, a new annuity?
+#   has_event        does it have any of them or a reserve class over 0? Most rows of the pools of class 0 do not.
+# A missing payment counts as payment, so that it shows up in the result.
+.pool_table <- function(pools, start_of_tail, number_of_reserve_classes) {
+   pretail_years <- seq_len(start_of_tail - 2)
+   if (length(pools[[1]]) != number_of_reserve_classes || length(pools[[2]]) != number_of_reserve_classes ||
+       any(lengths(pools[[1]]) != start_of_tail - 2)) {
+      stop("pools must have one pool per reserve class and development year before start_of_tail, and one tail pool per reserve class")
    }
+   all_pools <- c(unlist(lapply(pretail_years, function(year) lapply(unname(pools[[1]]), `[[`, year)),
+                         recursive = FALSE),
+                  unname(pools[[2]]))
 
-   # add pool sizes of tail pools
-   for (reserve_class in 0:(number_of_reserve_classes - 1)) {
-      lengths_vector <- c(lengths_vector, NROW(pools[[2]][[reserve_class + 1]]))
-   }
-
-   ### sample matrix
-   # Matrix representing the pools is initiated and filled. It contains vectors of claim payments, new_reserve_classes
-   #   and new_annuities 1 to 5.
-   max_pool_size <- max(lengths_vector)
-   pretail_pools_count <- start_of_tail - 2
-   sample_matrix <- matrix(0,
-                           nrow = max_pool_size * (number_of_reserve_classes) * ((start_of_tail - 1)),
-                           ncol = 7)
-
-   # each pool's first seven columns are copied straight into the preallocated matrix
-   # (generate_pools() never returns an empty pool, it adds a dummy row instead);
-   # the helper returns only the block, so the assignment below changes sample_matrix in place
-   block_values <- function(pool_block) {
-      block_columns <- unclass(pool_block)[1:7]
-      if (NROW(pool_block) < 1 || length(pool_block) < 7 ||
-          !all(vapply(block_columns, is.numeric, logical(1)))) {
+   # (generate_pools() never returns an empty pool, it adds a dummy row instead)
+   columns <- lapply(all_pools, function(pool) {
+      pool_columns <- unclass(pool)[1:7]
+      if (NROW(pool) < 1 || length(pool) < 7 || !all(vapply(pool_columns, is.numeric, logical(1)))) {
          stop("each pool must have at least one row and seven numeric columns")
       }
-      values <- unlist(block_columns, use.names = FALSE)
-      dim(values) <- c(NROW(pool_block), 7L)
-      values
+      pool_columns
+   })
+   column <- function(k) as.double(unlist(lapply(columns, `[[`, k), use.names = FALSE))
+   size <- vapply(all_pools, NROW, integer(1))
+
+   payment <- column(1)
+   reserve_class <- column(2)
+   if (!all(reserve_class %in% (seq_len(number_of_reserve_classes) - 1))) {
+      stop("Exit_reserve_class in pools must be a whole number from 0 to the number of reserve classes")
    }
-   for (reserve_class in 0:(number_of_reserve_classes - 1)) {
-      # start with pretail pools of reserve_class
-      for (dev_year in 2:(start_of_tail - 1)) {
-         start_row <- (reserve_class * pretail_pools_count + dev_year - 2) * max_pool_size + 1
-         values <- block_values(pools[[1]][[reserve_class + 1]][[dev_year - 1]])
-         sample_matrix[start_row - 1 + seq_len(nrow(values)), ] <- values
-      }
-
-      # tail pools of reserve_class
-      start_row <- (number_of_reserve_classes * pretail_pools_count + reserve_class) *
-         max_pool_size + 1
-      values <- block_values(pools[[2]][[reserve_class + 1]])
-      sample_matrix[start_row - 1 + seq_len(nrow(values)), ] <- values
-   }
-
-   ### Output: created objects plus unchanged pool of annuities
-   return(list(lengths_vector, sample_matrix, pools[[3]]))
-}
-
-#' Helper function to get start, sample_size and range of a pool in the sample_matrix
-#'
-#' @description
-#' The function [pools2matrix()] converts the pools into a matrix for faster simulation. This function helps to
-#' find the start and end of a pool in the matrix. For description check details of [pools2matrix()].
-#'
-#' @param dev_year Development year of desired pool.
-#' @param reserve_class Reserve class of desired pool.
-#' @param start_of_tail Start of tail.
-#' @param number_of_reserve_classes Number of reserve classes.
-#' @param lengths_vector Vector containing the lengths of each pool (first entry of list output of [pools2matrix()]).
-#' @param output One of `sample_size`, `start` or `range`.
-#'
-#' @return Integer stating the row number if `output` equals `sample_size` or `start`, integer vector of row numbers in case of `range`.
-#' @keywords internal
-#'
-#' @examples \dontrun{
-#' # this example uses data provided with this package
-#' new_data <- prepare_data(claims_data = minimal_claims_data_xmpl,
-#'                          indices = indices_xmpl,
-#'                          threshold = 400000,
-#'                          first_orig_year = 1989,
-#'                          last_orig_year = 2023,
-#'                          expected_year_of_growing_large = 3,
-#'                          reserve_classes = c(1, 200001, 400001, 700001, 1400001),
-#'                          pool_of_annuities = minimal_pool_of_annuities_xmpl)
-#' pools <- generate_pools(extended_claims_data = new_data,
-#'                         reserve_classes = c(1, 200001, 400001, 700001, 1400001),
-#'                         years_for_pools = 2014:2023,
-#'                         start_of_tail = 17,
-#'                         end_of_tail = 50,
-#'                         lower_outlier_limit = -Inf,
-#'                         upper_outlier_limit = Inf,
-#'                         pool_of_annuities = minimal_pool_of_annuities_xmpl)
-#' pools_as_matrix <- pools2matrix(pools)
-#' get_matrix_info(10, 2, 17, 6, pools_as_matrix[[1]], "start")
-#' get_matrix_info(10, 2, 17, 6, pools_as_matrix[[1]], "sample_size")
-#' get_matrix_info(10, 2, 17, 6, pools_as_matrix[[1]], "range")}
-get_matrix_info <- function(dev_year,
-                            reserve_class,
-                            start_of_tail,
-                            number_of_reserve_classes,
-                            lengths_vector,
-                            output) {
-   sample_size <- function() {
-      ifelse(dev_year > (start_of_tail - 1), # case pretail first, then case tail
-             lengths_vector[number_of_reserve_classes * (start_of_tail - 2) + reserve_class + 1],
-             lengths_vector[dev_year - 1 + reserve_class * (start_of_tail - 2)])}
-
-   start <- function() {
-      ifelse(dev_year <= (start_of_tail - 1), # case pretail first, then case tail
-             (reserve_class * (start_of_tail - 2) + dev_year - 2) * max(lengths_vector) + 1,
-             (number_of_reserve_classes * (start_of_tail - 2) + reserve_class) * max(lengths_vector) + 1)
-   }
-
-   if (output == "sample_size") return(sample_size())
-   if (output == "start") return(start())
-   if (output == "range") return(start():(start() + sample_size() - 1))
-   stop("Output must be sample_size, start or range!")
+   annuity_indices <- vapply(3:7, column, payment)
+   dim(annuity_indices) <- c(length(payment), 5L)
+   has_payment <- is.na(payment) | payment != 0
+   has_annuity <- rowSums(annuity_indices > 0, na.rm = TRUE) > 0
+   # number of the next year's class 0 pool; claims stay in the tail pools
+   next_year <- pmin((seq_along(size) - 1) %/% number_of_reserve_classes + 1, start_of_tail - 2)
+   next_pool <- as.integer(rep.int(next_year, size) * number_of_reserve_classes + reserve_class + 1)
+   list(start = cumsum(size) - size,
+        size = size,
+        payment = payment,
+        reserve_class = reserve_class,
+        annuity_indices = annuity_indices,
+        next_pool = next_pool,
+        next_pool_open = ifelse(reserve_class != 0, next_pool, 0L),
+        has_payment = has_payment,
+        has_annuity = has_annuity,
+        has_event = has_payment | has_annuity | reserve_class != 0)
 }

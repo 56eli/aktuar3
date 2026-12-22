@@ -113,7 +113,7 @@
    blocks <- length(block_sizes)
    streams <- .rng_streams(seed, blocks)
    workers <- .safe_workers(min(cores, blocks), prepared, n)
-   plan$setup <- .sicr_block_setup(prepared, plan)
+   plan$setup <- .sicr_block_setup(prepared)
    if (progress) {
       cat(" ", n, " realisations in ", blocks, " blocks on ", workers,
           if (workers == 1L) " core ..." else " cores ...", sep = "")
