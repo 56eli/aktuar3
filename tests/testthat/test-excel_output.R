@@ -70,3 +70,14 @@ test_that("a long pipe of worksheets evaluates every step before the next one", 
    expect_lt(depth - base_depth, 15L)
    expect_identical(unname(openxlsx2::wb_get_sheet_names(workbook)), c("a", "b", "sum"))
 })
+
+test_that("add_sicr_worksheet leaves the openxlsx2 options as they were", {
+   small_payments <- matrix(1, nrow = 4, ncol = 254, dimnames = list(2001:2004, 2001:2254))
+   for (value in list(NULL, FALSE)) {
+      old_options <- options("openxlsx2.string_nums" = value)
+      add_sicr_worksheet(openxlsx2::wb_workbook(), "sheet", small_payments)
+      after <- getOption("openxlsx2.string_nums")
+      options(old_options)
+      expect_identical(after, value)
+   }
+})
