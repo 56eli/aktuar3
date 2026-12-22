@@ -10,7 +10,7 @@ a{color:#3367d6}
 section{margin:34px 0}
 h2{font-size:21px;margin:0 0 6px}
 .lead{color:var(--mute);margin:0 0 16px;max-width:820px}
-.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.grid2{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px}
 .vc h3{margin:0 0 2px;font-size:16px}.vc .sub{color:var(--mute);font-size:13px;margin-bottom:12px}
 .vc dl{display:grid;grid-template-columns:1fr auto;margin:0;row-gap:6px;font-size:14px}
@@ -56,7 +56,7 @@ h2{font-size:21px;margin:0 0 6px}
 #hits:empty{display:none}#hits button{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 10px;width:100%;text-align:left;border:0;background:none;padding:9px 12px;font:inherit;color:var(--ink);cursor:pointer}
 #hits button:hover,#hits button:focus{background:#eef3fe}#hits code{overflow-wrap:anywhere}#hits small,#hits p{color:var(--mute)}#hits p{margin:0;padding:9px 12px;font-size:14px}
 .stack{display:none;padding:12px;background:#fafbfc;border-top:1px dashed var(--line)}
-.chain{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:12px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 14px}
+.chain{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:12px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px}
 .step .ver{font-size:12px;color:var(--mute);margin-bottom:4px}.step .none{color:#98a2b3}
 .stack .n{display:flex;align-items:center;gap:8px;width:100%;min-height:40px;margin:0 0 6px;padding:6px 10px;text-align:left;font:inherit;color:var(--ink);background:#fff;border:1px solid #d0d5dd;border-left-width:5px;border-radius:6px}
 .stack .n>i{flex:none;width:9px;height:9px;border-radius:50%}.stack .n code{flex:1;min-width:0;font-size:12.5px;overflow-wrap:anywhere}
@@ -78,18 +78,17 @@ body.open{padding-bottom:44vh}
 .bugs{columns:2;column-gap:32px;font-size:14px;padding-left:18px}.bugs li{margin-bottom:8px;break-inside:avoid}.bugs .where{white-space:normal;overflow-wrap:anywhere}
 footer{color:var(--mute);font-size:13px;padding:24px 0 50px;border-top:1px solid var(--line);margin-top:40px}
 @media(max-width:1199px){.lanescroll,.colheads{display:none}.stack{display:block}.lanebox:first-child{border-top:0}}
-@media(max-width:1050px){.grid4,.chain{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:900px){.bugs{columns:1}}
-@media(max-width:700px){.wrap{padding:0 16px}.grid4,.chain{grid-template-columns:1fr}.stack .n{min-height:44px}#panel{max-height:62vh;padding:14px 16px 18px}body.open{padding-bottom:64vh}}
+@media(max-width:700px){.wrap{padding:0 16px}.grid2,.chain{grid-template-columns:1fr}.stack .n{min-height:44px}#panel{max-height:62vh;padding:14px 16px 18px}body.open{padding-bottom:64vh}}
 </style></head><body>
 
 
 <main class="wrap">
 
-<section><h2>Vier Stände</h2>
-<p class="lead">Das Original, das Ende der ersten Phase (Ergebnisse bitgleich zum Original), der Stand nach PR #58 und der heutige
-Stand mit schnellerer Simulation, mehreren Kernen und exaktem Modus.</p>
-<div class="grid4" id="vcards"></div>
+<section><h2>sicr 1.1.1 und aktuar3 heute</h2>
+<p class="lead">Links das Original, rechts der heutige Stand mit schnellerer Simulation, mehreren Kernen und exaktem Modus. Wer sicr 1.1.1
+selbst pflegt, findet auf der <a href="studie/">Lernseite</a> achtzehn Änderungen, die sich einzeln übernehmen lassen, mit Code, Begründung und Prüfskript.</p>
+<div class="grid2" id="vcards"></div>
 <p class="price">%%PRICE%%</p></section>
 
 <section><h2>Neu in aktuar3</h2>
@@ -113,8 +112,7 @@ mit je zwei Seeds, dazu der ganze Ablauf der Vignette samt Diagrammen und Excel-
 
 <section><h2>Regeln der Entwicklung</h2>
 <div class="rules">
-<div class="rule"><b>Phase 1 (PR #4–#15): bitgleich</b>Gleiche Werte, Attribute, Zufallszahlen, Warnungen und Fehlertexte wie 1.1.1, geprüft an 82 Szenarien.<br><small>README</small></div>
-<div class="rule" style="border-left-color:#8a63d2"><b>Phase 2 (ab PR #19): konvergent</b>Werte dürfen sich um höchstens 1e-4 relativ verschieben und müssen mit großem n konvergieren; gemessen: 1,7e-10.<br><small>README; Eigentümer 20.12.2026</small></div>
+<div class="rule" style="border-left-color:#8a63d2"><b>Gleich bis auf Rundung</b>Werte dürfen sich um höchstens 1e-4 relativ verschieben und müssen mit großem n konvergieren; gemessen: 1,7e-10.<br><small>README; Eigentümer 20.12.2026</small></div>
 <div class="rule" style="border-left-color:#1f9d6b"><b>Große n zuerst</b>Gewinne bei 100 bis 10.000 Simulationen wiegen schwerer als kleine Verluste bei 1 bis 10.<br><small>Eigentümer 20.12.2026</small></div>
 <div class="rule" style="border-left-color:#e08a00"><b>Fehler werden behoben</b>Ein Fehler aus 1.1.1 wird korrigiert, nicht nachgebaut.<br><small>Eigentümer 20.12.2026</small></div>
 </div></section>
@@ -126,7 +124,7 @@ die Zeilenzahl (Z.) die Länge.</p>
 <div class="finder"><label for="q">Funktion suchen</label><input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="z. B. xl_cashflow"><div id="hits"></div></div>
 <div class="legend">%%LEGEND%%<span><i class="dot" style="background:#2a9d5c"></i>einfach</span><span><i class="dot" style="background:#c9a400"></i>mittel</span><span><i class="dot" style="background:#e07b00"></i>komplex</span><span><i class="dot" style="background:#d0342c"></i>sehr komplex</span><span><b class="bugn">1</b> behobene Fehler</span></div>
 <div class="mapbox" id="mapwrap">
-<div class="colheads"><div style="margin-left:28px;width:288px">sicr 1.1.1</div><div style="width:288px">aktuar3 nach PR #15</div><div style="width:288px">aktuar3 nach PR #58</div><div>aktuar3 aktuell</div></div>
+<div class="colheads"><div style="margin-left:28px;width:548px">sicr 1.1.1</div><div>aktuar3 heute</div></div>
 %%MAP%%
 </div></section>
 
@@ -139,14 +137,14 @@ die Zeilenzahl (Z.) die Länge.</p>
 
 </main>
 <div id="panel" role="dialog" aria-label="Details zur Funktion" tabindex="-1"></div><div id="tip"></div>
-<footer><div class="wrap">Methode: Funktionen aus <code>R/*.R</code> der vier Stände geparst; „geändert“ heißt, der Funktionskörper
+<footer><div class="wrap">Methode: Funktionen aus <code>R/*.R</code> beider Stände geparst; „geändert“ heißt, der Funktionskörper
 unterscheidet sich (Formatierung und Kommentare zählen nicht). Welche PR welche Funktion berührt hat, ist aus jedem Merge auf
 main gemessen. Komplexität: zyklomatisch, grob gezählt (Verzweigungen + 1). Laufzeit: README von aktuar3.
 Quelle: <a href="https://github.com/56eli/aktuar3">56eli/aktuar3</a>.</div></footer>
 
 <script>
 const D=%%DETAIL%%, S=%%STAT%%;
-const VL={v111:["sicr 1.1.1","Original, Commit c0ad2ad"],pr15:["aktuar3 nach PR #15","Ende Phase 1, bitgleich"],pr58:["aktuar3 nach PR #58","21.12.2026, konvergent ≤ 1e-4"],now:["aktuar3 aktuell","22.12.2026, bis PR #70"]};
+const VL={v111:["sicr 1.1.1","Original, Commit c0ad2ad"],now:["aktuar3 heute","22.12.2026, bis PR #70"]};
 const fmt=n=>n.toLocaleString("de-DE"), maxcc=Math.max(...Object.values(S.stat).map(s=>s.cc));
 document.getElementById("vcards").innerHTML=Object.keys(VL).map(v=>{const s=S.stat[v];return `<div class="card vc ${v}">
 <h3>${VL[v][0]}</h3><div class="sub">${VL[v][1]}</div><dl>
@@ -158,13 +156,13 @@ const edges=[...map.querySelectorAll(".e")], nodes=[...map.querySelectorAll(".n"
 function lineage(id){const on=new Set([id]);let grow=true;
  const walk=(a,b)=>{let ch=true;while(ch){ch=false;for(const e of edges){if(on.has(e.dataset[a])&&!on.has(e.dataset[b])){on.add(e.dataset[b]);ch=true}}}};
  walk("s","d");const down=new Set(on);const up=new Set([id]);on.clear();on.add(id);walk("d","s");for(const x of down)on.add(x);return on}
-const SV={v111:"sicr 1.1.1",pr15:"nach PR #15",pr58:"nach PR #58",now:"aktuell"};
+const SV={v111:"sicr 1.1.1",now:"heute"};
 const AC={tempo:"#1f9d6b",umbau:"#8a63d2",fehler:"#a35f00",aufraeumen:"#8b6b4a",funktion:"#0e7f95"};
 const AL={tempo:"schneller",umbau:"Umbau",fehler:"Fehler",aufraeumen:"aufgeräumt",funktion:"Erweiterung"};
 const wide=matchMedia("(min-width:1200px)");
 let opener=null;
 // newest version of a function name; links use it, so #sicr_simulate and #.sicr_simulate both work
-const newest=fn=>["now","pr58","pr15","v111"].map(v=>v+":"+fn).find(i=>D[i]);
+const newest=fn=>["now","v111"].map(v=>v+":"+fn).find(i=>D[i]);
 const resolve=h=>D[h]?h:newest(h)||newest("."+h);
 const linkOf=id=>newest(D[id].fn)===id?D[id].fn:id;
 const boxOf=id=>nodes.find(n=>n.dataset.id===id&&!!n.closest("svg")===wide.matches);
@@ -178,7 +176,7 @@ function show(id,jump){const on=lineage(id);const drawn=!!boxOf(id);map.classLis
  h+=`<div class="cols">`;
  for(const p of d.prs)h+=`<div class="pr"><b><a href="https://github.com/56eli/aktuar3/pull/${p.pr}">#${p.pr}</a> ${p.titel}</b>${p.art?`<span class="tag" style="background:${AC[p.art]}">${AL[p.art]}</span>`:""}
  ${p.fn?`<div>${p.fn}</div>`:""}${p.warum?`<div style="color:#475467">${p.warum}</div>`:""}${p.gewinn?`<div class="gain">${p.gewinn}</div>`:""}</div>`;
- if(d.lane!==undefined)h+=`<div class="m">In allen vier Ständen unverändert.</div>`;
+ if(d.lane!==undefined)h+=`<div class="m">In aktuar3 unverändert.</div>`;
  else if(!d.prs.length&&!d.von.length)h+=`<div class="m">Im Original; danach wie die Linien zeigen.</div>`;
  // source: this function and its direct neighbours on the map, one row per version
  const nb=new Set([id]);if(d.lane!==undefined)for(const v in VL)nb.add(v+":"+d.fn);for(const e of edges){if(e.dataset.s===id)nb.add(e.dataset.d);if(e.dataset.d===id)nb.add(e.dataset.s)}

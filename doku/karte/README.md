@@ -8,7 +8,7 @@ python3 doku/karte/gen.py docs/index.html
 
 Eingaben in diesem Ordner:
 
-- `fns.tsv`: alle Funktionen der vier Stände (sicr 1.1.1 `8401485`, nach PR #15 `f5a48ed`, nach PR #58 `49421fb`, aktuell), aus `extract.R`
+- `fns.tsv`: alle Funktionen beider Stände (sicr 1.1.1 `8401485`, aktuar3 heute), aus `extract.R`
   (Zeilen, Komplexität grob, Fingerabdruck des Funktionskörpers, aufgerufene Namen, erste und letzte Quelltextzeile
   für die GitHub-Links; die Commits stehen in `gen.py` unter `SHA`). `extract.R` in einer
   UTF-8-Locale laufen lassen (z. B. `LC_ALL=C.utf8`), sonst ändern sich Fingerabdrücke.
@@ -19,7 +19,7 @@ Eingaben in diesem Ordner:
   sie behoben sind; daraus entstehen die orangen Linien und Zahlen;
   `ergebnis` markiert Fehler, die Ergebnisse änderten. `gen.py` bricht ab, wenn eine Funktion nicht auf der
   Karte steht oder der PR sie laut `touch.json` nicht berührt hat.
-- `page.html`: Vorlage. `PHASE` in `gen.py` ordnet die PRs nach Merge-Reihenfolge den Ständen zu. Laufzeit der Versionskarten: Tabelle „Geschwindigkeit“ im README, in `gen.py` eingetragen.
+- `page.html`: Vorlage. Laufzeit der Versionskarten: Tabelle „Geschwindigkeit“ im README, in `gen.py` eingetragen.
   Abschnitt „Stimmen die Ergebnisse noch?“: fest eingetragen, Quelle `benchmarks/differential/README.md`; nach einem
   neuen Lauf dort anpassen.
 

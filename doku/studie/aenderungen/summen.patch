@@ -1,0 +1,26 @@
+diff --git a/R/sicr.R b/R/sicr.R
+index d9c5a83..9a5732a 100644
+--- a/R/sicr.R
++++ b/R/sicr.R
+@@ -420,6 +420,10 @@ sicr <- function(n,
+    if (progress) {start_time <- Sys.time()}
+ 
+ 
++   # Only the payments are needed for the output, the other matrices only if detailed_export is TRUE.
++   summed_matrices <- if (detailed_export) {1:12} else {c(3, 10:12)}
++
++
+    ##### ---------- SAMPLING ---------- #####
+    for (realisation in seq(n)) {
+       # each realisation starts with the start array
+@@ -498,7 +502,9 @@ sicr <- function(n,
+ 
+ 
+       # add result to known_claims_array
+-      known_claims_array <- known_claims_array + known_claims_realisation
++      for (i in summed_matrices) {
++         known_claims_array[ , , i] <- known_claims_array[ , , i] + known_claims_realisation[ , , i]
++      }
+ 
+ 
+       # predict reinsurance xl share
