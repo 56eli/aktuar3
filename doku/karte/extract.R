@@ -3,7 +3,7 @@ args <- commandArgs(TRUE)
 out <- list()
 for (i in seq(1, length(args) - 1, 2)) {
   ver <- args[i]; d <- args[i + 1]
-  for (f in list.files(d, "\\.R$", full.names = TRUE)) {
+  for (f in sort(list.files(d, "\\.R$", full.names = TRUE), method = "radix")) {
     ex <- tryCatch(parse(f, keep.source = FALSE), error = function(e) NULL)
     # a second parse keeps the source lines; the first stays source-free so the body fingerprint ignores comments
     sr <- attr(parse(f, keep.source = TRUE), "srcref")

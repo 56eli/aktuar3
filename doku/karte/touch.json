@@ -1,4 +1,163 @@
 {
+"#69": {
+"neu": [
+".exact_means",
+".payment_probability",
+".exact_known",
+".exact_active",
+".exact_ibnr",
+".xl_correction",
+".standard_error_text"
+],
+"entfernt": [],
+"geändert": [
+".sicr_run_blocks",
+"sicr",
+".sicr_simulate",
+".sicr_sample_block",
+".sicr_print_summary",
+".sicr_standard_error"
+]
+},
+"#68": {
+"neu": [
+".xl_rows",
+".xl_future",
+".pool_table",
+".sicr_sample_known",
+".sicr_detailed_state",
+".sicr_future_annuities",
+".not_zero",
+".sicr_row_names",
+".series_layers"
+],
+"entfernt": [
+".matrix_total",
+".xl_set_dimnames",
+".xl_cashflow_internal",
+"pools2matrix",
+"get_matrix_info",
+".sicr_layer_plan",
+".sicr_output_writer",
+".series_layer_sum"
+],
+"geändert": [
+"roll_out_annuity",
+".active_rollout_plan",
+".active_rollout_draw",
+".sicr_parallel_sums",
+".xl_layer",
+".xl_treaty",
+"xl_cashflow",
+".estimated_seconds",
+".sicr_prepare",
+".sicr_simulate",
+".sicr_block_setup",
+".sicr_sample_block",
+".sicr_ibnr_meta",
+".sicr_sample_ibnr",
+".sicr_build_output",
+"sicr_series",
+".series_part",
+"compute_small_claims",
+"compute_special_claims"
+]
+},
+"#67": {
+"neu": [
+".sum_per_orig_year"
+],
+"entfernt": [],
+"geändert": [
+"add_sicr_worksheet",
+"convert_single2dev_year_triangle",
+"convert_single2dev_year_prediction",
+".sicr_prepare",
+".sicr_simulate"
+]
+},
+"#44": {
+"neu": [
+".parallel_block_count",
+".check_cores",
+".block_sizes",
+".rng_streams",
+".add_block_sums",
+".tree_name",
+".tree_sums",
+".tree_total",
+".sicr_run_blocks",
+".split_ranges",
+".sicr_parallel_sums",
+".parallel_task",
+".parallel_try_task",
+".start_socket_cluster",
+".stop_socket_cluster",
+".parallel_type",
+".parallel_lapply",
+".series_part",
+".safeguards_on",
+".read_number",
+".cgroup_dirs",
+".available_cores",
+".group_free_memory",
+".available_memory",
+".estimated_seconds",
+".worker_memory",
+".safe_workers",
+".check_series_memory",
+".sicr_block_setup",
+".sicr_sample_block"
+],
+"entfernt": [],
+"geändert": [
+"sicr_series",
+"sicr",
+".sicr_simulate"
+]
+},
+"#66": {
+"neu": [
+".xl_layer",
+".xl_treaty",
+".xl_history_end"
+],
+"entfernt": [],
+"geändert": [
+".xl_prepare_state",
+".xl_cashflow_internal",
+".sicr_prepare",
+".sicr_simulate",
+".sicr_ibnr_meta",
+".sicr_sample_ibnr"
+]
+},
+"#63": {
+"neu": [
+".both_genders_ok",
+".quota_share_per_origin_year",
+".align_history",
+".check_n"
+],
+"entfernt": [],
+"geändert": [
+"aggregate_large_claims_results",
+".gapless_per_gender",
+"exposure_ok",
+"reinsurance_ok",
+"mortality_ok",
+"age_shift_ok",
+"get_expected_ibnr_numbers",
+"prepare_ibnr",
+"sicr_series",
+"xl_cashflow",
+"sicr",
+".sicr_prepare",
+"fill_up_triangle",
+"compute_small_claims",
+"compute_special_claims"
+]
+},
 "#4": {
 "neu": [],
 "geändert": [
