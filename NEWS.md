@@ -1,3 +1,10 @@
+# sicr 1.1.1.3005 (aktuar3)
+
+Gleiche Ergebnisse wie 1.1.1.3004.
+
+* Der Excel-Export lässt die Option `openxlsx2.string_nums` der Sitzung unverändert, vorher blieb sie auf `TRUE`.
+* Aufgeräumt: ungenutzter Code und erzeugte Dateien entfernt, `sicr_series()` steht in `R/sicr_series.R`.
+
 # sicr 1.1.1.3004 (aktuar3)
 
 ## Mehrere Kerne

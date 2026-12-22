@@ -175,19 +175,19 @@ convert_single2dev_year_triangle <- function(cashflow,
       stop("cashflow must have one column for each origin year")
    }
 
+   .sum_per_orig_year(cashflow, claims_orig_years, skeleton_triangle(first_orig_year, last_orig_year))
+}
 
-   ergebnis_matrix <- skeleton_triangle(first_orig_year, last_orig_year)
 
-   for (sj in first_orig_year:last_orig_year) {
-      idx <- which(claims_orig_years == sj)
-      if (NROW(idx) > 1) {
-         ergebnis_matrix[as.character(sj),] <- colSums(cashflow[idx,])
-      }
-      if (NROW(idx) == 1) {
-         ergebnis_matrix[as.character(sj),] <- cashflow[idx,]
+# adds up the rows of cashflow per origin year into result_matrix, which has the origin years as rownames
+.sum_per_orig_year <- function(cashflow, claims_orig_years, result_matrix) {
+   for (orig_year in rownames(result_matrix)) {
+      idx <- which(claims_orig_years == as.numeric(orig_year))
+      if (length(idx) > 0) {
+         result_matrix[orig_year,] <- colSums(cashflow[idx, , drop = FALSE])
       }
    }
-   return(ergebnis_matrix)
+   result_matrix
 }
 
 
@@ -225,18 +225,7 @@ convert_single2dev_year_prediction <- function(cashflow,
       stop("cashflow must have 250 future calendar years as columns")
    }
 
-   result_matrix <- skeleton_prediction(first_orig_year, last_orig_year)
-
-   for (orig_year in first_orig_year:last_orig_year) {
-      idx <- which(claims_orig_years == orig_year)
-      if (NROW(idx) > 1) {
-         result_matrix[as.character(orig_year),] <- colSums(cashflow[idx,])
-      }
-      if (NROW(idx) == 1) {
-         result_matrix[as.character(orig_year),] <- cashflow[idx,]
-      }
-   }
-   return(result_matrix)
+   .sum_per_orig_year(cashflow, claims_orig_years, skeleton_prediction(first_orig_year, last_orig_year))
 }
 
 

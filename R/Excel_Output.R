@@ -77,7 +77,8 @@ add_sicr_worksheet <- function(workbook, sheetname, payments, reserved = NULL) {
    rows <- 4:(4 + years_count)
 
    # add sheet
-   options("openxlsx2.string_nums" = TRUE)
+   old_options <- options("openxlsx2.string_nums" = TRUE)
+   on.exit(options(old_options))
    workbook <- workbook %>% wb_add_worksheet(sheetname,
                                              grid_lines = FALSE,
                                              tab_color = wb_color(hex = "#074f69")) %>%
