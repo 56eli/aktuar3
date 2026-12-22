@@ -141,14 +141,14 @@ die Zeilenzahl (Z.) die Länge.</p>
 
 <section><h2>Fehler aus sicr 1.1.1, die aktuar3 behoben hat</h2>
 <p class="lead">Unterwegs gefunden und korrigiert, jeweils mit Test. Der Funktionsname öffnet die Stelle auf der Karte, die Nummer den PR mit Nachweis.</p>
-<h3>Änderten Ergebnisse</h3>
+<h3>Falsche Ergebnisse ohne Meldung</h3>
 <ol class="bugs"><li>compute_small_claims prüfte !is.null(&quot;reinsurance&quot;) und lieferte ohne Rückversicherung numeric(0) statt Nullmatrix <span class="where"><a href="#compute_small_claims"><code>compute_small_claims()</code></a> · <a href="https://github.com/56eli/aktuar3/pull/46">#46</a></span></li>
 <li>roll_out_single_claim setzte bei unbekanntem type das ungenutzte art und lieferte 250 Nullen statt linearer Fortschreibung <span class="where"><a href="#roll_out_single_claim"><code>roll_out_single_claim()</code></a> · <a href="https://github.com/56eli/aktuar3/pull/48">#48</a></span></li>
 <li>Eine andere Zeilenfolge in reinsurance wendete die Quote auf falsche Anfalljahre an <span class="where"><a href="#aggregate_large_claims_results"><code>aggregate_large_claims_results()</code></a>, <a href="#compute_special_claims"><code>compute_special_claims()</code></a>, <a href="#compute_small_claims"><code>compute_small_claims()</code></a> · <a href="https://github.com/56eli/aktuar3/pull/63">#63</a></span></li>
 <li>Eine andere Zeilenfolge in exposure verschob die erwarteten Spätschäden auf falsche Anfalljahre <span class="where"><a href="#prepare_ibnr"><code>prepare_ibnr()</code></a>, <a href="#get_expected_ibnr_numbers"><code>get_expected_ibnr_numbers()</code></a> · <a href="https://github.com/56eli/aktuar3/pull/63">#63</a></span></li>
 <li>Eine andere Reihenfolge in history nahm die Zahlungen eines anderen Schadens <span class="where"><a href="#sicr"><code>sicr()</code></a>, <a href="#sicr_series"><code>sicr_series()</code></a>, <a href="#xl_cashflow"><code>xl_cashflow()</code></a> · <a href="https://github.com/56eli/aktuar3/pull/63">#63</a></span></li>
 <li>n = 0 ergab NaN; n = 2,5 rechnete zwei Simulationen und teilte durch 2,5 <span class="where"><a href="#sicr"><code>sicr()</code></a>, <a href="#sicr_series"><code>sicr_series()</code></a> · <a href="https://github.com/56eli/aktuar3/pull/63">#63</a></span></li></ol>
-<h3>Weitere: Prüfungen, Abbrüche, Meldungen, Ausgabe</h3>
+<h3>Weitere: ungültige Eingaben, Abbrüche, Meldungen, Ausgabe</h3>
 <ol class="bugs"><li>Ein Schaden mit NA-Entwicklungsjahr wurde mitgezählt <span class="where"><a href="#get_additive_ibnr_model"><code>get_additive_ibnr_model()</code></a> · <a href="https://github.com/56eli/aktuar3/pull/41">#41</a></span></li>
 <li>Ungültiges output-Argument lieferte Gesamt statt Zukunft <span class="where"><a href="#xl_cashflow"><code>xl_cashflow()</code></a> · <a href="https://github.com/56eli/aktuar3/pull/41">#41</a></span></li>
 <li>Ein NA-Zukunftswert wurde fortgeschrieben <span class="where"><a href="#xl_cashflow"><code>xl_cashflow()</code></a> · <a href="https://github.com/56eli/aktuar3/pull/41">#41</a></span></li>
