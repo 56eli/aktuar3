@@ -186,8 +186,8 @@ for c in comps:
         lanes[ln]["comps"].append(c)
 
 # ---- layout + render, one collapsible block per lane ---------------------------------------------------------
-COLX = {"v111": 12, "pr15": 302, "pr58": 592, "now": 882}
-NW, NH, GAP, COMP_GAP = 236, 32, 8, 18
+COLX = {"v111": 12, "pr15": 300, "pr58": 588, "now": 876}
+NW, NH, GAP, COMP_GAP = 244, 32, 8, 18
 W = COLX["now"] + NW + 12
 E = html.escape
 COL = {"gleich": "#b8b8b8", "tempo": "#1f9d6b", "umbau": "#8a63d2", "neu": "#3367d6", "fehler": "#e08a00",
@@ -204,8 +204,9 @@ def bug_word(n):
     return f"{n} Fehler aus 1.1.1 behoben"
 
 
-def short(name, n=24):
-    return name if len(name) <= n else name[: n - 1] + "…"
+def short(name, n=25):
+    """name() for a box, cut in the middle to n characters, because long names differ at the end"""
+    return name + "()" if len(name) + 2 <= n else name[: n - 11] + "…" + name[-10:]
 
 
 def aria(n):
@@ -242,6 +243,10 @@ def stack(L):
             f'<a href="#{E(f)}"><code>{E(f)}()</code></a>' for f in sorted(L["same"])) + '</div>')
     return '<div class="stack">' + "".join(out) + '</div>'
 
+
+for v in VERS:  # two boxes of one version must not show the same name
+    if len({short(fn) for fn in F[v]}) != len(F[v]):
+        sys.exit(f"{v}: shortened names are not unique")
 
 blocks, pos = [], {}
 for li, (ln, L) in enumerate(lanes.items()):
@@ -289,7 +294,7 @@ for li, (ln, L) in enumerate(lanes.items()):
                    f'<rect class="box" x="{x}" y="{yy}" width="{NW}" height="{NH}" rx="6"/>'
                    f'<rect class="locbar" x="{x+6}" y="{yy+NH-4}" width="{min(NW-12, 4 + n["loc"] * 0.42):.0f}" height="3" rx="1.5"/>'
                    f'<circle cx="{x+13}" cy="{yy+NH/2-1}" r="4.5" fill="{cc_col(n["cc"])}"/>'
-                   f'<text class="fn" x="{x+24}" y="{yy+NH/2+3}">{E(short(n["fn"]))}()</text>'
+                   f'<text class="fn" x="{x+24}" y="{yy+NH/2+3}">{E(short(n["fn"]))}</text>'
                    f'<text class="meta{" gone" if "weg" in n else ""}" x="{x+NW-8}" y="{yy+NH/2+3}" text-anchor="end">{meta}</text>'
                    + (f'<g class="bug"><title>{bug_word(len(n["bugs"]))}</title><circle cx="{x+NW-4}" cy="{yy+1}" r="8"/>'
                       f'<text x="{x+NW-4}" y="{yy+5}" text-anchor="middle">{len(n["bugs"])}</text></g>' if n.get("bugs") else "") + '</g>')
