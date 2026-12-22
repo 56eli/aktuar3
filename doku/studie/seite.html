@@ -36,21 +36,28 @@ button:hover{background:#f1f4f8}button[aria-pressed=true]{background:var(--ink);
 .notiz{display:block;margin-top:14px;font-weight:600}.notiz textarea{display:block;width:100%;max-width:720px;margin-top:4px;font:inherit;font-weight:400;padding:8px 10px;border:1px solid #9aa5b3;border-radius:4px}
 #liste{white-space:pre-wrap;max-width:720px;font-size:14px}
 table{border-collapse:collapse;font-size:15px;margin:10px 0}th,td{padding:5px 16px 5px 0;text-align:right;border-bottom:1px solid var(--line)}th:first-child,td:first-child{text-align:left}
+.karte{width:100%;font-size:14.5px}.karte th,.karte td{text-align:left;vertical-align:top}.karte td:first-child{width:340px}
+.karte .datei th{padding-top:18px;color:var(--mute);font-weight:600}
 @media(max-width:720px){main{padding:24px 16px 80px}.werte{grid-template-columns:1fr 1fr}.werte div:nth-child(odd){border-left:0}.werte div:nth-child(n+3){border-top:1px solid var(--line)}
 .ablauf li{grid-template-columns:1fr}.ablauf li a,.ablauf li span{grid-column:1}table{font-size:14px}th,td{padding-right:8px}th:last-child,td:last-child{padding-right:0}button{min-height:44px}.l b{width:36px;padding-right:8px}}
 </style></head><body><main>
 <header><h1>sicr 1.1.1 und aktuar3: die Änderungen zum Durcharbeiten</h1>
 <p>aktuar3 ist aus sicr 1.1.1 entstanden. Diese Seite zeigt Änderung für Änderung, was heute anders ist, warum, und was es
-bringt. Jede steht für sich: Sie wurde einzeln in sicr 1.1.1 eingebaut und mit dem Original verglichen. So lässt sich bei
-jeder entscheiden, ob sie in sicr übernommen werden soll.</p>
+bringt. Achtzehn davon stehen für sich: Jede wurde einzeln in sicr 1.1.1 eingebaut und mit dem
+Original verglichen. So lässt sich bei jeder entscheiden, ob sie in sicr übernommen werden soll. Zwei größere Neuerungen am Ende
+werden nur beschrieben, weil sie einen Umbau voraussetzen.</p>
 <p>„Bitgleich“ heißt: Alle Zahlen stimmen bis zur letzten Stelle mit 1.1.1 überein. Geprüft wurde das für jede Änderung an 38 Varianten des
 Beispielbestands mit je zwei Seeds, dazu am Ablauf der Vignette einschließlich Excel-Ausgabe und an 36 weiteren Eingabevarianten. Die
 Laufzeiten stammen vom Beispielbestand mit 100 Realisierungen, Original und Änderung im Wechsel auf derselben Maschine
 (Cloud-Rechner, Intel Xeon mit 2,1 GHz, 4 Kerne, Linux, R 4.3.3). Einzelne Läufe schwankten um etwa 10 %, vereinzelt auch mehr.</p>
-<p class="entwurf"><b>Entwurf mit drei Beispielen.</b> Sie zeigen Aufbau und Tonfall. Die übrigen Änderungen folgen in derselben Form.</p></header>
+<p>Unten stehen die Änderungen in der Reihenfolge der Vignette, danach nach Bedeutung. Am Ende folgt eine <a href="#funktionen">Übersicht
+aller Funktionen</a> und die eigene <a href="#auswahl">Auswahl</a> zum Kopieren.</p></header>
 <h3>In der Reihenfolge der Vignette</h3><ul class="ablauf">%%WEG%%</ul>
 <h3>Nach Bedeutung</h3><p>Zuerst, was Ergebnisse verändert, danach der Anteil an der Laufzeit.</p><ol class="rang">%%BEDEUTUNG%%</ol>
+<h3>Alle zusammen</h3>%%ALLE%%
 %%BAUSTEINE%%
+<section class="b" id="funktionen"><h2>Alle Funktionen im Überblick</h2>
+%%KARTE%%</section>
 <section class="b" id="auswahl"><h2>Auswahl</h2>
 <p>Entscheidungen und Notizen bleiben nur in diesem Browser gespeichert. Zum Weitergeben oder Aufheben die Liste kopieren.</p>
 <pre id="liste"></pre><button type="button" id="kopieren">Liste kopieren</button></section>

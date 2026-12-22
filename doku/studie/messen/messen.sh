@@ -6,19 +6,31 @@ export ZIEL=${ZIEL:-/tmp/studie}
 M=doku/studie/messen; D=benchmarks/differential
 V111=84014856a61ba36bab255d11fbbf1dcc43a441ee
 mkdir -p "$ZIEL"
+# NUR="xl quote" beschränkt auf einzelne Änderungen; "alle" ist 1.1.1 mit allen Änderungen zugleich
+NUR=${NUR:-$(ls doku/studie/aenderungen | sed "s/\.patch$//") alle}
 case "${1:-}" in
 bauen)    # 1.1.1 und je Änderung eine Kopie installieren
-   for v in base pause xl quote; do
+   for v in base $NUR; do
       rm -rf "$ZIEL/$v" "$ZIEL/lib-$v"; mkdir -p "$ZIEL/$v" "$ZIEL/lib-$v"
       git archive $V111 DESCRIPTION NAMESPACE R man data | tar x -C "$ZIEL/$v"
-      [ $v = base ] || patch -s -F0 -p1 -d "$ZIEL/$v" -i "$PWD/doku/studie/aenderungen/$v.patch"
+      case $v in
+      base) ;;
+      alle) # Dreiwege-Zusammenführung; fügen zwei Änderungen an derselben Stelle Zeilen ein, bleiben beide stehen
+         rm -rf "$ZIEL/einzeln"
+         for p in doku/studie/aenderungen/*.patch; do
+            cp -r "$ZIEL/base" "$ZIEL/einzeln"; patch -s -F0 -p1 -d "$ZIEL/einzeln" -i "$PWD/$p"
+            for f in $(sed -n "s|^+++ b/||p" "$p"); do git merge-file --union "$ZIEL/$v/$f" "$ZIEL/base/$f" "$ZIEL/einzeln/$f"; done
+            rm -rf "$ZIEL/einzeln"
+         done ;;
+      *) patch -s -F0 -p1 -d "$ZIEL/$v" -i "$PWD/doku/studie/aenderungen/$v.patch" ;;
+      esac
       R CMD INSTALL --no-docs --library="$ZIEL/lib-$v" "$ZIEL/$v" >"$ZIEL/install-$v.log" 2>&1 || { tail "$ZIEL/install-$v.log"; exit 1; }
       echo "$v installiert"
    done ;;
 pruefen)  # Ergebnisse gegen 1.1.1, unabhängig von der Last. JOBS Läufe gleichzeitig, je Lauf ein Kern
    export R_DATATABLE_NUM_THREADS=1 OMP_NUM_THREADS=1 D
    {
-      for v in base xl pause quote; do
+      for v in base $NUR; do
          echo "wf-$v-vignette workflow.R $v --only=vignette"
          echo "wf-$v-varianten workflow.R $v --only=varianten"
          for s in 1 2; do echo "run-$v-$s run.R $v --seeds=$s"; done
@@ -33,13 +45,14 @@ pruefen)  # Ergebnisse gegen 1.1.1, unabhängig von der Last. JOBS Läufe gleich
       Rscript "$@" >"$ZIEL/$n.log" 2>&1 || echo "$n abgebrochen, siehe $ZIEL/$n.log"'
    cat "$ZIEL/zaehl.log" "$ZIEL/quote-base.log" "$ZIEL/quote-quote.log"
    # Toleranz 0: nur bitgleiche Zahlen gelten als gleich
-   for v in xl pause quote; do for t in run:1 run:2 wf:vignette wf:varianten; do echo "$v ${t/:/ }"; done; done |
+   for v in $NUR; do for t in run:1 run:2 wf:vignette wf:varianten; do echo "$v ${t/:/ }"; done; done |
       xargs -P "${JOBS:-4}" -L1 bash -c 'echo "$1-$0-$2: $(Rscript $D/compare.R "$ZIEL/$1-base-$2.rds" "$ZIEL/$1-$0-$2.rds" --tol=0 | grep "^SUMMARY")"' ;;
-zeiten)   # n = 100, abwechselnd, nur auf einer ruhigen Maschine
-   for i in 1 2 3 4; do for v in "base 100 FALSE" "xl 100 FALSE" "base 100 TRUE" "pause 100 TRUE"; do
-      echo "Last $(cut -d' ' -f1 /proc/loadavg) $(Rscript $M/zeit.R $v)"
-   done; done
-   # xl: mehr Läufe in wechselnder Reihenfolge, weil der Effekt klein ist
-   for i in 1 2 3 4; do for v in base xl xl base; do Rscript $M/anteil.R $v 100; done; done ;;
+zeiten)   # n = 100, Reihenfolge jede Runde um eins verschoben, nur auf einer ruhigen Maschine
+   runde() { p=$1; r=$2; shift 2; set -- "${@:$((r % $# + 1))}" "${@:1:$((r % $#))}"
+      for v in "$@"; do echo "Last $(cut -d' ' -f1 /proc/loadavg) $(Rscript $M/zeit.R $v 100 $p)"; done; }
+   for r in $(seq "${RUNDEN:-6}"); do runde FALSE $r base summen renten ibnrzahlung ibnrxl cum2inc xl alle; done
+   for r in $(seq "${RUNDEN_ANZEIGE:-4}"); do runde TRUE $r base pause alle; done
+   # Zeit in xl_cashflow() allein
+   for i in 1 2 3 4; do for v in base xl; do Rscript $M/anteil.R $v 100; done; done ;;
 *) echo "bauen, pruefen oder zeiten angeben"; exit 2 ;;
 esac
