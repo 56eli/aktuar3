@@ -29,6 +29,19 @@ test_that("compute_special_claims works in this normal case", {
                                     mortality = mortality_xmpl,
                                     reinsurance = reinsurance_xmpl,
                                     indices = indices_xmpl)
+   # the order of the reinsurance rows does not matter
+   reversed <- compute_special_claims(special_claims = special_claims,
+                                    extended_claims_data = extended_claims_data,
+                                    first_orig_year = 1989,
+                                    last_orig_year = 2023,
+                                    end_of_tail = 50,
+                                    external_patterns = external_patterns,
+                                    active_annuities = minimal_active_annuities_xmpl,
+                                    age_shift = age_shift_xmpl,
+                                    mortality = mortality_xmpl,
+                                    reinsurance = reinsurance_xmpl[nrow(reinsurance_xmpl):1, ],
+                                    indices = indices_xmpl)
+   expect_identical(reversed, result)
    expect_equal(length(result), 6)
    expect_equal(sum(result$special_claims_payments[,as.integer(colnames(result$special_claims_payments)) > 2023]),
                 0.8 * extended_claims_data$Cl_reserve[extended_claims_data$Claim_id == "Claim#43" &

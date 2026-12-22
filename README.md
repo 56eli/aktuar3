@@ -1,17 +1,13 @@
 # aktuar3: sicr 1.1.1 in schnellerem R
 
-**Status: abgeschlossen.** Grundlage von [aktuar4](https://github.com/56eli/aktuar4) (C++-Kern); wie die
+**Status: aktiv.** Grundlage von [aktuar4](https://github.com/56eli/aktuar4) (C++-Kern); wie die
 aktuar-Repositories zusammenhängen, steht in der
 [Projektkarte](https://github.com/56eli/aktuar4/blob/main/doku/PROJEKTKARTE.md).
-Abgeglichen am 2026-12-20 mit `main` `e23a012`.
+Abgeglichen am 2026-12-21 (UTC) mit `main` `a1205aa`.
 
 aktuar3 ist das R-Paket [sicr](https://github.com/dskowasch/sicr) 1.1.1 (Commit `c0ad2ad`, stochastische
-Einzelschadenreservierung nach Skowasch/Grabarz), in reinem R beschleunigt. Bis Stand
-[`f5a48ed`](https://github.com/56eli/aktuar3/commit/f5a48ed) waren die Ergebnisse **bitgleich** zu sicr 1.1.1:
-gleiche Werte, Attribute, Zufallszahlenströme, Warnungen und Fehlertexte (82 Vergleichsszenarien). Die
-Beschleunigungen aus [Issue #18](https://github.com/56eli/aktuar3/issues/18) dürfen Werte um höchstens 1e-4
-relativ verschieben; gemessen am 19.12.2026 mit `sicr()` auf dem vollen Beispieldatensatz: höchstens 1,9e-10.
-Aufruf und Benutzung wie im Original, siehe die [Vignette](https://dskowasch.github.io/sicr/articles/sicr.html).
+Einzelschadenreservierung nach Skowasch/Grabarz), in reinem R beschleunigt und von Fehlern bereinigt. Aufruf und
+Benutzung wie im Original, siehe die [Vignette](https://dskowasch.github.io/sicr/articles/sicr.html).
 
 ## Installation
 
@@ -20,27 +16,43 @@ Aufruf und Benutzung wie im Original, siehe die [Vignette](https://dskowasch.git
 remotes::install_github("56eli/aktuar3", dependencies = TRUE)
 ```
 
-Das Paket heißt wie das Original `sicr` und ersetzt es beim Installieren.
+Das Paket heißt wie das Original `sicr` und ersetzt es beim Installieren. Welches installiert ist, zeigt
+`packageVersion("sicr")`: `1.1.1` ist das Original oder ein älterer aktuar3-Stand, `1.1.1.3001` und höher ist aktuar3.
+
+## Unterschiede zu sicr 1.1.1
+
+- **Ergebnisse:** Bei gültigen Eingaben und gleichem Seed dieselben Zahlen bis auf Rundung. Geprüft mit 40
+  Portfolios und dem ganzen Ablauf der Vignette samt Diagrammen und Excel-Export, größte relative Abweichung
+  1,7e-10 ([Differentialtest](benchmarks/differential/README.md)). Zugesagt sind höchstens 1e-4.
+- **Behobene Fehler:** Drei davon ändern Ergebnisse. Ein vertippter `Rollout_type` ergab künftige Zahlungen von 0
+  und wird jetzt linear abgewickelt; Kleinschäden ohne Rückversicherung liefern eine Nullmatrix statt eines leeren
+  Vektors; Rückversicherung, Exposure und Historie werden nach Anfalljahr oder Schaden zugeordnet, eine andere
+  Zeilenreihenfolge ergab vorher ohne Meldung falsche Werte. Außerdem wird der Excel-Export aus der Vignette jetzt fertig.
+- **Strengere Eingaben:** `start_of_tail` muss mindestens 3 sein, und ungültige Daten brechen mit einer klaren Meldung
+  ab, statt stillschweigend NA zu ergeben.
+
+Alle Punkte einzeln in [`NEWS.md`](NEWS.md), die Änderungen je Funktion in der
+[Funktionskarte](https://56eli.github.io/aktuar3/).
 
 ## Geschwindigkeit
 
 `sicr()` auf dem vollen Beispieldatensatz, Seed 12345, `summary = TRUE`, auf br1 (aarch64 Neoverse-N1, 2 Kerne),
 ein R-Prozess je Lauf mit Aufwärmlauf (n = 2), Wanduhrzeit:
 
-| Simulationen | sicr 1.1.1 | aktuar3 nach PR #15 | aktuar3 nach PR #37/#38 (aktuell) | aktuar4 (C++) |
+| Simulationen | sicr 1.1.1 | aktuar3 nach PR #15 | aktuar3 nach PR #53 (aktuell) | aktuar4 (C++) |
 |---:|---:|---:|---:|---:|
-| 1 | 0,56 s | 0,30 s | 0,22 s | 0,26 s |
-| 10 | 1,9 s | 0,74 s | 0,49 s | 0,28 s |
-| 100 | 20 s | 5,0 s | 2,7 s | 0,60 s |
-| 1.000 | 2 Min. 53 s | 47 s | 22 s | 3,7 s |
-| 10.000 | 28 Min. 30 s | 7 Min. 41 s | 3 Min. 30 s | 36 s |
+| 1 | 0,56 s | 0,29 s | 0,22 s | 0,25 s |
+| 10 | 1,9 s | 0,74 s | 0,45 s | 0,28 s |
+| 100 | 20 s | 5,0 s | 1,9 s | 0,62 s |
+| 1.000 | 2 Min. 53 s | 46 s | 18 s | 3,8 s |
+| 10.000 | 28 Min. 30 s | 7 Min. 47 s | 2 Min. 54 s | 36 s |
 
-Die drei rechten Spalten stammen aus einer Sitzung am 20.12.2026 (21:41 bis 22:11 UTC), die Stände abwechselnd,
+Die drei rechten Spalten stammen aus einer Sitzung am 21.12.2026 (14:23 bis 14:52 UTC), die Stände abwechselnd,
 Median aus 7 Läufen (1 bis 100 Simulationen) und aus 2 Läufen (1.000 und 10.000). Rohdaten:
-[`readme-br1-2026-12-20-pr38.txt`](benchmarks/issue-18/results/readme-br1-2026-12-20-pr38.txt). Die Spalte
+[`readme-br1-2026-12-21-pr53.txt`](benchmarks/issue-18/results/readme-br1-2026-12-21-pr53.txt). Die Spalte
 sicr 1.1.1 ist nicht neu gemessen: 1.000 und 10.000 am 18.12.2026 in aktuar4, 1 bis 100 am 19.12.2026
 ([`readme-small-n.txt`](benchmarks/issue-18/results/readme-small-n.txt), dort mehrere Läufe in einem Prozess).
-Bei 10.000 Simulationen ist aktuar3 damit etwa 8-mal so schnell wie sicr 1.1.1.
+Bei 10.000 Simulationen ist aktuar3 damit etwa 10-mal so schnell wie sicr 1.1.1.
 
 ### Meilensteine
 
@@ -55,17 +67,23 @@ PR #15 in derselben Sitzung (größer als 1 = schneller).
 | nach PR #23 ([`8375cdf`](https://github.com/56eli/aktuar3/commit/8375cdf)) | 19.12. | 0,27 s (0,87) | 0,49 s (1,54) | 4,1 s (1,46) | 31 s (1,63) | 4 Min. 44 s (1,73) |
 | nach PR #31 ([`f628890`](https://github.com/56eli/aktuar3/commit/f628890)) | 20.12. | 0,29 s (0,98) | 0,51 s (1,44) | 2,9 s (1,69) | 24 s (1,92) | 3 Min. 56 s (1,96) |
 | nach PR #37/#38 ([`e23a012`](https://github.com/56eli/aktuar3/commit/e23a012)) | 20.12. | 0,22 s (1,38) | 0,49 s (1,52) | 2,7 s (1,85) | 22 s (2,11) | 3 Min. 30 s (2,19) |
+| nach PR #53 ([`82c1bf3`](https://github.com/56eli/aktuar3/commit/82c1bf3)) | 21.12. | 0,22 s (1,30) | 0,45 s (1,65) | 1,9 s (2,59) | 18 s (2,65) | 2 Min. 54 s (2,69) |
 
 Rohdaten: PR #23 in [`readme-tables.txt`](benchmarks/issue-18/results/readme-tables.txt) (1.000 und 10.000, je ein
 Lauf) und [`readme-small-n.txt`](benchmarks/issue-18/results/readme-small-n.txt) (1 bis 100); PR #31 (gemessen an `89fb516`, gleicher R-Code) in
 [`readme-br1-2026-12-20.txt`](benchmarks/issue-18/results/readme-br1-2026-12-20.txt). Zwischen PR #31 und PR #37
-hat sich der R-Code nicht geändert. Bei einer einzelnen Simulation liegen die Unterschiede bis PR #31 in der Streuung
-der Läufe.
+hat sich der R-Code nicht geändert. PR #37/#38 in
+[`readme-br1-2026-12-20-pr38.txt`](benchmarks/issue-18/results/readme-br1-2026-12-20-pr38.txt), PR #53 (Stand nach den
+PRs #46 bis #53) in [`readme-br1-2026-12-21-pr53.txt`](benchmarks/issue-18/results/readme-br1-2026-12-21-pr53.txt).
+Bei einer einzelnen Simulation liegen die Unterschiede bis PR #31 in der Streuung der Läufe.
 
 ## Weiterlesen
 
 | Datei | Inhalt |
 |---|---|
+| [`NEWS.md`](NEWS.md) | Versionen, behobene Fehler, strengere Eingaben |
+| [Funktionskarte](https://56eli.github.io/aktuar3/) | Jede Funktion in sicr 1.1.1, nach PR #15 und heute |
+| [`benchmarks/differential/`](benchmarks/differential/README.md) | Vergleich mit sicr 1.1.1 auf 40 Portfolios |
 | [`doku/GESCHWINDIGKEIT.md`](doku/GESCHWINDIGKEIT.md) | Schritte 1–5 aus Issue #10, Abschlussmessung, Verlauf aus Issue #3 |
 | [`doku/CPP-NOTIZ.md`](doku/CPP-NOTIZ.md) | C++-Abwägung aus Issue #16, Auftrag für aktuar4 |
 | [`benchmarks/issue-10/final/`](benchmarks/issue-10/final/README.md) | Rohdaten und Vergleichsskript der Abschlussmessung |

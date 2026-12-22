@@ -29,3 +29,26 @@ test_that("golden fingerprints cover data frames within golden_tolerance", {
    attributes(renamed) <- attributes(df)
    expect_false(identical(golden_skeleton(renamed), fp$skeleton))
 })
+
+test_that("golden skeletons ignore what depends on the R version, but not the content", {
+   history <- structure(matrix(c(1, 2, 3, 4), 2, dimnames = list(id = c("a", "b"), year = c("1", "2"))),
+                        class = "table")
+   newer <- structure(history, class = c("xtabs", "table"))
+   expect_identical(golden_skeleton(newer), golden_skeleton(history))
+   expect_false(identical(golden_skeleton(unclass(history)), golden_skeleton(history)))
+
+   nested <- data.frame(id = c("a", "b"), n = 1:2)
+   reordered <- nested
+   attributes(reordered) <- attributes(nested)[c("row.names", "class", "names")]
+   expect_false(identical(names(attributes(reordered)), names(attributes(nested))))
+   result <- structure(matrix(0, 1, 1), claims = nested)
+   expect_identical(golden_skeleton(structure(matrix(0, 1, 1), claims = reordered)), golden_skeleton(result))
+   nested$n[2] <- 3L
+   expect_false(identical(golden_skeleton(structure(matrix(0, 1, 1), claims = nested)), golden_skeleton(result)))
+
+   grown <- list()
+   for (i in 1:3) grown[[i]] <- i
+   expect_identical(golden_skeleton(grown), golden_skeleton(list(1L, 2L, 3L)))
+   integers <- structure(1:4, dim = c(2L, 2L))
+   expect_false(identical(golden_skeleton(integers), golden_skeleton(integers + 1L)))
+})

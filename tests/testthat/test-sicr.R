@@ -720,7 +720,8 @@ test_that("plot_pools_overview data matches the 1.1.1 baseline", {
    plot_text_hash <- function(x) {
       path <- tempfile()
       on.exit(unlink(path), add = TRUE)
-      writeLines(capture.output(dput(x)), path)
+      # binary, so Windows does not write CRLF
+      writeBin(charToRaw(paste0(capture.output(dput(x)), "\n", collapse = "")), path)
       unname(tools::md5sum(path))
    }
    plots <- plot_pools_overview(pools, large_claims_list)
@@ -1004,9 +1005,9 @@ test_that("year steps cover open and closed claims (issue 18 item 3)", {
       age_shift = age_shift_xmpl,
       mortality = mortality_xmpl,
       reinsurance = reinsurance_xmpl)
-   # both branches of the known-claims draw must be exercised: years where every claim is still
-   # open and years where some have passed end_of_tail
-   all_active <- vapply(prep$year_steps, `[[`, logical(1), "all_active")
+   # the known-claims draw must be exercised in years where every claim is still open and in years where
+   # some have passed end_of_tail
+   all_active <- vapply(prep$year_steps, function(step) length(step$active) == prep$claims_count, logical(1))
    expect_length(all_active, attr(pools, "end_of_tail"))
    expect_true(any(all_active))
    expect_true(any(!all_active))

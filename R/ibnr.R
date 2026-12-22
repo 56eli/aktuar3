@@ -95,6 +95,11 @@ get_additive_ibnr_model <- function(large_claims_list,
 #'                   Exposure = c(1000, 1200, 1500, 1900))
 #' get_expected_ibnr_numbers(add_mod, exp)
 get_expected_ibnr_numbers <- function(additive_ibnr_model, exposure){
+   # the triangle below needs one row per origin year in ascending order
+   if (is.unsorted(exposure$Origin_year)) {
+      exposure <- exposure[order(exposure$Origin_year), , drop = FALSE]
+   }
+
    # to save computing time the matrix is only created until the maximum development year with factor > 0
    max_dev_year_with_ibnr <- max(c(2, subset(additive_ibnr_model,
                                              additive_ibnr_model$Ibnr_numbers > 0)$Dev_year))
@@ -403,6 +408,14 @@ prepare_ibnr <- function(large_claims_list,
                                                   Exposure = 1)}
    # if years_for_ibnr_pools is not given, all years will be used
    if (is.null(years_for_ibnr_pools)) {years_for_ibnr_pools <- first_orig_year:last_orig_year}
+
+   # exactly one row per origin year in ascending order; other origin years are not simulated
+   orig_years <- first_orig_year:last_orig_year
+   exposure_rows <- match(orig_years, exposure$Origin_year)
+   if (anyNA(exposure_rows)) {
+      stop(paste("No row in dataframe exposure for origin year", orig_years[is.na(exposure_rows)][1]))
+   }
+   exposure <- exposure[exposure_rows, , drop = FALSE]
 
    df <- get_additive_ibnr_model(large_claims_list,
                                  first_orig_year,
