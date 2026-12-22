@@ -11,6 +11,8 @@ here <- dirname(normalizePath(sub("^--file=", "", grep("^--file=", commandArgs(F
 .libPaths(c(normalizePath(arg("lib"), mustWork = TRUE), .libPaths()))
 suppressPackageStartupMessages(library(sicr))
 data.table::setDTthreads(1)
+# without this the small n here would run without workers
+options(sicr.safeguards = FALSE)
 jobs <- as.integer(arg("jobs", as.character(parallel::detectCores())))
 parts <- strsplit(arg("parts", "portfolios,statistics,faults"), ",")[[1]]
 if (length(setdiff(parts, c("portfolios", "statistics", "faults")))) stop("unknown --parts")
@@ -60,9 +62,6 @@ differs <- function(a, b) {
 detail_columns <- c("Claim_payments", "Reserve_class", "Dev_year", "Future_annuities_index1",
                     "Random_sampling_index")
 check_portfolio <- function(name) {
-   # portfolios run at the same time with the same seed, and R draws the PSOCK port from the seed and the
-   # time: give each portfolio its own port, or a busy one adds the warning of the in-process fallback
-   parallel:::setDefaultClusterOptions(port = 20000L + match(name, names(portfolio_specs)))
    sim <- simulation_args(name)
    out <- list()
    same <- function(what, reference, other) {
@@ -87,7 +86,7 @@ check_portfolio <- function(name) {
    # several detailed results of the full data in parallel processes used up 16 GB, so only the small
    # portfolios and claims_full use detailed_export
    detailed <- name == "claims_full" || portfolio_specs[[name]](1L)$detailed_export
-   # sicr(): identical for all core counts > 1. n = 1 and 5 have fewer realisations than the 32 blocks
+   # sicr(): identical for all core counts > 1. n = 1 and 5 give a single block
    single <- function(n, cores, ...) {
       observe(sicr, sim, n = n, seed = 3, summary = FALSE, detailed_export = detailed, cores = cores, ...)
    }
@@ -137,7 +136,9 @@ check_statistics <- function(replications) {
    }
 
    # the blocks cover every realisation once and use different random numbers
-   sizes <- lapply(c(1, 5, 31, 32, 33, 50, 1000), sicr:::.block_sizes, k = sicr:::.parallel_block_count)
+   sizes <- lapply(c(1, 5, 31, 32, 33, 50, 1000), function(n) {
+      sicr:::.block_sizes(n, sicr:::.parallel_block_count(n))
+   })
    out <- c(out, list(check("block sizes add up to n", identical(vapply(sizes, sum, 1L),
                                                                 c(1L, 5L, 31L, 32L, 33L, 50L, 1000L)) &&
                                                        all(unlist(sizes) > 0))))
@@ -159,9 +160,12 @@ check_faults <- function() {
       options(sicr.parallel_type = type)
       m <- message_of(lapply_cores(1:4, function(x) if (x == 3) stop("boom") else x, cores = 2))
       add(paste(type, "error in a worker stops"), grepl("boom", m), m)
-      m <- message_of(suppressWarnings(
-         lapply_cores(1:4, function(x) if (x == 3) tools::pskill(Sys.getpid(), 9) else x, cores = 2)))
-      add(paste(type, "killed worker stops"), m != "no error", m)
+      m <- suppressMessages(suppressWarnings(
+         lapply_cores(1:4, function(x, main) {
+            if (x == 3 && Sys.getpid() != main) tools::pskill(Sys.getpid(), 9)
+            x
+         }, cores = 2, main = Sys.getpid())))
+      add(paste(type, "killed worker is replaced"), identical(m, as.list(1:4)))
       w <- character()
       withCallingHandlers(lapply_cores(1:6, function(x) warning("w", x), cores = 3),
                           warning = function(x) {
@@ -185,28 +189,33 @@ check_faults <- function() {
          other <- observe(sicr_series, sim, n = 5, cores = 2, type = type)
          add(paste("series with", kind[1], kind[3], type), identical(one, other), differs(one, other))
       }
-      fork <- observe(sicr, sim, n = 5, cores = 2, summary = FALSE)
-      psock <- observe(sicr, sim, n = 5, cores = 2, summary = FALSE, type = "PSOCK")
+      fork <- observe(sicr, sim, n = 20, cores = 2, summary = FALSE)
+      psock <- observe(sicr, sim, n = 20, cores = 2, summary = FALSE, type = "PSOCK")
       add(paste("sicr with", kind[1], kind[3], "FORK = PSOCK"), identical(fork, psock), differs(fork, psock))
       add(paste("sicr restores", kind[1], kind[3]), identical(RNGkind(), kind), paste(RNGkind(), collapse = " "))
    }
    suppressWarnings(RNGkind("Mersenne-Twister", "Inversion", "Rejection"))
 
-   # a port in use: no cluster starts, the same result with one more warning
-   port <- 20100L
-   parallel:::setDefaultClusterOptions(port = port)
-   socket <- serverSocket(port)
-   fork <- observe(sicr, sim, n = 5, cores = 2, summary = FALSE)
-   blocked <- observe(sicr, sim, n = 5, cores = 2, summary = FALSE, type = "PSOCK")
-   close(socket)
-   parallel:::setDefaultClusterOptions(port = port + 1L)
-   add("PSOCK cannot start: same result with a warning",
-       identical(fork[-2], blocked[-2]) && any(grepl("no worker processes could be started", blocked$warnings)),
-       paste(blocked$warnings, collapse = "; "))
+   # ports in use: the next one is tried; if none is free, the same result without workers
+   ports <- 11000L + (Sys.getpid() + 331L * 1:3) %% 1000L
+   fork <- observe(sicr, sim, n = 20, cores = 2, summary = FALSE)
+   sockets <- list(serverSocket(ports[1]))
+   text <- character()
+   listen <- function(expr) withCallingHandlers(expr, message = function(m) {
+      text <<- c(text, conditionMessage(m)); invokeRestart("muffleMessage")
+   })
+   one_busy <- listen(observe(sicr, sim, n = 20, cores = 2, summary = FALSE, type = "PSOCK"))
+   add("PSOCK one port in use", identical(fork, one_busy) && length(text) == 0L, paste(text, collapse = "; "))
+   sockets <- c(sockets, lapply(ports[2:3], serverSocket))
+   all_busy <- listen(observe(sicr, sim, n = 20, cores = 2, summary = FALSE, type = "PSOCK"))
+   lapply(sockets, close)
+   add("PSOCK no port free: same result with a message",
+       identical(fork, all_busy) && any(grepl("no worker processes could be started", text)),
+       trimws(paste(text, collapse = "; ")))
 
    # sicr() inside a worker of the caller
-   direct <- observe(sicr, sim, n = 10, cores = 2, summary = FALSE)
-   nested <- parallel::mclapply(1:2, function(i) observe(sicr, sim, n = 10, cores = 2, summary = FALSE),
+   direct <- observe(sicr, sim, n = 20, cores = 2, summary = FALSE)
+   nested <- parallel::mclapply(1:2, function(i) observe(sicr, sim, n = 20, cores = 2, summary = FALSE),
                                 mc.cores = 2)
    add("sicr called inside mclapply", identical(nested, list(direct, direct)))
    text <- capture.output(summarised <- do.call(sicr, c(list(n = 40, cores = 2, progress = FALSE), sim)))

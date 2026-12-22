@@ -1,0 +1,16 @@
+sicr 100 1 1.09 
+sicr 100 2 1.07 
+sicr 100 4 0.77 
+sicr 1000 1 10.29 
+sicr 1000 2 6.78 
+sicr 1000 4 3.47 
+sicr 10000 1 104.36 
+sicr 10000 2 56.37 
+sicr 10000 4 30.70 
+series 100 1 0.92 
+series 100 2 0.64 
+series 100 4 0.55 
+series 1000 1 7.88 
+series 1000 2 4.88 
+series 1000 4 3.00 
+2==4 TRUE  rel diff gross 1 vs 4: 0.002333643 

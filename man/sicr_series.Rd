@@ -74,7 +74,10 @@ Only necessary if reinsurance shall be considered.}
 \item{progress}{Default: TRUE. Set to FALSE if no progress bar shall be shown during simulation.}
 
 \item{cores}{Default: 1, or the option \code{sicr.cores} if set. Number of processor cores: the realisations are
-split over the cores. Every realisation sets its own seed, so the result is the same for any number of cores.}
+split over the cores. Every realisation sets its own seed, so the result is the same for any number of cores. \cr
+The number is an upper limit: \code{sicr} uses fewer cores, with the same result, if the machine has fewer or too
+little free memory, or if \code{n} is too small for them to pay; \code{options(sicr.safeguards = FALSE)} turns this off.
+Free memory is read directly on Linux and with the package ps elsewhere; if unknown, at most 2 cores are used.}
 }
 \value{
 Numeric three-dimensional array with \cr

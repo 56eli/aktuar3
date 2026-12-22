@@ -1,3 +1,6 @@
+# the core count is lowered on small machines and for small n; these tests need the worker processes
+options(sicr.safeguards = FALSE)
+
 reserve_classes <- c(1, 200001, 400001, 700001, 1400001)
 extended_claims_data <- prepare_data(claims_data = claims_data_xmpl,
                                      indices = indices_xmpl,
@@ -108,3 +111,88 @@ test_that("invalid cores stop", {
       expect_error(run_series(2, cores = cores), "cores must be one whole number")
    }
 })
+
+test_that("the block sums do not depend on how the blocks are split", {
+   block <- function(i) list(gross = matrix(sqrt(i) / 3), claim = NULL, gross_results = i)
+   for (count in c(1L, 2L, 7L, 32L)) {
+      whole <- .tree_sums(1L, count, c(1L, count), block)[[1]]
+      expect_equal(whole$gross[1], sum(sqrt(seq_len(count)) / 3))
+      expect_equal(whole$gross_results, seq_len(count))
+      for (workers in 1:5) {
+         parts <- lapply(.split_ranges(count, workers), function(range) .tree_sums(1L, count, range, block))
+         expect_identical(.tree_total(1L, count, do.call(c, unname(parts))), whole)
+      }
+   }
+   for (n in c(2, 5, 31, 127, 128, 1000)) {
+      sizes <- .block_sizes(n, .parallel_block_count(n))
+      expect_equal(sum(sizes), n)
+      expect_true(all(sizes > 0))
+   }
+})
+
+test_that("a lost worker is replaced by this process", {
+   skip_on_os("windows")
+   main <- Sys.getpid()
+   for (type in c("FORK", "PSOCK")) {
+      with_options(list(sicr.parallel_type = type), {
+         kill <- function(x, main) if (x == 2 && Sys.getpid() != main) tools::pskill(Sys.getpid(), 9) else x
+         expect_message(result <- .parallel_lapply(1:3, kill, cores = 3, main = main), "ended early")
+         expect_identical(result, as.list(1:3))
+         # an error only in the worker, and an error of the task itself
+         worker_only <- function(x, main) if (x == 2 && Sys.getpid() != main) stop("memory") else x
+         expect_identical(.parallel_lapply(1:3, worker_only, cores = 3, main = main), as.list(1:3))
+         expect_error(.parallel_lapply(1:3, function(x) if (x == 2) stop("boom") else x, cores = 3), "boom")
+      })
+   }
+})
+
+test_that("safeguards lower the core count but not the result", {
+   prepared <- do.call(.sicr_prepare, full_args)
+   mock <- function(cores, memory, expr) {
+      with_options(list(sicr.safeguards = TRUE, sicr.parallel_type = "FORK"),
+                   with_mocked_bindings(expr, .available_cores = function() cores,
+                                        .available_memory = function(swap = FALSE) memory, .package = "sicr"))
+   }
+   expect_identical(expect_silent(mock(8L, 1e5, .safe_workers(8L, prepared, 1000))), 8L)
+   expect_message(two <- mock(2L, 1e5, .safe_workers(8L, prepared, 1000)), "2 instead of 8 cores")
+   expect_identical(two, 2L)
+   expect_message(few <- mock(8L, 800, .safe_workers(8L, prepared, 1000)), "800 MB memory free")
+   expect_true(few > 1L && few < 8L)
+   expect_message(one <- mock(8L, 100, .safe_workers(8L, prepared, 1000)), "using 1 instead of 8")
+   expect_identical(one, 1L)
+   expect_message(unknown <- mock(8L, NA_real_, .safe_workers(8L, prepared, 1000)), "unknown")
+   expect_identical(unknown, 2L)
+   # small n: no workers and no message
+   expect_identical(expect_silent(mock(8L, 1e5, .safe_workers(8L, prepared, 5))), 1L)
+
+   expect_message(low <- mock(8L, 100, run_sicr(100, cores = 4)), "the results are the same")
+   expect_identical(low, run_sicr(100, cores = 2))
+   expect_message(low <- mock(1L, 1e5, run_series(100, cores = 4)), "the results are the same")
+   expect_identical(low, run_series(100, cores = 1))
+})
+
+test_that("sicr_series stops if its result cannot fit into memory", {
+   skip_if_not(file.exists("/proc/meminfo"))
+   with_options(list(sicr.safeguards = TRUE), {
+      expect_error(run_series(1e7), "needs .* GB")
+      expect_silent(.check_series_memory(2, 10))
+   })
+   expect_silent(.check_series_memory(1e9, 10))
+})
+
+test_that("limits of control groups are read", {
+   root <- tempfile()
+   on.exit(unlink(root, recursive = TRUE))
+   self <- file.path(root, "self")
+   dir.create(file.path(root, "memory", "a", "b"), recursive = TRUE)
+   writeLines(c("4:memory:/a/b", "1:cpu,cpuacct:/", "0::/"), self)
+   expect_identical(.cgroup_dirs("memory", root, self),
+                    c(file.path(root, "memory", c("a/b", "a")), file.path(root, "memory"), root))
+   writeLines("0::/missing", self)
+   expect_identical(.cgroup_dirs("memory", root, self), root)
+   writeLines("max 100000", file.path(root, "limit"))
+   expect_identical(.read_number(file.path(root, "limit")), NA_real_)
+   expect_identical(.cgroup_dirs("memory", root, file.path(root, "none")), character())
+})
+
+options(sicr.safeguards = NULL)

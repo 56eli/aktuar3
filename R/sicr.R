@@ -35,10 +35,13 @@
 #' @param detailed_export Default: FALSE. Set to TRUE if the output shall contain more detailed technical information
 #' about the simulation.
 #' @param cores Default: 1, or the option `sicr.cores` if set. Number of processor cores for the simulation.
-#' With more than one core the realisations are simulated in 32 blocks with their own random streams: the
+#' With more than one core the realisations are simulated in up to 32 blocks with their own random streams: the
 #' result then depends on `seed` and `n` only, not on the number of cores, but differs from the result with
 #' one core (both converge to the same values for larger `n`). Forked processes are used on Linux and macOS,
-#' a socket cluster on Windows (or with `options(sicr.parallel_type = "PSOCK")`).
+#' a socket cluster on Windows (or with `options(sicr.parallel_type = "PSOCK")`). \cr
+#' The number is an upper limit: `sicr` uses fewer cores, with the same result, if the machine has fewer or too
+#' little free memory, or if `n` is too small for them to pay; `options(sicr.safeguards = FALSE)` turns this off.
+#' Free memory is read directly on Linux and with the package ps elsewhere; if unknown, at most 2 cores are used.
 #'
 #' @return
 #' Numeric three-dimensional array with \cr
@@ -494,7 +497,7 @@ sicr <- function(n,
 .sicr_simulate <- function(prepared, n, seed, progress, summary, detailed_export,
                            skip_ibnr = FALSE, series_layers = NULL, series = FALSE,
                            drop_ibnr_claims = FALSE, before_realisation = NULL,
-                           cores = 1L) {
+                           cores = 1L, keep_realisation = NULL) {
    claims_count <- prepared$claims_count
    used_columns <- prepared$used_columns
    used_col_seq <- prepared$used_col_seq
@@ -544,7 +547,8 @@ sicr <- function(n,
       .sicr_sample_block(prepared, n, plan, progress, start_time, seed = seed,
                          series = series, series_layers = series_layers,
                          drop_ibnr_claims = drop_ibnr_claims,
-                         before_realisation = before_realisation)
+                         before_realisation = before_realisation,
+                         keep_realisation = keep_realisation)
    } else if (cores > 1L && n > 1L) {
       .sicr_parallel_sums(prepared, n, seed, plan, cores, progress)
    } else {
@@ -594,11 +598,26 @@ sicr <- function(n,
 }
 
 
+# what .sicr_sample_block() needs in every block and does not depend on the random draw
+.sicr_block_setup <- function(prepared, plan) {
+   list(active_plan = if (prepared$include_active_annuities) {
+           .active_rollout_plan(prepared$active_annuities_payments, prepared$active_annuities_probabilities,
+                                prepared$active_annuities, prepared$large_claims_list)
+        },
+        ibnr_meta = if (plan$include_ibnr) .sicr_ibnr_meta(prepared),
+        future_pool_positive = if (plan$needs_annuity_indices && !plan$detailed_export) {
+           rowSums(prepared$pool_annuity_indices > 0, na.rm = TRUE) > 0
+        })
+}
+
+
 # n realisations from the current random state; returns the sums over them (and the totals per realisation
-# for the summary), so blocks of realisations can be added up
+# for the summary), so blocks of realisations can be added up. With series = TRUE it returns the array of the
+# single realisations; keep_realisation(matrix), if given, gets each one instead and the array has none.
 .sicr_sample_block <- function(prepared, n, plan, progress, start_time, seed = NULL,
                                series = FALSE, series_layers = NULL,
-                               drop_ibnr_claims = FALSE, before_realisation = NULL) {
+                               drop_ibnr_claims = FALSE, before_realisation = NULL,
+                               keep_realisation = NULL) {
    claims_count <- prepared$claims_count
    used_columns <- prepared$used_columns
    used_col_seq <- prepared$used_col_seq
@@ -819,11 +838,11 @@ sicr <- function(n,
    # ----- objects computed once for all realisations -----
    # in series mode active_plan and ibnr_meta are built lazily on first use, so setup errors
    # appear after the first progress line and before the seed changes, as in separate calls
-   active_plan <- if (!series && include_active_annuities) {
-      .active_rollout_plan(prepared$active_annuities_payments, prepared$active_annuities_probabilities,
-                           prepared$active_annuities, prepared$large_claims_list)
-   } else NULL
-   ibnr_meta <- if (!series && include_ibnr) .sicr_ibnr_meta(prepared) else NULL
+   # (cores > 1: setup comes from .sicr_parallel_sums(), which computes it once for all blocks)
+   setup <- plan$setup
+   if (is.null(setup) && !series) {setup <- .sicr_block_setup(prepared, plan)}
+   active_plan <- setup$active_plan
+   ibnr_meta <- setup$ibnr_meta
    # rows without an active annuity stay 0 from the initialisation
    active_realisation <- if (include_active_annuities) {
       matrix(0, nrow = claims_count, ncol = used_columns)
@@ -840,7 +859,9 @@ sicr <- function(n,
    future_annuities_sparse <- if (needs_annuity_indices && !detailed_export) {
       vector("list", tail_years_count)
    } else NULL
-   future_pool_positive <- if (!is.null(future_annuities_sparse)) {
+   future_pool_positive <- if (!is.null(setup$future_pool_positive)) {
+      setup$future_pool_positive
+   } else if (!is.null(future_annuities_sparse)) {
       rowSums(prepared$pool_annuity_indices > 0, na.rm = TRUE) > 0
    } else NULL
    future_written_rows <- integer(0)
@@ -892,7 +913,7 @@ sicr <- function(n,
                        if (first_include_ibnr) paste0("IBNR", 1:ibnr_count) else NULL)
       result_rows <- result_rows[seq_len(max_index)]
       result_cols <- (prepared$last_orig_year + 1):(prepared$last_orig_year + 250)
-      result <- array(data = 0, dim = c(max_index, 250, n),
+      result <- array(data = 0, dim = c(max_index, 250, if (is.null(keep_realisation)) n else 0L),
                       dimnames = list(result_rows, result_cols, NULL))
       series_writer <- .sicr_output_writer(
          dim = c(max_index, 250, length(output_layers)),
@@ -1069,7 +1090,11 @@ sicr <- function(n,
          if (need_ibnr_mean) means$ibnr <- (0 + ibnr_realisation[[1]]) / 1
          if (need_ibnr_xl_mean) means$ibnr_xl <- (0 + ibnr_realisation[[2]]) / 1
          series_writer$fill(means, do_ibnr, ibnr_count_r)
-         result[, , realisation] <- .series_layer_sum(series_writer$get(), max_index, series_layers)
+         if (is.null(keep_realisation)) {
+            result[, , realisation] <- .series_layer_sum(series_writer$get(), max_index, series_layers)
+         } else {
+            keep_realisation(.series_layer_sum(series_writer$get(), max_index, series_layers))
+         }
       }
    } ##### ----- END OF SAMPLING ----- #####
 

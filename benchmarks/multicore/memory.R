@@ -1,5 +1,5 @@
 # Peak memory of sicr() per core count (Linux): PSS of the process and its workers, sampled every 0.1 s.
-#   Rscript benchmarks/multicore/memory.R --lib=<lib> [--n=1000] [--cores=1,2,4] [--series|--detailed]
+#   Rscript benchmarks/multicore/memory.R --lib=<lib> [--n=1000] [--cores=1,2,4] [--series|--detailed] [--type=PSOCK]
 # PSS counts a page shared by k processes as 1/k in each, so the sum is what the machine really uses.
 args <- commandArgs(trailingOnly = TRUE)
 arg <- function(name, default = "") {
@@ -13,7 +13,8 @@ if ("--worker" %in% args) {
    suppressPackageStartupMessages(library(sicr))
    source(file.path(dirname(script), "..", "issue-18", "setup.R"))
    gc()
-   options(sicr.cores = as.integer(arg("cores")))
+   options(sicr.cores = as.integer(arg("cores")), sicr.safeguards = FALSE)
+   if (nzchar(arg("type"))) options(sicr.parallel_type = arg("type"))
    n <- as.integer(arg("n"))
    invisible(if ("--series" %in% args) call_series(full_args, n, 12345) else
       call_sicr(full_args, n, 12345, detailed = "--detailed" %in% args))
@@ -32,11 +33,14 @@ pss <- function(pid) {
 n <- arg("n", "1000")
 for (cores in strsplit(arg("cores", "1,2,4"), ",")[[1]]) {
    job <- parallel::mcparallel(system2(file.path(R.home("bin"), "Rscript"),
-      c(script, "--worker", paste0("--lib=", lib), paste0("--cores=", cores), paste0("--n=", n),
+      c(script, "--worker", paste0("--lib=", lib), paste0("--cores=", cores), paste0("--n=", n), paste0("--type=", arg("type")),
         intersect(args, c("--series", "--detailed")))))
    peak <- 0; peak_one <- 0
    repeat {
-      use <- vapply(setdiff(tree(job$pid), job$pid), pss, numeric(1))
+      # socket workers are started through a shell and are not children of the process
+      sockets <- if (arg("type") == "PSOCK") as.integer(suppressWarnings(
+         system2("pgrep", c("-f", "'exec/R.*workRSOCK'"), stdout = TRUE)))
+      use <- vapply(c(setdiff(tree(job$pid), job$pid), sockets), pss, numeric(1))
       peak <- max(peak, sum(use)); peak_one <- max(peak_one, use)
       done <- parallel::mccollect(job, wait = FALSE, timeout = 0.1)
       if (!is.null(done)) break

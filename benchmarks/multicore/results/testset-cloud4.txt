@@ -689,11 +689,11 @@ ok     variance Reinsurance_xl                                        ratio 0.95
 ok     block sizes add up to n                                        
 ok     no random number shared between blocks                         
 ok     FORK error in a worker stops                                   boom
-ok     FORK killed worker stops                                       a worker process ended without result (out of memory?); try fewer cores
+ok     FORK killed worker is replaced                                 
 ok     FORK warnings in order                                         w1 w2 w3 w4 w5 w6
 ok     FORK no worker left running                                    
-ok     PSOCK error in a worker stops                                  one node produced an error: boom
-ok     PSOCK killed worker stops                                      error reading from connection
+ok     PSOCK error in a worker stops                                  boom
+ok     PSOCK killed worker is replaced                                
 ok     PSOCK warnings in order                                        w1 w2 w3 w4 w5 w6
 ok     PSOCK no worker left running                                   
 ok     series with Wichmann-Hill Rejection FORK                       
@@ -708,7 +708,8 @@ ok     series with Mersenne-Twister Rounding FORK
 ok     series with Mersenne-Twister Rounding PSOCK                    
 ok     sicr with Mersenne-Twister Rounding FORK = PSOCK               
 ok     sicr restores Mersenne-Twister Rounding                        Mersenne-Twister Box-Muller Rounding
-ok     PSOCK cannot start: same result with a warning                 no worker processes could be started (creation of server socket failed: port 20100 cannot be opened); simulating in this process with the same results
+ok     PSOCK one port in use                                          
+ok     PSOCK no port free: same result with a message                 sicr: no worker processes could be started (creation of server socket failed: port 11563 cannot be opened); simulating in this process with the same results.
 ok     sicr called inside mclapply                                    
 ok     summary = TRUE gives the same result                           
-SUMMARY 713 checks, 0 failed, 330 s, R version 4.3.3 (2024-02-29), 4 cores
+SUMMARY 714 checks, 0 failed, 249 s, R version 4.3.3 (2024-02-29), 4 cores
