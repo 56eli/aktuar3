@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Von sicr 1.1.1 zu aktuar3: Was sich lohnt</title>
+<title>%%SEITE%%</title>
 <style>
 :root{--ink:#1c2430;--mute:#5b6675;--line:#dbe0e6;--acc:#1b5fa8;--weg:#fdebe8;--neu:#e5f4e8;--leiste:#f6f7f9}
 *{box-sizing:border-box}
@@ -30,7 +30,10 @@ main{padding:40px 48px 120px;max-width:2200px}
 .werte{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);margin:0 0 28px;border-block:1px solid var(--line)}
 .werte div{padding:12px 20px}.werte div+div{border-left:1px solid var(--line)}.werte div:first-child{padding-left:0}
 .werte dt{color:var(--mute);font-size:14px}.werte dd{margin:2px 0 0;font-size:14.5px;line-height:1.45;color:var(--mute)}.werte dd b{display:block;font-size:17px;color:var(--ink)}
-.stelle{margin:18px 0 6px}
+.schritt{display:grid;grid-template-columns:minmax(380px,5fr) minmax(0,7fr);gap:0 48px;align-items:start;border-top:1px solid var(--line);padding:28px 0 22px}
+.schritt h2{font-size:21px;margin-bottom:12px;display:flex;gap:12px}.schritt h2 span{color:var(--mute);font-weight:400;min-width:1.1em}.text ol{padding-left:20px;margin:0 0 14px}
+.code pre{border:0;border-radius:0;margin:0;background:#fff}.quelle>.code{margin-bottom:12px}.ende{border-top:1px solid var(--line);padding-top:14px}main>.ende details p{max-width:1000px}main>.ende .notiz{max-width:760px}
+.nachbarn{display:flex;justify-content:space-between;gap:30px;margin-top:44px}nav a.hier{font-weight:700}
 .paar{display:grid;gap:10px;margin:0 0 18px}.code{min-width:0;border:1px solid var(--line);border-radius:4px;overflow:hidden}
 .kopf{font-size:14px;padding:6px 12px;background:var(--leiste);border-bottom:1px solid var(--line)}
 .z{overflow-x:auto;font-size:13px;line-height:1.55;padding:6px 0}
@@ -48,55 +51,56 @@ button:hover{background:#f1f4f8}button[aria-pressed=true]{background:var(--ink);
 table{border-collapse:collapse;font-size:15px;line-height:1.45;margin:0 0 16px}th,td{padding:7px 18px 7px 0;text-align:right;vertical-align:top;border-bottom:1px solid var(--line)}th{vertical-align:bottom}th:first-child,td:first-child{text-align:left}
 .text td,.zeiten td{font-variant-numeric:tabular-nums}.zeiten{width:100%}
 .rang,.karte{width:100%}.rang th,.rang td,.karte th,.karte td{text-align:left}
-.rang td:first-child{color:var(--mute);width:34px}.rang td:nth-child(2){width:32%}
+.rang td:first-child{color:var(--mute);width:34px}.rang td:nth-child(2){width:30%}.rang td:last-child{color:var(--mute);white-space:nowrap}
 .karte td:first-child{width:27%}.karte td:last-child{width:30%}.karte td:last-child a{display:block}
 .karte .datei th{padding-top:20px;color:var(--mute);font-weight:600}
-@media(max-width:1600px){body{grid-template-columns:270px minmax(0,1fr)}main{padding:36px 32px 120px}.spalten{grid-template-columns:minmax(350px,2fr) minmax(0,3fr);gap:0 36px}.z,pre{font-size:12.5px}}
-@media(max-width:1150px){.karte{table-layout:fixed}.karte td,.karte th{overflow-wrap:anywhere}.spalten{grid-template-columns:minmax(0,1fr)}.quelle{margin-top:28px}}
+@media(max-width:1600px){body{grid-template-columns:270px minmax(0,1fr)}main{padding:36px 32px 120px}.spalten,.schritt{grid-template-columns:minmax(350px,2fr) minmax(0,3fr);gap:0 36px}.z,pre{font-size:12.5px}}
+@media(max-width:1150px){.karte{table-layout:fixed}.karte td,.karte th{overflow-wrap:anywhere}.spalten,.schritt{grid-template-columns:minmax(0,1fr)}.quelle{margin-top:28px}}
 @media(max-width:800px){body{display:block}nav{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line)}main{padding:24px 16px 80px}
 .werte{grid-auto-flow:row}.werte div{padding-left:0}.werte div+div{border-left:0;border-top:1px solid var(--line)}
-.spalten{grid-template-columns:minmax(0,1fr)}table{font-size:14px}th,td{padding-right:8px;overflow-wrap:anywhere}.rang th:last-child,.rang td:last-child{display:none}.karte{table-layout:fixed}button,nav a{min-height:44px}}
+.spalten,.schritt{grid-template-columns:minmax(0,1fr)}table{font-size:14px}th,td{padding-right:8px;overflow-wrap:anywhere}.rang th:last-child,.rang td:last-child{display:none}.karte{table-layout:fixed}button,nav a{min-height:44px}}
 </style></head><body>
-<nav aria-label="Abschnitte"><a class="oben" href="#anfang">Überblick</a><p id="stand"></p>
+<nav aria-label="Abschnitte"><a class="oben" href="%%ANFANG%%">Überblick</a><p id="stand"></p>
 %%NAV%%
-<ul class="ende"><li><a class="oben" href="#funktionen">Alle Funktionen</a></li><li><a class="oben" href="#auswahl">Meine Auswahl</a></li></ul></nav>
+<ul class="ende"><li><a class="oben" href="%%START%%#funktionen">Alle Funktionen</a></li><li><a class="oben" href="%%START%%#auswahl">Meine Auswahl</a></li></ul></nav>
 <main>
-<section id="anfang"><h1>Von sicr 1.1.1 zu aktuar3: Was sich lohnt</h1>
+<!--UEBERBLICK--><section id="anfang"><h1>Von sicr 1.1.1 zu aktuar3: Was sich lohnt</h1>
 <div class="spalten"><div class="text"><h4>So lange dauern 100 Realisierungen</h4>
 <dl class="balken">%%BALKEN%%</dl>
 <p class="klein">Beispielbestand mit Fortschrittsanzeige (voreingestellt).</p></div>
 <div class="quelle"><h4>Vier Pakete</h4>
 <table class="pakete"><tr><th>Paket</th><th>Nutzen</th><th>Aufwand</th></tr>%%PAKETE%%</table></div></div>
 <details><summary>So wurde geprüft und gemessen</summary>
-<p>Jede der 18 kleinen Änderungen wurde einzeln mit sicr 1.1.1 verglichen: 38 Varianten des Beispielbestands mit je zwei Seeds, die ganze Vignette samt
+<p>Alle Änderungen außer 10 und 11 wurden einzeln mit sicr 1.1.1 verglichen, die mehreren Kerne mit <code>cores = 1</code>: 38 Varianten des Beispielbestands mit je zwei Seeds, die ganze Vignette samt
 Excel-Ausgabe und 36 weitere Varianten der Eingaben.</p>
 <p>Laufzeiten sind Mediane aus 3 bis 6 Läufen. Rechner: Intel Xeon, 2,1 GHz, 4 Kerne, Linux, R 4.3.3. Die
 Läufe schwankten um etwa 10 %, vereinzelt stärker.</p></details></section>
-%%INHALT%%
+%%GRUPPEN%%
 <section class="b" id="funktionen"><h2>Alle Funktionen im Überblick</h2>
 %%KARTE%%</section>
 <section class="b" id="auswahl"><h2>Meine Auswahl</h2>
 <p>Die Liste ist nur in diesem Browser gespeichert.</p>
 <pre id="liste"></pre><button type="button" id="kopieren">Liste kopieren</button></section>
-</main><script>
-const IDS=%%IDS%%, W={ja:"Übernehmen",spaeter:"Später",nein:"Nicht übernehmen"}, K="sicr-studie";
-let st={};try{st=JSON.parse(localStorage.getItem(K))||{}}catch(e){}
-const art=id=>document.getElementById(id), liste=document.getElementById("liste");
-const nav=Object.fromEntries(IDS.map(id=>[id,document.querySelector(`nav a[href="#${id}"]`)]));
+<!--ENDE--></main><script>
+const T=%%TITEL%%, HIER=%%ID%%, IDS=Object.keys(T), W={ja:"Übernehmen",spaeter:"Später",nein:"Nicht übernehmen"}, K="sicr-studie";
+// alte Links auf einen Abschnitt führen zur Anleitung
+if(!HIER&&T[location.hash.slice(1)])location.replace(location.hash.slice(1)+".html");
+let st={};const laden=()=>{try{st=JSON.parse(localStorage.getItem(K))||{}}catch(e){}};laden();
+const art=id=>document.getElementById(id), liste=art("liste"), notiz=document.querySelector(".notiz textarea");
 function zeigen(){
- for(const id of IDS){const s=st[id]||{};art(id).querySelectorAll(".wahl button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.w===s.w));
-  nav[id].dataset.w=s.w||"";nav[id].title=s.w?W[s.w]:""}
- document.getElementById("stand").textContent=IDS.filter(id=>(st[id]||{}).w).length+" von "+IDS.length+" entschieden";
- liste.textContent=IDS.map((id,i)=>{const s=st[id]||{};return (i+1)+". "+art(id).dataset.titel+": "+(W[s.w]||"offen")+(s.n?"\n   Notiz: "+s.n:"")}).join("\n")}
-function merken(id,o){st[id]=Object.assign(st[id]||{},o);try{localStorage.setItem(K,JSON.stringify(st))}catch(e){}zeigen()}
-for(const id of IDS){const a=art(id),t=a.querySelector("textarea");t.value=(st[id]||{}).n||"";
- a.querySelectorAll(".wahl button").forEach(b=>b.onclick=()=>merken(id,{w:(st[id]||{}).w===b.dataset.w?"":b.dataset.w}));
- t.oninput=()=>merken(id,{n:t.value.trim()})}
-document.getElementById("kopieren").onclick=async e=>{const b=e.target;try{await navigator.clipboard.writeText(liste.textContent);b.textContent="Kopiert"}
+ document.querySelectorAll("nav a[data-id]").forEach(a=>{const w=(st[a.dataset.id]||{}).w;a.dataset.w=w||"";a.title=W[w]||""});
+ document.querySelectorAll("[data-stand]").forEach(t=>t.textContent=W[(st[t.dataset.stand]||{}).w]||"");
+ document.querySelectorAll(".wahl button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.w===(st[HIER]||{}).w));
+ art("stand").textContent=IDS.filter(id=>(st[id]||{}).w).length+" von "+IDS.length+" entschieden";
+ if(liste)liste.textContent=IDS.map((id,i)=>{const s=st[id]||{};return (i+1)+". "+T[id]+": "+(W[s.w]||"offen")+(s.n?"\n   Notiz: "+s.n:"")}).join("\n")}
+function merken(o){laden();st[HIER]=Object.assign(st[HIER]||{},o);try{localStorage.setItem(K,JSON.stringify(st))}catch(e){}zeigen()}
+if(HIER){notiz.value=(st[HIER]||{}).n||"";notiz.oninput=()=>merken({n:notiz.value.trim()});
+ document.querySelectorAll(".wahl button").forEach(b=>b.onclick=()=>merken({w:(st[HIER]||{}).w===b.dataset.w?"":b.dataset.w}))}
+else art("kopieren").onclick=async e=>{const b=e.target;try{await navigator.clipboard.writeText(liste.textContent);b.textContent="Kopiert"}
  catch(x){getSelection().selectAllChildren(liste);b.textContent="Markiert, jetzt Strg+C drücken"}setTimeout(()=>b.textContent="Liste kopieren",2500)};
-zeigen();
+addEventListener("pageshow",()=>{laden();zeigen()});
 // markiert links den Abschnitt, der gerade gelesen wird
-const links=[...document.querySelectorAll("nav a")],leiste=document.querySelector("nav");let jetzt;
+const links=[...document.querySelectorAll('nav a[href^="#"]')],leiste=document.querySelector("nav");let jetzt;
 function markieren(){let a=links[0];for(const l of links){const z=art(l.hash.slice(1));if(z&&z.getBoundingClientRect().top<innerHeight*.35)if(a===links[0]||z.getBoundingClientRect().top>=art(a.hash.slice(1)).getBoundingClientRect().top)a=l}
  if(a===jetzt)return;jetzt&&jetzt.removeAttribute("aria-current");(jetzt=a).setAttribute("aria-current","true");
  if(getComputedStyle(leiste).position==="sticky"){const r=a.getBoundingClientRect();if(r.top<60||r.bottom>innerHeight-40)leiste.scrollTop+=r.top-innerHeight/2}}

@@ -185,7 +185,7 @@ Fehler je Anfalljahr ist über die Jahre summiert und auf die Gesamtsumme bezoge
 |---|---|
 | [`NEWS.md`](NEWS.md) | Versionen, behobene Fehler, strengere Eingaben |
 | [Funktionskarte](https://56eli.github.io/aktuar3/) | Jede Funktion in sicr 1.1.1 und heute |
-| [Lernseite](https://56eli.github.io/aktuar3/studie/) | 18 Änderungen zum einzelnen Übernehmen in sicr 1.1.1, mit Code, Begründung und Prüfskript |
+| [Lernseite](https://56eli.github.io/aktuar3/studie/) | Änderungen zum Übernehmen in sicr 1.1.1, je eine Anleitung mit Code, Begründung und Prüfskript |
 | [`benchmarks/`](benchmarks/README.md) | Vergleich mit sicr 1.1.1, Tests für mehrere Kerne und `exact`, Rohdaten der Tabellen oben |
 | [`archive/`](archive/README.md) | Abgeschlossene Geschwindigkeitsrunden (Issues #1, #10, #18), Verlauf und C++-Notiz |
 

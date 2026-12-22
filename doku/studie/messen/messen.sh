@@ -12,7 +12,7 @@ mkdir -p "$ZIEL"
 SOFORT="pause quote exposure history rollout excel xl"
 HEUTE=223d937f320337a5d47bc39f639ddd6d4fc1392b
 KLEIN="summen renten ibnrzahlung ibnrxl cum2inc"
-NUR=${NUR:-$(ls doku/studie/aenderungen | sed "s/\.patch$//") klein sofort alle heute}
+NUR=${NUR:-$(ls doku/studie/aenderungen | sed "s/\.patch$//") klein sofort alle aufteilen cores heute}
 case "${1:-}" in
 bauen)    # 1.1.1 und je Änderung eine Kopie installieren
    for v in base $NUR; do
@@ -28,6 +28,8 @@ bauen)    # 1.1.1 und je Änderung eine Kopie installieren
             for f in $(sed -n "s|^+++ b/||p" "$p"); do git merge-file --union "$ZIEL/$v/$f" "$ZIEL/base/$f" "$ZIEL/einzeln/$f"; done
             rm -rf "$ZIEL/einzeln"
          done ;;
+      # die ersten beiden Schritte des großen Umbaus, cores baut auf aufteilen auf
+      aufteilen|cores) for t in aufteilen cores; do patch -s -F0 -p1 -d "$ZIEL/$v" -i "$PWD/doku/studie/umbau/$t.patch"; [ $v = $t ] && break; done ;;
       *) patch -s -F0 -p1 -d "$ZIEL/$v" -i "$PWD/doku/studie/aenderungen/$v.patch" ;;
       esac
       R CMD INSTALL --no-docs --library="$ZIEL/lib-$v" "$ZIEL/$v" >"$ZIEL/install-$v.log" 2>&1 || { tail "$ZIEL/install-$v.log"; exit 1; }
@@ -66,6 +68,7 @@ gross)    # die großen Schritte: aktuar3 heute gegen 1.1.1, dazu mehrere Kerne 
    for r in 1 2 3 4 5 6; do for v in base alle heute; do Rscript $M/gross.R $v 100; done; done
    for r in 1 2 3 4; do for v in base sofort; do Rscript $M/zeit.R $v 100 TRUE; done; done
    for r in 1 2; do for v in base alle heute; do Rscript $M/gross.R $v 1000; done; Rscript $M/gross.R heute 1000 cores=4; done
+   for r in 1 2 3 4; do for a in aufteilen cores "cores 100 cores=4"; do set -- $a; R_LIBS="$ZIEL/lib-$1" Rscript $M/gross.R $1 ${2:-100} ${3:-}; done; done
    for r in 1 2 3 4; do Rscript $M/zeit.R heute 100 TRUE; done; Rscript $M/netto.R
    for r in 1 2 3; do Rscript $M/gross.R heute 10000; Rscript $M/gross.R heute 10000 cores=4; Rscript $M/gross.R heute 600 exact=TRUE; done ;;
 *) echo "bauen, pruefen, zeiten oder gross angeben"; exit 2 ;;
