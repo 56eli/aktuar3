@@ -31,15 +31,15 @@ GRUPPEN = [
     ('absichern',
      'Bei Gelegenheit: kleine Absicherungen',
      'Diese Fehler treten nur bei ungewöhnlichen Eingaben auf. Der Umbau behebt sie nicht von selbst.',
-     'Ungültige Eingaben führen zu einer Meldung statt zu falschen Ergebnissen.',
+     'Zum Beispiel bricht <code>n = 2.5</code> mit einer Meldung ab, statt ein um 20 % zu kleines Ergebnis zu liefern.',
      '6 Änderungen, 17 Zeilen',
      ['n', 'mortality', 'kleinnull', 'tail', 'backtesting', 'output']),
     ('tempo',
      'Nur ohne den Umbau: kleine Beschleunigungen',
      'Der große Umbau ersetzt die meisten dieser Stellen.',
-     'Alle fünf zusammen senken die Laufzeit um 16 %.',
-     '5 Änderungen, 30 Zeilen',
-     ['summen', 'renten', 'cum2inc', 'ibnrxl', 'ibnrzahlung']),
+     '100 Realisierungen dauern mit allen vier zusammen 9,2 statt 11,1 s (−17 %).',
+     '4 Änderungen, 23 Zeilen',
+     ['renten', 'cum2inc', 'ibnrxl', 'ibnrzahlung']),
 ]
 
 # Balken im Überblick: 100 Realisierungen mit Fortschrittsanzeige in Sekunden
@@ -49,31 +49,29 @@ BALKEN = [("sicr 1.1.1", 22.4), ("nach dem ersten Paket", 9.7), ("nach dem groß
 STUFEN_NUTZEN = ["gering", "mittel", "hoch", "sehr hoch"]
 STUFEN_AUFWAND = ["sehr klein", "klein", "mittel", "groß"]
 WERT = {
-    'pause': (4, '47 % weniger Laufzeit mit Anzeige', 1, ''),
-    'quote': (4, 'kein falscher Quotenanteil mehr (im Beispiel 59 % zu hoch)', 1, ''),
-    'exposure': (3, 'keine IBNR-Schäden mehr im falschen Jahr', 1, ''),
-    'history': (3, 'kein falscher XL-Anteil mehr (im Beispiel 24 % zu niedrig)', 1, ''),
-    'rollout': (3, 'Reserve bleibt trotz Tippfehler erhalten', 1, ''),
-    'excel': (3, 'Export der Vignette läuft durch', 1, ''),
-    'xl': (2, '14 % weniger Laufzeit', 2, 'Nur, wenn der große Umbau noch warten soll. Dort ist diese Auswahl schon enthalten.'),
-    'aufteilen': (1, 'Grundlage für 9 bis 11', 2, 'Sehr empfehlenswert. Allein bringt dieser Schritt noch nichts, aber die drei nächsten bauen darauf auf. Zusammen machen sie <code>sicr()</code> 24-mal so schnell.'),
-    'schleife': (4, '96 % weniger Laufzeit', 4, 'Der größte Gewinn, aber ohne fertigen Patch. Die Anleitung geht durch den Kern der neuen Simulation in aktuar3. Kleinere Hilfsfunktionen stehen in denselben Dateien.'),
-    'cores': (4, '78 % weniger Laufzeit bei 1.000 Realisierungen mit 4 Kernen', 2, 'Ja, ab etwa 100 Realisierungen. Fortschritt und Zusammenfassung mit Standardfehler gibt es in dieser kurzen Fassung nur auf einem Kern.'),
-    'exact': (3, 'Best Estimate brutto ohne Zufallsfehler', 3, 'Ja, wenn es um den Best Estimate geht. Verteilungen und Quantile brauchen weiterhin die Simulation.'),
-    'n': (2, 'Meldung statt zu kleiner Ergebnisse', 1, ''),
-    'mortality': (2, 'ungültige Sterbetafeln werden gemeldet', 1, ''),
-    'kleinnull': (1, 'Nullen statt <code>NULL</code> ohne Rückversicherung', 1, ''),
-    'tail': (1, 'Meldung statt falscher Pools', 1, ''),
-    'backtesting': (1, 'Meldung statt Diagramm ohne Aussage', 1, ''),
-    'output': (1, 'Rückgabe passt zur Warnung', 1, ''),
-    'summen': (1, 'weniger Speicherbedarf', 1, ''),
-    'renten': (1, '6-mal so schnelle Suche nach neuen Renten', 1, ''),
-    'cum2inc': (1, 'einfachere Zeile', 1, ''),
-    'ibnrxl': (1, 'keine wiederholte Berechnung', 2, ''),
-    'ibnrzahlung': (1, '7 Zeilen weniger Code', 2, ''),
+    'pause': (4, '100 Realisierungen dauern mit Anzeige 11,5 statt 21,6 s (−47 %).', 1, ''),
+    'quote': (4, 'Bei umgedrehter Tabelle war der künftige Quotenanteil im Beispiel 59 % zu hoch.', 1, ''),
+    'exposure': (3, 'Sind 2022 und 2023 vertauscht, rechnet sicr 1.1.1 für 2022 mit 11 statt 7 IBNR-Schäden.', 1, ''),
+    'history': (3, 'Ist die Historie anders sortiert, fällt der XL-Anteil im Beispiel 24 % zu niedrig aus.', 1, ''),
+    'rollout': (3, 'Aus einer Reserve von 1.000.000 werden sonst künftige Zahlungen von 0.', 1, ''),
+    'excel': (3, 'Die 32 Blätter der Vignette sind in rund 8 s geschrieben, statt ab dem vierten hängen zu bleiben.', 1, ''),
+    'xl': (2, '100 Realisierungen dauern 9,6 statt 11,1 s (−14 %).', 2, 'Nur, wenn der große Umbau noch warten soll. Dort ist diese Auswahl schon enthalten.'),
+    'aufteilen': (1, 'Auf den zwei Teilen bauen 9 bis 11 auf, Ergebnis und Laufzeit bleiben gleich.', 2, 'Sehr empfehlenswert. Allein bringt dieser Schritt noch nichts, aber die drei nächsten bauen darauf auf. Zusammen machen sie <code>sicr()</code> 24-mal so schnell.'),
+    'schleife': (4, '100 Realisierungen dauern 0,5 statt 11,8 s (−96 %).', 4, 'Der größte Gewinn, aber ohne fertigen Patch. Die Anleitung geht durch den Kern der neuen Simulation in aktuar3. Kleinere Hilfsfunktionen stehen in denselben Dateien.'),
+    'cores': (4, '1.000 Realisierungen dauern mit 4 Kernen 32 statt 145 s (−78 %).', 2, 'Ja, ab etwa 100 Realisierungen (8 statt 12 s). Fortschritt und Zusammenfassung mit Standardfehler gibt es in dieser kurzen Fassung nur auf einem Kern.'),
+    'exact': (3, 'Der Best Estimate brutto hat keinen Zufallsfehler mehr, und netto sind 600 Realisierungen in 3,6 s fast so genau wie sonst 10.000 in 60 s.', 3, 'Ja, wenn es um den Best Estimate geht. Verteilungen und Quantile brauchen weiterhin die Simulation.'),
+    'n': (2, 'Bei <code>n = 2.5</code> oder <code>n = 0</code> kommt eine Meldung statt eines falschen Ergebnisses oder <code>NaN</code>.', 1, ''),
+    'mortality': (2, 'Eine negative Sterbewahrscheinlichkeit gilt nicht mehr als gültig.', 1, ''),
+    'kleinnull': (1, 'Ohne Rückversicherung kommt eine Matrix mit 35 Zeilen und 285 Spalten zurück statt <code>NULL</code>.', 1, ''),
+    'tail': (1, '<code>generate_pools()</code> bricht mit einer Meldung ab, statt den Tail erst in Jahr 4 beginnen zu lassen.', 1, ''),
+    'backtesting': (1, 'Ohne neues Kalenderjahr kommt eine Meldung statt eines Diagramms mit den Jahren 2024 und 2023.', 1, ''),
+    'output': (1, 'Bei ungültigem <code>output</code> kommen wie angekündigt nur die 250 künftigen Jahre zurück statt aller 285.', 1, ''),
+    'renten': (1, 'Die Suche nach neuen Renten dauert je 100 Realisierungen 0,2 statt 1,3 s.', 1, ''),
+    'cum2inc': (1, 'Die Zahlungen von 788 Schäden sind in 2 statt 4 ms umgerechnet.', 1, ''),
+    'ibnrxl': (1, 'Die Berechnung läuft bei 100 Realisierungen 2-mal statt 101-mal und spart 0,2 s.', 2, ''),
+    'ibnrzahlung': (1, 'Die Zahlungen von 43 IBNR-Schäden sind in 0,2 statt 0,8 ms zusammengesetzt, mit 7 Zeilen weniger Code.', 2, ''),
 }
 
-KLEINE = ('Laufzeit', 'einzeln nicht messbar', 'alle fünf <a href="index.html#tempo">kleinen Beschleunigungen</a> zusammen 11,0 → 9,2 s')
 VORHER_NACHHER = "<p>Das Skript vor und nach der Änderung im selben Ordner ausführen. Beim zweiten Mal muss <code>TRUE</code> erscheinen.</p>"
 
 BAUSTEINE = [
@@ -84,7 +82,6 @@ BAUSTEINE = [
         kurz='Die Vorbereitung der Daten und die Simulation werden zwei getrennte Funktionen.',
         werte=[
             ('Ergebnisse', 'bleiben gleich', 'bis zur letzten Nachkommastelle'),
-            ('Laufzeit', 'unverändert', ''),
         ],
         stellen=[('R/sicr.R', 128, 134), ('R/sicr.R', 349, 367), ('R/sicr.R', 374, 381), ('R/sicr.R', 416, 422)],
         warum="""<p><code>.sicr_prepare()</code> berechnet alles, was nicht vom Zufall abhängt: Übergangsfaktoren, Indizes, Pools und die erwarteten IBNR-Schäden.
@@ -101,7 +98,6 @@ BAUSTEINE = [
         kurz='sicr 1.1.1 füllt in jeder Realisierung ein Array mit 2,4 Millionen Feldern, von denen die meisten 0 sind. aktuar3 berechnet nur die übrigen.',
         werte=[
             ('Ergebnisse', 'gleich bis auf Rundung', 'größte relative Abweichung 1,7e-10'),
-            ('Laufzeit', '11,8 → 0,5 s', '100 Realisierungen ohne Anzeige'),
             ('Setzt voraus', '<a href="aufteilen.html">Änderung 8</a>', ''),
         ],
         warum="""<ul><li><b>Nur offene Schäden verfolgen.</b> Abgeschlossene Schäden (Reserveklasse 0) werden nur weitergeführt, wenn sie wieder aufleben.</li>
@@ -227,7 +223,6 @@ liefert <code>NaN</code>. Das kann passieren, wenn <code>n</code> berechnet wird
         kurz='Bei eingeschalteter Anzeige wartet <code>sicr()</code> nach jeder Realisierung eine Zehntelsekunde.',
         werte=[
             ('Ergebnisse', 'bleiben gleich', 'bis zur letzten Nachkommastelle'),
-            ('Laufzeit', '21,6 → 11,5 s', '100 Realisierungen mit Anzeige'),
         ],
         stellen=[
             ('R/sicr.R', 426, 438),
@@ -244,7 +239,6 @@ liefert <code>NaN</code>. Das kann passieren, wenn <code>n</code> berechnet wird
         kurz='sicr 1.1.1 sucht in allen 250 künftigen Jahren nach neuen Renten, obwohl nach <code>end_of_tail</code> keine mehr entstehen.',
         werte=[
             ('Ergebnisse', 'bleiben gleich', 'bis zur letzten Nachkommastelle'),
-            KLEINE,
         ],
         stellen=[
             ('R/sicr.R', 463, 470),
@@ -255,31 +249,12 @@ liefert <code>NaN</code>. Das kann passieren, wenn <code>n</code> berechnet wird
         heute_code=[('R/sicr.R', 684, 700)],
     ),
     dict(
-        id='summen', schritt='simulieren',
-        titel='Nur aufsummieren, was am Ende gebraucht wird',
-        ort='<code>sicr()</code>, in der Schleife über die Realisierungen',
-        kurz='Nach jeder Realisierung werden zwölf Matrizen aufaddiert. Ohne <code>detailed_export</code> werden acht davon am Ende verworfen.',
-        werte=[
-            ('Ergebnisse', 'bleiben gleich', 'bis zur letzten Nachkommastelle'),
-            KLEINE,
-        ],
-        stellen=[
-            ('R/sicr.R', 419, 424, 'Welche Matrizen gebraucht werden, steht schon vor der Schleife fest:'),
-            ('R/sicr.R', 500, 501, 'In der Schleife werden dann nur noch diese addiert:'),
-        ],
-        warum='<p>Jede Realisierung kostet 2,4 Millionen Additionen und ein neues Array. In die Ausgabe kommen nur Schadenzahlungen, aktive Renten, künftige Renten und deren Summe.</p>',
-        pruefen_text=VORHER_NACHHER,
-        heute='<p>aktuar3 braucht das Array nicht mehr und addiert nur Zahlungen, die nicht 0 sind.</p>',
-        heute_code=[('R/sicr.R', 871, 882)],
-    ),
-    dict(
         id='xl', schritt='simulieren',
         titel='Den XL nur rechnen, wo er greifen kann',
         ort='<code>sicr()</code>, in der Schleife über die Realisierungen',
         kurz='Im Beispiel erreichen nur 98 von 788 Großschäden jemals den XL. sicr 1.1.1 rechnet ihn trotzdem in jeder Realisierung für alle.',
         werte=[
             ('Ergebnisse', 'bleiben gleich', 'bis zur letzten Nachkommastelle'),
-            ('Laufzeit', '11,1 → 9,6 s', '100 Realisierungen ohne Anzeige'),
         ],
         stellen=[
             ('R/sicr.R', 409, 416, 'Vor der Schleife werden zwei Werte je Schaden berechnet, die sich während der Simulation nicht ändern:'),
@@ -299,7 +274,6 @@ zählen dabei nicht mit, weil sie den Betrag nur verringern. So fehlt nie ein Sc
         kurz='Die Differenz benachbarter Spalten lässt sich direkt berechnen, ohne die Matrix zweimal zu transponieren.',
         werte=[
             ('Ergebnisse', 'bleiben gleich', 'bis zur letzten Nachkommastelle'),
-            KLEINE,
         ],
         stellen=[
             ('R/basic.R', 450, 460),
@@ -316,7 +290,6 @@ zählen dabei nicht mit, weil sie den Betrag nur verringern. So fehlt nie ein Sc
         kurz='Die Zahlungen der IBNR-Schäden kommen ohne den Umweg über <code>Vectorize()</code> direkt in eine Matrix.',
         werte=[
             ('Ergebnisse', 'bleiben gleich', 'bis zur letzten Nachkommastelle'),
-            KLEINE,
         ],
         stellen=[
             ('R/sicr.R', 203, 218, 'Diese beiden Hilfsfunktionen werden nicht mehr gebraucht:'),
@@ -334,7 +307,6 @@ zählen dabei nicht mit, weil sie den Betrag nur verringern. So fehlt nie ein Sc
         kurz='sicr 1.1.1 berechnet die XL-Indizes der IBNR-Schäden in jeder Realisierung neu, obwohl sie sich nie ändern.',
         werte=[
             ('Ergebnisse', 'bleiben gleich', 'bis zur letzten Nachkommastelle'),
-            KLEINE,
         ],
         stellen=[
             ('R/sicr.R', 409, 416, 'Die Berechnung für die IBNR-Schäden wandert vor die Schleife:'),
@@ -410,7 +382,6 @@ zählen dabei nicht mit, weil sie den Betrag nur verringern. So fehlt nie ein Sc
         kurz='Ab vier Blättern, die mit <code>%&gt;%</code> aneinanderhängen, wird der Export nicht mehr fertig.',
         werte=[
             ('Ergebnisse', 'bleiben gleich', ''),
-            ('Laufzeit', 'über 110 → 0,7 s', 'vier Blätter; sicr 1.1.1 nach 110 s abgebrochen'),
         ],
         stellen=[
             ('R/Excel_Output.R', 34, 38, 'In <code>add_sicr_worksheet()</code>:'),
@@ -446,7 +417,6 @@ ist das zu tief verschachtelt, und R beginnt auf jeder Ebene von vorn. <code>for
         kurz='Schadenzahlungen, Renten, IBNR und Quote lassen sich ohne Zufallszahlen ausrechnen. Nur der XL wird weiter simuliert.',
         werte=[
             ('Ergebnisse', 'andere Zahlen', 'gleicher Erwartungswert, brutto ohne Zufallsfehler'),
-            ('Laufzeit', '60 → 3,6 s', '600 statt 10.000 Realisierungen, das Netto ist fast so genau'),
             ('Setzt voraus', '<a href="aufteilen.html">Änderung 8</a> und <a href="schleife.html">10</a>', 'verwendet deren Pools als Vektoren'),
         ],
         warum="""<p>Statt eine Zeile aus dem Pool zu ziehen, nimmt man den Mittelwert der Zahlungen und führt für jeden Schaden die Wahrscheinlichkeit jeder Reserveklasse
@@ -461,7 +431,6 @@ von Jahr zu Jahr weiter. Rentenzahlungen zählen mit der Überlebenswahrscheinli
         kurz='Die Realisierungen hängen nicht voneinander ab und können deshalb gleichzeitig laufen.',
         werte=[
             ('Ergebnisse', 'andere Zufallszahlen', 'ab zwei Kernen, bei gleichem Erwartungswert'),
-            ('Laufzeit', '145 → 32 s', '1.000 Realisierungen mit 4 Kernen; bei 100 sind es 12 → 8 s'),
             ('Setzt voraus', '<a href="aufteilen.html">Änderung 8</a>', ''),
         ],
         stellen=[('DESCRIPTION', 24, 28), ('R/sicr.R', 128, 137), ('R/sicr.R', 417, 421)],

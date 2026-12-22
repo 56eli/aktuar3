@@ -35,7 +35,7 @@ Alle Punkte einzeln in [`NEWS.md`](NEWS.md), die Änderungen je Funktion in der
 [Funktionskarte](https://56eli.github.io/aktuar3/).
 
 Wer sicr 1.1.1 selbst weiterpflegt und einzelne Änderungen übernehmen möchte, findet auf der
-[Lernseite](https://56eli.github.io/aktuar3/studie/) achtzehn davon einzeln erklärt.
+[Lernseite](https://56eli.github.io/aktuar3/studie/) zu 21 davon je eine Anleitung.
 
 ## Geschwindigkeit
 

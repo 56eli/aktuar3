@@ -3,7 +3,7 @@
 a <- commandArgs(TRUE); ziel <- Sys.getenv("ZIEL")
 suppressMessages(library(sicr, lib.loc = file.path(ziel, paste0("lib-", a[1]))))
 suppressWarnings(suppressMessages(source("benchmarks/setup.R")))
-uhr <- new.env(); uhr$t <- uhr$n <- c(summen = 0, renten = 0, ibnrzahlung = 0, ibnrxl = 0, cum2inc = 0)
+uhr <- new.env(); uhr$t <- uhr$n <- c(renten = 0, ibnrzahlung = 0, ibnrxl = 0, cum2inc = 0)
 start <- function(k) uhr$s <- as.numeric(Sys.time())
 ende <- function(k) {uhr$t[[k]] <- uhr$t[[k]] + as.numeric(Sys.time()) - uhr$s; uhr$n[[k]] <- uhr$n[[k]] + 1}
 q <- readLines(file.path(ziel, a[1], "R/sicr.R"))
@@ -11,7 +11,6 @@ q <- readLines(file.path(ziel, a[1], "R/sicr.R"))
 rahmen <- function(q, k, von, nach) {
    i <- grep(von, q); stopifnot(length(i) == 1); j <- grep(nach, q); j <- j[j > i][1]; stopifnot(!is.na(j))
    append(append(q, sprintf("ende('%s')", k), j - 1), sprintf("start('%s')", k), i - 1)}
-q <- rahmen(q, "summen", "^ +(known_claims_array <- known_claims_array \\+|for \\(i in summed_matrices\\))", "# predict reinsurance xl share")
 q <- rahmen(q, "renten", "future_annuities_indices <- known_claims", "if \\(NROW\\(positive_indices\\)")
 q <- rahmen(q, "ibnrzahlung", "^ +shift <- ibnr_list", "rownames\\(ibnr_payments\\) <-")
 ns <- asNamespace("sicr"); e <- new.env(parent = ns); e$start <- start; e$ende <- ende
