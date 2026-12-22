@@ -12,7 +12,7 @@ code,pre,.z{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 code{font-size:.9em}pre{font-size:13px;line-height:1.5;overflow:auto;background:var(--leiste);border:1px solid var(--line);padding:12px;border-radius:4px;margin:0 0 14px}
 nav{position:sticky;top:0;height:100vh;overflow-y:auto;background:var(--leiste);border-right:1px solid var(--line);padding:26px 0 40px;font-size:14.5px;line-height:1.4}
 nav p{margin:0;padding:0 22px;color:var(--mute)}nav h2{margin:20px 0 2px;font-size:14.5px;line-height:1.4}nav h2 a{font-weight:700;padding-left:22px}
-nav small{display:block;font-size:13px;color:var(--mute)}
+
 nav ul{list-style:none;margin:0;padding:0}
 nav a{display:block;padding:5px 22px 5px 34px;color:var(--ink);text-decoration:none;position:relative}nav a.oben{padding-left:22px;font-weight:600}
 nav a:hover{background:#e9edf2}nav a[aria-current]{background:#dfe8f3;color:#103f74}
@@ -25,7 +25,7 @@ main{padding:40px 48px 120px;max-width:2200px}
 .fazit{font-size:17px;margin:0 0 22px;padding:12px 18px;background:#eef4fb;border-radius:4px}
 .stufe{white-space:nowrap}.stufe i{font-style:normal;letter-spacing:1px;margin-right:8px}.stufe u{text-decoration:none;color:#d3d9e0}.nutzen i{color:#2f8a4a}.aufwand i{color:#5b6675}
 .balken{margin:0 0 10px}.balken div{margin-bottom:12px}.balken dt{font-size:15px}.balken dd{margin:2px 0 0;display:flex;align-items:center;gap:10px}.balken i{display:block;height:22px;background:#8fa3ba;border-radius:2px}.balken div:last-child i{background:#2f8a4a}.balken b{white-space:nowrap;font-variant-numeric:tabular-nums}.balken dd{padding-right:70px}
-.pakete{width:100%}.pakete th,.pakete td{text-align:left}.pakete td:first-child{width:28%;font-weight:600}.pakete td:last-child{width:28%}#anfang>.kurz{max-width:1000px}#anfang .spalten+.spalten{margin-top:26px}
+.pakete{width:100%}.pakete th,.pakete td{text-align:left}.pakete td:first-child{width:28%;font-weight:600}.pakete td:last-child{width:28%}#anfang>.kurz{max-width:1000px}#anfang details{margin-top:30px}#anfang details p{max-width:1000px}
 .b>header{max-width:1000px}.gruppe>.kurz{max-width:1000px}.ort{color:var(--mute);margin:0 0 4px;font-size:15px}.kurz{font-size:19px;line-height:1.5;margin:0 0 20px}
 .werte{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);margin:0 0 28px;border-block:1px solid var(--line)}
 .werte div{padding:12px 20px}.werte div+div{border-left:1px solid var(--line)}.werte div:first-child{padding-left:0}
@@ -62,29 +62,21 @@ table{border-collapse:collapse;font-size:15px;line-height:1.45;margin:0 0 16px}t
 <ul class="ende"><li><a class="oben" href="#funktionen">Alle Funktionen</a></li><li><a class="oben" href="#auswahl">Meine Auswahl</a></li></ul></nav>
 <main>
 <section id="anfang"><h1>Von sicr 1.1.1 zu aktuar3: Was sich lohnt</h1>
-<p class="kurz">aktuar3 ist aus sicr 1.1.1 hervorgegangen und liefert dieselben Ergebnisse, nur rund 24-mal so schnell und mit einigen behobenen Fehlern.
-Diese Seite zeigt, was man davon mit wie viel Aufwand in sicr übernehmen kann. Das Lohnendste steht zuerst.</p>
 <div class="spalten"><div class="text"><h4>So lange dauern 100 Realisierungen</h4>
 <dl class="balken">%%BALKEN%%</dl>
-<p class="klein">Beispielbestand mit eingeschalteter Fortschrittsanzeige, wie sie voreingestellt ist. Median aus je 4 Läufen.</p></div>
-<div class="quelle"><h4>Vier Pakete, nach Nutzen und Aufwand sortiert</h4>
-<table class="pakete"><tr><th>Paket</th><th>Was man davon hat</th><th>Aufwand</th></tr>%%PAKETE%%</table></div></div>
-<div class="spalten"><div class="text"><h4>So ist die Seite gedacht</h4>
-<p>Wer wenig Zeit hat, nimmt nur das erste Paket. Wer den großen Umbau plant, kann das vierte weglassen. Links stehen alle Änderungen mit
-ihrem Nutzen. Bei jeder kann man sich entscheiden und eine Notiz machen. Beides bleibt im Browser gespeichert und steht am Ende unter
-<a href="#auswahl">Meine Auswahl</a>.</p></div>
-<div class="quelle"><h4>So wurde geprüft</h4>
-<p>„Ergebnisse bleiben gleich“ ist wörtlich gemeint: Alle Zahlen stimmen bis zur letzten Nachkommastelle mit sicr 1.1.1 überein. Verglichen
-wurden für jede der achtzehn kleinen Änderungen 38 Varianten des Beispielbestands mit je zwei Seeds, der komplette Ablauf der Vignette samt Excel-Ausgabe und
-36 weitere Varianten der Eingaben. Nur beim großen Umbau gibt es Unterschiede, und zwar durch Rundung.</p>
-<p>Die Laufzeiten wurden abwechselnd mit und ohne Änderung auf demselben Rechner gemessen (Cloud-Rechner mit Intel Xeon, 2,1 GHz, 4 Kerne,
-Linux, R 4.3.3). Von Lauf zu Lauf schwankten sie um etwa 10 %, vereinzelt auch stärker. Deshalb weichen die Zeiten für sicr 1.1.1 von
-Abschnitt zu Abschnitt leicht voneinander ab.</p></div></div></section>
+<p class="klein">Beispielbestand mit Fortschrittsanzeige (voreingestellt).</p></div>
+<div class="quelle"><h4>Vier Pakete</h4>
+<table class="pakete"><tr><th>Paket</th><th>Nutzen</th><th>Aufwand</th></tr>%%PAKETE%%</table></div></div>
+<details><summary>So wurde geprüft und gemessen</summary>
+<p>Jede der 18 kleinen Änderungen wurde einzeln mit sicr 1.1.1 verglichen: 38 Varianten des Beispielbestands mit je zwei Seeds, die ganze Vignette samt
+Excel-Ausgabe und 36 weitere Varianten der Eingaben.</p>
+<p>Laufzeiten sind Mediane aus 3 bis 6 Läufen. Rechner: Intel Xeon, 2,1 GHz, 4 Kerne, Linux, R 4.3.3. Die
+Läufe schwankten um etwa 10 %, vereinzelt stärker.</p></details></section>
 %%INHALT%%
 <section class="b" id="funktionen"><h2>Alle Funktionen im Überblick</h2>
 %%KARTE%%</section>
 <section class="b" id="auswahl"><h2>Meine Auswahl</h2>
-<p>Die Liste ist nur in diesem Browser gespeichert. Wer sie weitergeben oder aufheben möchte, kann sie hier kopieren.</p>
+<p>Die Liste ist nur in diesem Browser gespeichert.</p>
 <pre id="liste"></pre><button type="button" id="kopieren">Liste kopieren</button></section>
 </main><script>
 const IDS=%%IDS%%, W={ja:"Übernehmen",spaeter:"Später",nein:"Nicht übernehmen"}, K="sicr-studie";
