@@ -11,7 +11,7 @@ rechnen <- function() {
         reinsurance = reinsurance_xmpl,
         progress = FALSE, summary = FALSE)
 }
-system.time(ergebnis <- rechnen())
+ergebnis <- rechnen()
 
 # Vor dem Umbau speichern, danach vergleichen
 if (!file.exists("ibnrzahlung_vorher.rds")) saveRDS(ergebnis, "ibnrzahlung_vorher.rds")
