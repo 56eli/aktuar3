@@ -1,6 +1,6 @@
 #!/bin/bash
 # Prüft und misst jede Änderung einzeln gegen sicr 1.1.1. Aus dem Wurzelordner des Repositorys aufrufen:
-#   ZIEL=/tmp/studie bash doku/studie/messen/messen.sh bauen|pruefen|zeiten
+#   ZIEL=/tmp/studie bash doku/studie/messen/messen.sh bauen|pruefen|zeiten|gross
 set -eu
 export ZIEL=${ZIEL:-/tmp/studie}
 M=doku/studie/messen; D=benchmarks/differential
@@ -8,18 +8,21 @@ V111=84014856a61ba36bab255d11fbbf1dcc43a441ee
 mkdir -p "$ZIEL"
 # NUR="xl quote" beschränkt auf einzelne Änderungen; "alle" ist 1.1.1 mit allen Änderungen zugleich, "klein" mit den fünf
 # kleinen Beschleunigungen, die einzeln unter der Messgenauigkeit liegen
+# "sofort" sind die Änderungen aus der ersten Gruppe der Seite, "heute" ist aktuar3 selbst
+SOFORT="pause quote exposure history rollout excel xl"
+HEUTE=223d937f320337a5d47bc39f639ddd6d4fc1392b
 KLEIN="summen renten ibnrzahlung ibnrxl cum2inc"
-NUR=${NUR:-$(ls doku/studie/aenderungen | sed "s/\.patch$//") klein alle}
+NUR=${NUR:-$(ls doku/studie/aenderungen | sed "s/\.patch$//") klein sofort alle heute}
 case "${1:-}" in
 bauen)    # 1.1.1 und je Änderung eine Kopie installieren
    for v in base $NUR; do
       rm -rf "$ZIEL/$v" "$ZIEL/lib-$v"; mkdir -p "$ZIEL/$v" "$ZIEL/lib-$v"
-      git archive $V111 DESCRIPTION NAMESPACE R man data | tar x -C "$ZIEL/$v"
+      git archive $([ $v = heute ] && echo $HEUTE || echo $V111) DESCRIPTION NAMESPACE R man data | tar x -C "$ZIEL/$v"
       case $v in
-      base) ;;
-      alle|klein) # Dreiwege-Zusammenführung; fügen zwei Änderungen an derselben Stelle Zeilen ein, bleiben beide stehen
+      base|heute) ;;
+      alle|klein|sofort) # Dreiwege-Zusammenführung; fügen zwei Änderungen an derselben Stelle Zeilen ein, bleiben beide stehen
          rm -rf "$ZIEL/einzeln"
-         [ $v = klein ] && teile=$KLEIN || teile=$(ls doku/studie/aenderungen | sed "s/\.patch$//")
+         case $v in klein) teile=$KLEIN ;; sofort) teile=$SOFORT ;; *) teile=$(ls doku/studie/aenderungen | sed "s/\.patch$//") ;; esac
          for t in $teile; do p=doku/studie/aenderungen/$t.patch
             cp -r "$ZIEL/base" "$ZIEL/einzeln"; patch -s -F0 -p1 -d "$ZIEL/einzeln" -i "$PWD/$p"
             for f in $(sed -n "s|^+++ b/||p" "$p"); do git merge-file --union "$ZIEL/$v/$f" "$ZIEL/base/$f" "$ZIEL/einzeln/$f"; done
@@ -59,5 +62,11 @@ zeiten)   # n = 100, Reihenfolge jede Runde um eins verschoben, nur auf einer ru
    for r in $(seq "${RUNDEN_SCHRITT:-6}"); do for v in base $KLEIN; do Rscript $M/schritt.R $v 100; done; done
    # Zeit in xl_cashflow() allein
    for i in 1 2 3 4; do for v in base xl; do Rscript $M/anteil.R $v 100; done; done ;;
-*) echo "bauen, pruefen oder zeiten angeben"; exit 2 ;;
+gross)    # die großen Schritte: aktuar3 heute gegen 1.1.1, dazu mehrere Kerne und exact; dauert rund 12 Minuten
+   for r in 1 2 3 4 5 6; do for v in base alle heute; do Rscript $M/gross.R $v 100; done; done
+   for r in 1 2 3 4; do for v in base sofort; do Rscript $M/zeit.R $v 100 TRUE; done; done
+   for r in 1 2; do for v in base alle heute; do Rscript $M/gross.R $v 1000; done; Rscript $M/gross.R heute 1000 cores=4; done
+   for r in 1 2 3 4; do Rscript $M/zeit.R heute 100 TRUE; done; Rscript $M/netto.R
+   for r in 1 2 3; do Rscript $M/gross.R heute 10000; Rscript $M/gross.R heute 10000 cores=4; Rscript $M/gross.R heute 600 exact=TRUE; done ;;
+*) echo "bauen, pruefen, zeiten oder gross angeben"; exit 2 ;;
 esac

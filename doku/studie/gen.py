@@ -7,7 +7,7 @@ Der gezeigte Code kommt aus dem 1.1.1-Commit in diesem Repository und dem Patch,
 Aufruf: python3 doku/studie/gen.py docs/studie/index.html
 """
 import difflib, html, json, os, re, subprocess, sys, tempfile, urllib.parse
-from bausteine import ALLE, BAUSTEINE, SCHRITTE
+from bausteine import BALKEN, BAUSTEINE, GRUPPEN, SCHRITTE, STUFEN_AUFWAND, STUFEN_NUTZEN, WERT
 from funktionen import ERSATZ, NOTIZ
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -16,8 +16,9 @@ HEUTE = "223d937f320337a5d47bc39f639ddd6d4fc1392b"  # Stand von aktuar3, aus dem
 GH = "https://github.com/56eli/aktuar3"
 E = html.escape
 # diese beiden fügen an derselben Stelle Zeilen ein, der zweite Patch passt dann nicht mehr
-ENG = {i: f' Zusammen mit <a href="#{j}">„{t}“</a> klappt das nicht, weil beide an derselben Stelle etwas einfügen. Den zweiten Teil dann bitte von Hand ergänzen.'
-       for i, j, t in (("xl", "ibnrxl", "XL-Indizes der IBNR-Schäden nur einmal berechnen"), ("ibnrxl", "xl", "Den XL nur rechnen, wo er greifen kann"))}
+B = {b["id"]: b for b in BAUSTEINE}
+ENG = {i: f' Zusammen mit <a href="#{j}">„{B[j]["titel"]}“</a> klappt das nicht, weil beide an derselben Stelle etwas einfügen. Den zweiten Teil dann bitte von Hand ergänzen.'
+       for i, j in (("xl", "ibnrxl"), ("ibnrxl", "xl"))}
 
 
 def git(*a):
@@ -137,10 +138,21 @@ def patch_teil(bid, datei):
     return next(t for t in p.split("diff --git ") if t.startswith(f"a/{datei} "))
 
 
-def kopf(b):
-    werte = "".join(f'<div><dt>{k}</dt><dd><b>{w}</b>{t}</dd></div>' for k, w, t in b["werte"])
+def stufe(n, namen, art):
+    """Nutzen oder Aufwand als vier Punkte und als Wort."""
+    return f'<span class="stufe {art}"><i aria-hidden="true">{"●" * n}<u>{"●" * (4 - n)}</u></i>{namen[n - 1]}</span>'
+
+
+def kopf(b, nr):
+    nutzen, gewinn, aufwand, fazit = WERT[b["id"]]
+    w = {k: (x, t) for k, x, t in b["werte"]}
+    zeilen = w.pop("Aufwand")
+    felder = [("Nutzen", stufe(nutzen, STUFEN_NUTZEN, "nutzen"), gewinn),
+              ("Aufwand", stufe(aufwand, STUFEN_AUFWAND, "aufwand"), ", ".join(x for x in zeilen if x))] + [(k, *v) for k, v in w.items()]
+    werte = "".join(f'<div><dt>{k}</dt><dd><b>{x}</b>{t}</dd></div>' for k, x, t in felder)
     return f'''<article class="b" id="{b["id"]}" data-id="{b["id"]}" data-titel="{E(b["titel"])}">
-<header><p class="ort">{b["ort"]}</p><h2>{b["titel"]}</h2><p class="kurz">{b["kurz"]}</p></header>
+<header><p class="ort">{SCHRITTE[b["schritt"]]} · {b["ort"]}</p><h3 class="titel">{nr}. {b["titel"]}</h3><p class="kurz">{b["kurz"]}</p>
+<p class="fazit"><b>Lohnt sich das?</b> {fazit}</p></header>
 <dl class="werte">{werte}</dl>'''
 
 
@@ -151,20 +163,20 @@ def wahl(b):
 <label class="notiz">Notiz<textarea rows="2"></textarea></label>'''
 
 
-def baustein(b):
+def baustein(b, nr):
     """Links der Text, rechts der Code. Größere Neuerungen haben keinen Patch für 1.1.1, dort steht rechts der heutige Code."""
     heute_teil = b["heute"] + "".join(heute(*h) for h in b["heute_code"])
-    text = f'''<div class="text"><h3>Worum es geht</h3>{b["methode"]}
-<h3>{"Was sich ändert und warum" if b.get("patch", True) else "Wie es funktioniert"}</h3>{b["warum"]}
-<h3>Empfehlung: {b["urteil"]}</h3>{b["empfehlung"]}
+    text = f'''<div class="text"><h4>Worum es geht</h4>{b["methode"]}
+<h4>{"Was sich ändert und warum" if b.get("patch", True) else "Wie es funktioniert"}</h4>{b["warum"]}
+<h4>Gut zu wissen</h4>{b["hinweis"]}
 {wahl(b)}</div>'''
     if not b.get("patch", True):
-        return kopf(b) + f'<div class="spalten">{text}<div class="quelle"><h3>So sieht es in aktuar3 aus</h3>{heute_teil}</div></div></article>'
+        return kopf(b, nr) + f'<div class="spalten">{text}<div class="quelle"><h4>So sieht es in aktuar3 aus</h4>{heute_teil}</div></div></article>'
     vers = versions(b["id"])
     teile = "".join((f'<p class="stelle">{s[3]}</p>' if len(s) > 3 else "") + snippet(s[0], s[1], s[2], vers) for s in b["stellen"])
     patch = open(os.path.join(HERE, "aenderungen", b["id"] + ".patch")).read()
     pruefen = open(os.path.join(HERE, "pruefen", b["id"] + ".R")).read()
-    return kopf(b) + f'''<div class="spalten">{text}<div class="quelle"><h3>Der Code</h3>{teile}
+    return kopf(b, nr) + f'''<div class="spalten">{text}<div class="quelle"><h4>Der Code</h4>{teile}
 <details><summary>Selbst ausprobieren</summary>{b["pruefen_text"]}<pre class="r">{E(pruefen)}</pre></details>
 <details><summary>So sieht es in aktuar3 aus</summary>{heute_teil}</details>
 <details><summary>Fertiger Patch</summary><p>Wer nichts abtippen möchte, kann die <a download="{b["id"]}.patch" href="data:text/plain;charset=utf-8,{E(urllib.parse.quote(patch))}">Patchdatei herunterladen</a>
@@ -173,18 +185,25 @@ und im Quellordner von sicr 1.1.1 mit <code>git apply {b["id"]}.patch</code> ein
 
 
 def main(ziel):
-    ids = [b["id"] for b in BAUSTEINE]
-    weg = "".join(f'<h4>{n}</h4><ul>' + "".join(f'<li><a href="#{b["id"]}">{b["titel"]}</a></li>' for b in BAUSTEINE if b["schritt"] == k)
-                  + "</ul>" for k, n in SCHRITTE)
-    if {b["schritt"] for b in BAUSTEINE} - {k for k, _ in SCHRITTE}:
-        sys.exit("Baustein ohne gültigen Schritt")
-    rang = sorted(BAUSTEINE, key=lambda b: b["rang"])
-    wert = lambda b, k: next(w for n, w, _ in b["werte"] if n == k)
-    bed = "".join(f'<tr><td>{i}</td><td><a href="#{b["id"]}">{b["titel"]}</a></td><td>{b["bedeutung"]}</td><td>{wert(b, "Aufwand")}</td>'
-                  f'<td>{b["urteil"]}</td></tr>' for i, b in enumerate(rang, 1))
+    ids = [i for g in GRUPPEN for i in g[5]]
+    if sorted(ids) != sorted(B) or set(WERT) != set(B):
+        sys.exit("GRUPPEN, WERT und BAUSTEINE passen nicht zusammen")
+    nr = {i: k for k, i in enumerate(ids, 1)}
+    nav = "".join(f'<h2><a href="#{g}">{titel}</a></h2><ul>' + "".join(
+        f'<li><a href="#{i}">{B[i]["titel"]}<small>{WERT[i][1]}</small></a></li>' for i in teile) + "</ul>" for g, titel, _, _, _, teile in GRUPPEN)
+    pakete = "".join(f'<tr><td><a href="#{g}">{titel}</a></td><td>{nutzen}</td><td>{aufwand}</td></tr>' for g, titel, _, nutzen, aufwand, _ in GRUPPEN)
+    lang = max(x for _, x in BALKEN)
+    balken = "".join(f'<div><dt>{n}</dt><dd><i style="width:{max(100 * x / lang, .6):.1f}%"></i><b>{x:.1f} s</b></dd></div>'.replace(f"{x:.1f} s", f"{x:.1f} s".replace(".", ","))
+                     for n, x in BALKEN)
+    inhalt = "".join(
+        f'<section class="gruppe" id="{g}"><h2>{titel}</h2><p class="kurz">{text}</p><table class="rang"><tr><th></th><th>Änderung</th><th>Nutzen</th><th>Aufwand</th>'
+        "<th>Was es bringt</th></tr>" + "".join(
+            f'<tr><td>{nr[i]}</td><td><a href="#{i}">{B[i]["titel"]}</a></td><td>{stufe(WERT[i][0], STUFEN_NUTZEN, "nutzen")}</td>'
+            f'<td>{stufe(WERT[i][2], STUFEN_AUFWAND, "aufwand")}</td><td>{B[i]["bedeutung"]}</td></tr>' for i in teile)
+        + "</table></section>\n" + "\n".join(baustein(B[i], nr[i]) for i in teile) for g, titel, text, _, _, teile in GRUPPEN)
     out = open(os.path.join(HERE, "seite.html")).read()
-    for k, v in {"%%WEG%%": weg, "%%BEDEUTUNG%%": bed, "%%BAUSTEINE%%": "\n".join(map(baustein, BAUSTEINE)),
-                 "%%IDS%%": json.dumps(ids), "%%ALLE%%": ALLE, "%%KARTE%%": uebersicht()}.items():
+    for k, v in {"%%NAV%%": nav, "%%PAKETE%%": pakete, "%%BALKEN%%": balken, "%%INHALT%%": inhalt,
+                 "%%IDS%%": json.dumps(ids), "%%KARTE%%": uebersicht()}.items():
         out = out.replace(k, v)
     if re.search(r"%%[A-Z]+%%|@[A-Z0-9]+@", out):
         sys.exit("Platzhalter übrig")
