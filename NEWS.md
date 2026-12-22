@@ -1,3 +1,15 @@
+# sicr 1.1.1.3004 (aktuar3)
+
+## Mehrere Kerne
+
+* `sicr()` und `sicr_series()` haben das Argument `cores` (Standard 1 oder `options(sicr.cores = )`). Ohne es ändert sich
+  nichts. `sicr_series()` liefert mit jeder Kernzahl dieselben Werte. `sicr()` zieht ab 2 Kernen andere Zufallszahlen
+  als mit einem, das Ergebnis hängt dann nur von `seed` und `n` ab und konvergiert gegen dasselbe.
+* `cores` ist eine Obergrenze. Fehlen Kerne oder freier Speicher oder lohnt sich der Start bei kleinem `n` nicht, rechnet
+  sicr mit weniger Kernen, mit denselben Ergebnissen. Fällt ein Prozess aus, wird sein Teil im Hauptprozess gerechnet.
+  `options(sicr.safeguards = FALSE)` schaltet die Begrenzung ab.
+* `sicr_series()` bricht unter Linux sofort ab, wenn das Ergebnis nicht in Speicher und Swap passt.
+
 # sicr 1.1.1.3003 (aktuar3)
 
 Bei gleichem Seed bitgleiche Ergebnisse wie 1.1.1.3002.

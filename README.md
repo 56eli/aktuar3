@@ -54,6 +54,27 @@ sicr 1.1.1 ist nicht neu gemessen: 1.000 und 10.000 am 18.12.2026 in aktuar4, 1 
 ([`readme-small-n.txt`](benchmarks/issue-18/results/readme-small-n.txt), dort mehrere Läufe in einem Prozess).
 Bei 10.000 Simulationen ist aktuar3 damit etwa 10-mal so schnell wie sicr 1.1.1.
 
+### Mit mehreren Kernen
+
+`sicr()` und `sicr_series()` rechnen auf Wunsch auf mehreren Kernen: `sicr(..., cores = 4)` oder einmal je Sitzung
+`options(sicr.cores = 4)`. Voreingestellt ist ein Kern. Wanduhrzeit von `sicr()` wie oben, aber auf einem anderen
+Rechner (Cloud-VM, Xeon 2,1 GHz, 4 Kerne), weil br1 nur 2 Kerne hat. Vergleichbar sind deshalb nur die Spalten
+dieser Tabelle; in Klammern der Faktor gegenüber einem Kern:
+
+| Simulationen | 1 Kern | 2 Kerne | 3 Kerne | 4 Kerne |
+|---:|---:|---:|---:|---:|
+| 1 | 0,12 s | 0,12 s (1,0) | 0,12 s (1,0) | 0,12 s (1,0) |
+| 10 | 0,23 s | 0,28 s (0,8) | 0,26 s (0,9) | 0,28 s (0,8) |
+| 100 | 1,4 s | 1,5 s (0,9) | 1,4 s (1,0) | 1,1 s (1,3) |
+| 1.000 | 12 s | 8,3 s (1,5) | 5,9 s (2,1) | 4,6 s (2,7) |
+| 10.000 | 2 Min. 18 s | 1 Min. 13 s (1,9) | 50 s (2,8) | 41 s (3,3) |
+
+Mehrere Kerne lohnen sich also ab einigen hundert Simulationen. `sicr()` zieht ab 2 Kernen andere Zufallszahlen als
+mit einem; das Ergebnis hängt dann nur von `seed` und der Zahl der Simulationen ab, nicht von der Kernzahl.
+`sicr_series()` liefert mit jeder Kernzahl dieselben Werte. Gemessen am 22.12.2026 mit Version 1.1.1.3004, Median aus 7
+Läufen (1 bis 100 Simulationen), 3 (1.000) und 2 (10.000):
+[`readme-cores-cloud4.txt`](benchmarks/multicore/results/readme-cores-cloud4.txt).
+
 ### Meilensteine
 
 Jede Zeile ist der Stand nach dem genannten PR. Die absoluten Zeiten schwanken mit der Auslastung von br1 um einige
@@ -84,6 +105,7 @@ Bei einer einzelnen Simulation liegen die Unterschiede bis PR #31 in der Streuun
 | [`NEWS.md`](NEWS.md) | Versionen, behobene Fehler, strengere Eingaben |
 | [Funktionskarte](https://56eli.github.io/aktuar3/) | Jede Funktion in sicr 1.1.1, nach PR #15 und heute |
 | [`benchmarks/differential/`](benchmarks/differential/README.md) | Vergleich mit sicr 1.1.1 auf 40 Portfolios |
+| [`benchmarks/multicore/`](benchmarks/multicore/README.md) | Testsatz, Speicher und Konvergenz mit mehreren Kernen |
 | [`doku/GESCHWINDIGKEIT.md`](doku/GESCHWINDIGKEIT.md) | Schritte 1–5 aus Issue #10, Abschlussmessung, Verlauf aus Issue #3 |
 | [`doku/CPP-NOTIZ.md`](doku/CPP-NOTIZ.md) | C++-Abwägung aus Issue #16, Auftrag für aktuar4 |
 | [`benchmarks/issue-10/final/`](benchmarks/issue-10/final/README.md) | Rohdaten und Vergleichsskript der Abschlussmessung |
