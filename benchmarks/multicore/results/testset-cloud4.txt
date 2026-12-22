@@ -709,7 +709,7 @@ ok     series with Mersenne-Twister Rounding PSOCK
 ok     sicr with Mersenne-Twister Rounding FORK = PSOCK               
 ok     sicr restores Mersenne-Twister Rounding                        Mersenne-Twister Box-Muller Rounding
 ok     PSOCK one port in use                                          
-ok     PSOCK no port free: same result with a message                 sicr: no worker processes could be started (creation of server socket failed: port 11563 cannot be opened); simulating in this process with the same results.
+ok     PSOCK no port free: same result with a message                 sicr: no worker processes could be started (creation of server socket failed: port 11216 cannot be opened); simulating in this process with the same results.
 ok     sicr called inside mclapply                                    
 ok     summary = TRUE gives the same result                           
-SUMMARY 714 checks, 0 failed, 249 s, R version 4.3.3 (2024-02-29), 4 cores
+SUMMARY 714 checks, 0 failed, 232 s, R version 4.3.3 (2024-02-29), 4 cores

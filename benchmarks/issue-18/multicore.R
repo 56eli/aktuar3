@@ -35,9 +35,17 @@ scenario_names <- c("sicr_full_n10", "sicr_noann_n10", "sicr_series_full_n10",
 own_cpu <- function(t) sum(t[c("user.self", "sys.self", "user.child", "sys.child")], na.rm = TRUE)
 timed <- function(expr) {
    b0 <- gate_busy()
+   p0 <- proc.time()
    t <- system.time(expr)
+   busy <- gate_busy() - b0
+   # a forked worker can end up to a second after it delivered its result, and only then its CPU time counts
+   # as ours: without the wait it looked like one or two busy foreign cores
+   if (gate_on && t[["elapsed"]] >= gate_min_seconds && (busy - own_cpu(t)) / t[["elapsed"]] > max_foreign) {
+      Sys.sleep(2)
+      t[] <- replace(proc.time() - p0, 3L, t[["elapsed"]])
+   }
    foreign <- if (!gate_on || t[["elapsed"]] < gate_min_seconds) NA_real_ else
-      max(0, (gate_busy() - b0 - own_cpu(t)) / t[["elapsed"]])
+      max(0, (busy - own_cpu(t)) / t[["elapsed"]])
    list(time = t, foreign = foreign)
 }
 
