@@ -22,7 +22,8 @@ sicr(
   progress = TRUE,
   summary = TRUE,
   detailed_export = FALSE,
-  cores = getOption("sicr.cores", 1L)
+  cores = getOption("sicr.cores", 1L),
+  exact = FALSE
 )
 }
 \arguments{
@@ -80,6 +81,13 @@ a socket cluster on Windows (or with \code{options(sicr.parallel_type = "PSOCK")
 The number is an upper limit: \code{sicr} uses fewer cores, with the same result, if the machine has fewer or too
 little free memory, or if \code{n} is too small for them to pay; \code{options(sicr.safeguards = FALSE)} turns this off.
 Free memory is read directly on Linux and with the package ps elsewhere; if unknown, at most 2 cores are used.}
+
+\item{exact}{Default: FALSE. Set to TRUE if the expected values shall be calculated without random numbers where
+that is possible: all gross payments and the quota share reinsurance are then exact, as for infinitely large \code{n}. \cr
+Only the xl reinsurance is still simulated with \code{n} realisations. It is corrected per claim by the difference between
+the simulated and the exact gross payments, so far fewer realisations are needed for the same accuracy. \cr
+The matrices 8 to 15 of \code{detailed_export} are simulated as usual. Without xl reinsurance and \code{detailed_export}
+nothing is simulated and \code{n} has no effect.}
 }
 \value{
 Numeric three-dimensional array with \cr

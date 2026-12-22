@@ -75,6 +75,21 @@ mit einem; das Ergebnis hängt dann nur von `seed` und der Zahl der Simulationen
 Läufen (1 bis 100 Simulationen), 3 (1.000) und 2 (10.000):
 [`readme-cores-cloud4.txt`](benchmarks/multicore/results/readme-cores-cloud4.txt).
 
+### Exakte Erwartungswerte
+
+`sicr(..., exact = TRUE)` rechnet Bruttozahlungen und Quotenanteil direkt als Erwartungswert, ohne Zufallszahlen (unter 0,1 s).
+Nur der XL-Anteil wird simuliert und je Schaden mit den exakten Bruttozahlungen korrigiert. Mittlerer Fehler bei
+200 Simulationen, voller Beispieldatensatz:
+
+| | Brutto | XL-Anteil | Netto | Netto je Anfalljahr |
+|---|---:|---:|---:|---:|
+| `exact = FALSE` | 0,38 % | 1,9 % | 0,34 % | 1,8 % |
+| `exact = TRUE` | 0 | 0,93 % | 0,08 % | 0,24 % |
+
+Der Fehler je Anfalljahr ist über die Jahre summiert und auf die Gesamtsumme bezogen. Das Argument
+ändert nur Erwartungswerte; für Verteilungen und Quantile
+bleibt `sicr_series()`. Messung: [`benchmarks/exact`](benchmarks/exact/README.md).
+
 ### Meilensteine
 
 Jede Zeile ist der Stand nach dem genannten PR. Die absoluten Zeiten schwanken mit der Auslastung von br1 um einige
