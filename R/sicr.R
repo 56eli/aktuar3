@@ -422,7 +422,6 @@ sicr <- function(n,
       year_steps[[year]] <- list(
          lookup_prefix = (lookup_dev_year - 2) * number_of_reserve_classes,
          active = active,
-         all_active = length(active) == claims_count,
          tail_factor = tail_factor(dev_year = dev_year_before + 1,
                                    start_of_tail = start_of_tail,
                                    end_of_tail = end_of_tail))
@@ -434,6 +433,10 @@ sicr <- function(n,
    pool_payment <- as.double(pool_matrix[, 1])
    pool_class <- as.double(pool_matrix[, 2])
    pool_annuity_indices <- unname(pool_matrix[, 3:7, drop = FALSE])
+   # pool rows with a payment, a reserve class or an annuity; the others leave the claim in class 0 without
+   # payment. A missing value counts as an event, so that it shows up in the result
+   pool_has_event <- pool_payment != 0 | pool_class != 0 | rowSums(pool_annuity_indices != 0) > 0
+   pool_has_event[is.na(pool_has_event)] <- TRUE
    list(
       claims_count = claims_count,
       ibnr_count = ibnr_count,
@@ -473,6 +476,7 @@ sicr <- function(n,
       pool_payment = pool_payment,
       pool_class = pool_class,
       pool_annuity_indices = pool_annuity_indices,
+      pool_has_event = pool_has_event,
       quota_share_known = quota_share_known,
       quota_share_ibnr = quota_share_ibnr
    )
@@ -549,6 +553,7 @@ sicr <- function(n,
       pool_payment <- prepared$pool_payment
       pool_class <- prepared$pool_class
       pool_annuity_indices <- prepared$pool_annuity_indices
+      pool_has_event <- prepared$pool_has_event
       future_transition_factors <- prepared$future_transition_factors
 
       if (!is.null(future_annuities_sparse)) {
@@ -568,62 +573,44 @@ sicr <- function(n,
          random_row <- floor(runif(claims_count,
                                    1,
                                    sample_sizes + 1))
-         if (step$all_active) {
-            pool_rows <- start_of_pool_in_matrix - 1 + random_row
-            payment <- pool_payment[pool_rows] * step$tail_factor
-            next_class <- pool_class[pool_rows]
+         active_claims <- step$active
+         pool_rows <- (start_of_pool_in_matrix - 1 + random_row)[active_claims]
+         # claims that are not active, or whose pool row is empty, have no payment and go to reserve
+         # class 0, which fixes their draw in the next year
+         next_class <- numeric(claims_count)
+         payment <- numeric(claims_count)
+         if (!detailed_export) {
+            # most pool rows are empty, so only the others are looked up
+            event <- which(pool_has_event[pool_rows])
+            event_claims <- active_claims[event]
+            event_rows <- pool_rows[event]
+            next_class[event_claims] <- pool_class[event_rows]
+            payment[event_claims] <- pool_payment[event_rows] * step$tail_factor[event_claims] *
+               future_transition_factors[year]
+            claim_realisation[, year] <<- payment
             if (needs_annuity_indices) {
-               if (detailed_export) {
-                  annuity_indices <- pool_annuity_indices[pool_rows, , drop = FALSE]
-               } else {
-                  collect_future_annuities(year, seq_len(claims_count), pool_rows)
-               }
+               collect_future_annuities(year, event_claims, event_rows)
             }
-            random_index <- random_row
-         } else {
-            active_claims <- step$active
-            pool_rows <- start_of_pool_in_matrix[active_claims] - 1 +
-               random_row[active_claims]
-            # inactive claims go to reserve class 0, which fixes their draw in the next year
-            next_class <- numeric(claims_count)
-            next_class[active_claims] <- pool_class[pool_rows]
-            if (!detailed_export) {
-               # the active claims of a year are the same in every realisation, so the other rows of the
-               # buffers stay 0 and only the active rows are written
-               claim_realisation[active_claims, year] <<-
-                  pool_payment[pool_rows] * step$tail_factor[active_claims] * future_transition_factors[year]
-               if (needs_annuity_indices) {
-                  collect_future_annuities(year, active_claims, pool_rows)
-               }
-               current_dev_year <- current_dev_year + 1
-               current_reserve_class <- next_class
-               next
-            }
-            payment <- numeric(claims_count)
-            payment[active_claims] <- pool_payment[pool_rows]
-            payment <- payment * step$tail_factor
-            if (needs_annuity_indices) {
-               annuity_indices <- matrix(0, nrow = claims_count, ncol = 5)
-               annuity_indices[active_claims, ] <-
-                  pool_annuity_indices[pool_rows, , drop = FALSE]
-            }
-            random_index <- numeric(claims_count)
-            random_index[active_claims] <- random_row[active_claims]
+            current_reserve_class <- next_class
+            next
          }
+         next_class[active_claims] <- pool_class[pool_rows]
+         payment[active_claims] <- pool_payment[pool_rows]
+         payment <- payment * step$tail_factor
+         annuity_indices <- matrix(0, nrow = claims_count, ncol = 5)
+         annuity_indices[active_claims, ] <- pool_annuity_indices[pool_rows, , drop = FALSE]
+         random_index <- numeric(claims_count)
+         random_index[active_claims] <- random_row[active_claims]
 
          # cl_payments must be indexed:
          claim_realisation[, year] <<- payment * future_transition_factors[year]
-         if (detailed_export) {
-            if (needs_annuity_indices) {
-               future_annuities_indices[, tail_years_count * 0:4 + year] <<- annuity_indices
-            }
-            reserve_class_accum[, year] <<- reserve_class_accum[, year] + current_reserve_class
-            dev_year_accum[, year] <<- dev_year_accum[, year] + current_dev_year
-            future_annuities_indices_accum[, tail_years_count * 0:4 + year] <<-
-               future_annuities_indices_accum[, tail_years_count * 0:4 + year, drop = FALSE] +
-               annuity_indices
-            random_sampling_index_accum[, year] <<- random_sampling_index_accum[, year] + random_index
-         }
+         future_annuities_indices[, tail_years_count * 0:4 + year] <<- annuity_indices
+         reserve_class_accum[, year] <<- reserve_class_accum[, year] + current_reserve_class
+         dev_year_accum[, year] <<- dev_year_accum[, year] + current_dev_year
+         future_annuities_indices_accum[, tail_years_count * 0:4 + year] <<-
+            future_annuities_indices_accum[, tail_years_count * 0:4 + year, drop = FALSE] +
+            annuity_indices
+         random_sampling_index_accum[, year] <<- random_sampling_index_accum[, year] + random_index
 
          # advance development year and reserve class for the next column
          current_dev_year <- current_dev_year + 1
