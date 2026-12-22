@@ -747,7 +747,6 @@ test_that("data path golden outputs match the 1.1.1 baseline", {
    expect_identical(golden_hash(extended_claims_data), "7f4c05004d4c7d2b08ffaa311c4763e3")
    expect_identical(golden_hash(pools), "c4013cc0288dc2e3ae6a078ed71c93bd")
    expect_identical(golden_hash(pools2dataframe(pools)), "92ca6eeca1d160fed0541f6ad4433fec")
-   expect_identical(golden_hash(pools2matrix(pools)), "ae963471d333050d355b1216ba1af7df")
    expect_identical(golden_hash(history), "9fc32b5a5153f3eb208df5f38f7ea797")
    expect_identical(
       golden_hash(generate_triangle(extended_claims_data, "Cl_payment_cal", 1989, 2023)),
@@ -827,6 +826,18 @@ test_that("ibnr and future-annuity edge cases match the 1.1.1 baseline or stop",
    pa$indices <- pa$indices[pa$indices$Calendar_year != 1990, , drop = FALSE]
    expect_error(run_prep(pa), "Each calendar year from first_orig_year to last_orig_year \\+ 250 must appear")
 
+   # reserve classes and development years outside of the pools stop
+   prepare_with <- function(column, value) {
+      changed <- large_claims_list
+      changed[[column]][5] <- value
+      sicr:::.sicr_prepare(large_claims_list = changed, first_orig_year = 1989, last_orig_year = 2023,
+                           pools = pools, indices = indices_xmpl, history = history)
+   }
+   expect_error(prepare_with("Exit_reserve_class", 9), "Exit_reserve_class in large_claims_list")
+   expect_error(prepare_with("Exit_reserve_class", NA), "Exit_reserve_class in large_claims_list")
+   expect_error(prepare_with("Dev_year_since_large", 0), "Dev_year_since_large in large_claims_list")
+   expect_error(prepare_with("Dev_year_since_large", NA), "Dev_year_since_large in large_claims_list")
+
    # Candidate C: prepared without IBNR isolates future-annuity scan.
    no_ibnr_idx <- which(large_claims_list$Dev_year_of_growing_large == 1)
    prep_no_ibnr <- sicr:::.sicr_prepare(
@@ -861,8 +872,8 @@ test_that("ibnr and future-annuity edge cases match the 1.1.1 baseline or stop",
    # Candidate C: a missing future year stops (an NA factor: see the
    # Transition_factor test below).
    pc <- prep_no_ibnr
-   pc$indices <- pc$indices[!(pc$indices$Calendar_year %in% 2024:2073),
-                             , drop = FALSE]
+   expect_length(pc$annuity_index_ratio, 50)
+   pc$annuity_index_ratio[] <- NA
    err_c <- tryCatch(run_prep(pc), error = function(e) e)
    expect_true(inherits(err_c, "error"))
    expect_identical(conditionMessage(err_c),
@@ -1007,10 +1018,10 @@ test_that("year steps cover open and closed claims (issue 18 item 3)", {
       reinsurance = reinsurance_xmpl)
    # the known-claims draw must be exercised in years where every claim is still open and in years where
    # some have passed end_of_tail
-   all_active <- vapply(prep$year_steps, function(step) length(step$active) == prep$claims_count, logical(1))
-   expect_length(all_active, attr(pools, "end_of_tail"))
-   expect_true(any(all_active))
-   expect_true(any(!all_active))
+   draws <- tabulate((prep$known_steps$draw_cells - 1) %/% prep$claims_count + 1, attr(pools, "end_of_tail"))
+   expect_true(any(draws == prep$claims_count))
+   expect_true(any(draws < prep$claims_count))
+   expect_true(any(prep$known_steps$draws_end))
 })
 
 test_that("sicr stops on invalid tail years in pools", {
@@ -1026,62 +1037,6 @@ test_that("sicr stops on invalid tail years in pools", {
    }
 })
 
-test_that("narrow XL realisations accumulate bit-identically, n = 1 stays full width (issue 18 item 12)", {
-   prep <- sicr:::.sicr_prepare(
-      large_claims_list = large_claims_list, first_orig_year = 1989,
-      last_orig_year = 2023, pools = pools, indices = indices_xmpl,
-      history = history, exposure = exposure_xmpl,
-      years_for_ibnr_pools = 2014:2023, reinsurance = reinsurance_xmpl)
-   expect_lt(prep$used_columns, 250L)
-   real <- sicr:::.xl_cashflow_internal
-   run <- function() {
-      widths <- integer(0)
-      testthat::local_mocked_bindings(
-         .xl_cashflow_internal = function(..., narrow = FALSE) {
-            if (!narrow) return(real(...))  # IBNR's calls
-            out <- real(..., narrow = TRUE)
-            widths <<- c(widths, ncol(out))
-            out
-         }, .package = "sicr")
-      set.seed(7)
-      result <- sicr:::.sicr_simulate(prepared = prep, n = 6, seed = 321,
-                                      progress = FALSE, summary = FALSE,
-                                      detailed_export = FALSE)
-      list(result = result, seed = .Random.seed, widths = widths)
-   }
-   narrow <- run()
-   expect_true(all(narrow$widths == prep$used_columns))
-   # same sum as main dc967ae
-   expect_identical(golden_hash(narrow$result), "fb05e33f6b745bef670e350a20470151")
-   # n = 1 (each sicr_series realisation): the full-width path as before,
-   # because padding a narrow sum costs more there than it saves (PR #30).
-   seen <- logical(0)
-   testthat::local_mocked_bindings(
-      .xl_cashflow_internal = function(..., narrow = FALSE) {
-         seen <<- c(seen, narrow)
-         real(..., narrow = narrow)
-      }, .package = "sicr")
-   one <- sicr:::.sicr_simulate(prepared = prep, n = 1, seed = 321,
-                                progress = FALSE, summary = FALSE,
-                                detailed_export = FALSE)
-   expect_gt(length(seen), 0L)
-   expect_false(any(seen))
-   expect_identical(dim(one)[2], 250L)
-
-   fp <- real(future_payments = matrix(c(1e6, rep(0, 249)), nrow = nrow(history), ncol = 250, byrow = TRUE),
-              claims_list = large_claims_list, history = history,
-              reinsurance = reinsurance_xmpl,
-              xl_indices_per_claim = prep$xl_indices_per_claim, output = "future",
-              xl_state = prep$xl_state, used_columns = 20L)
-   fn <- real(future_payments = matrix(c(1e6, rep(0, 249)), nrow = nrow(history), ncol = 250, byrow = TRUE),
-              claims_list = large_claims_list, history = history,
-              reinsurance = reinsurance_xmpl,
-              xl_indices_per_claim = prep$xl_indices_per_claim, output = "future",
-              xl_state = prep$xl_state, used_columns = 20L, narrow = TRUE)
-   expect_identical(dim(fn), c(nrow(history), 20L))
-   expect_identical(fn, fp[, 1:20, drop = FALSE])
-   expect_true(all(fp[, -(1:20)] == 0))
-})
 
 test_that("series layers without XL skip the XL roll-out, same result and seed", {
    prep <- sicr:::.sicr_prepare(
@@ -1089,66 +1044,56 @@ test_that("series layers without XL skip the XL roll-out, same result and seed",
       last_orig_year = 2023, pools = pools, indices = indices_xmpl,
       history = history, exposure = exposure_xmpl,
       years_for_ibnr_pools = 2014:2023, reinsurance = reinsurance_xmpl)
-   real <- sicr:::.xl_cashflow_internal
+   real <- sicr:::.xl_future
    run <- function(layers) {
       loop_calls <- 0L
       testthat::local_mocked_bindings(
-         .xl_cashflow_internal = function(...) {
-            # the realisation loop passes narrow =, IBNR's calls do not
-            if ("narrow" %in% names(list(...))) loop_calls <<- loop_calls + 1L
-            real(...)
+         .xl_future = function(payments, xl_state, xl_indices_future, rows) {
+            # the known claims, not the ibnr claims of the last realisation
+            if (nrow(xl_indices_future) == prep$claims_count) loop_calls <<- loop_calls + 1L
+            real(payments, xl_state, xl_indices_future, rows)
          }, .package = "sicr")
-      set.seed(7)
-      result <- sicr:::.sicr_simulate(prepared = prep, n = 3, seed = 321,
-                                      progress = FALSE, summary = FALSE,
-                                      detailed_export = FALSE,
-                                      series_layers = layers)
+      result <- list()
+      sicr:::.sicr_simulate(prepared = prep, n = 3, seed = 321, progress = FALSE, summary = FALSE,
+                            detailed_export = FALSE, series = TRUE, series_layers = layers,
+                            drop_ibnr_claims = TRUE,
+                            keep_realisation = function(realisation, cells, values) {
+                               result[[realisation]] <<- list(cells, values)
+                            })
       list(result = result, seed = .Random.seed, calls = loop_calls)
    }
    claims_only <- run("Claim_payments")
-   with_xl <- run(c("Claim_payments", "Reinsurance_xl"))
-   all_layers <- run(NULL)
+   with_xl <- run("Reinsurance_xl")
    expect_identical(claims_only$calls, 0L)
    expect_identical(with_xl$calls, 3L)
    expect_identical(run("Reinsurance_sum")$calls, 3L)
-   expect_identical(all_layers$calls, 3L)
-   expect_identical(claims_only$result[, , "Claim_payments"],
-                    all_layers$result[, , "Claim_payments"])
-   expect_identical(with_xl$result[, , "Reinsurance_xl"],
-                    all_layers$result[, , "Reinsurance_xl"])
-   expect_identical(claims_only$seed, all_layers$seed)
+   expect_identical(run(c("Claim_payments", "Reinsurance_xl"))$calls, 3L)
+   expect_identical(claims_only$seed, with_xl$seed)
+   expect_gt(sum(claims_only$result[[1]][[2]]), 0)
 })
 
-test_that(".series_layer_sum matches rowSums over the selected layers", {
-   ref <- function(x, m, cols) rowSums(x[1:m, , cols, drop = FALSE], dims = 2)
-   set.seed(3)
-   x <- array(rnorm(6 * 4 * 3), dim = c(6, 4, 3),
-              dimnames = list(paste0("r", 1:6), paste0("c", 1:4), c("A", "B", "C")))
-   x[1, 1, "A"] <- -0
-   x[2, 3, "A"] <- NA
-   x[4, 2, "B"] <- NaN
-   x[5, 4, "A"] <- Inf
-   for (m in c(1L, 3L, 6L)) {
-      expect_identical(.series_layer_sum(x, m, "A"), ref(x, m, "A"))
-      expect_identical(.series_layer_sum(x, m, "C"), ref(x, m, "C"))
-      expect_identical(.series_layer_sum(x, m, c("A", "C")), ref(x, m, c("A", "C")))
-      expect_identical(.series_layer_sum(x, m, c("C", "B", "A")), ref(x, m, c("C", "B", "A")))
-      expect_identical(.series_layer_sum(x, m, c("B", "B")), ref(x, m, c("B", "B")))
-      expect_identical(.series_layer_sum(x, m, character(0)), ref(x, m, character(0)))
+test_that("sicr_series sums the requested layers", {
+   args <- list(n = 3, large_claims_list = large_claims_list, first_orig_year = 1989, last_orig_year = 2023,
+                pools = pools, indices = indices_xmpl, history = history, exposure = exposure_xmpl,
+                years_for_ibnr_pools = 2014:2023, active_annuities = active_annuities_xmpl,
+                age_shift = age_shift_xmpl, mortality = mortality_xmpl, reinsurance = reinsurance_xmpl,
+                seed = 5, progress = FALSE)
+   run <- function(columns, drop) do.call(sicr_series, c(args, list(columns = columns, drop_ibnr_claims = drop)))
+   single <- lapply(1:3, function(realisation) {
+      args$n <- 1
+      args$seed <- 4 + realisation
+      do.call(sicr, c(args, list(summary = FALSE, detailed_export = TRUE)))
+   })
+   layers <- dimnames(single[[1]])[[3]]
+   for (drop in c(TRUE, FALSE)) {
+      rows <- seq_len(if (drop) nrow(large_claims_list) else nrow(single[[1]]))
+      # each layer alone, several layers in any order, a layer twice
+      for (columns in c(as.list(layers), list(layers[c(3, 1, 6)], layers[c(2, 2)], layers))) {
+         series <- run(columns, drop)
+         expected <- vapply(single, function(x) rowSums(x[rows, , columns, drop = FALSE], dims = 2),
+                            matrix(0, length(rows), 250))
+         expect_equal(unclass(series), expected, tolerance = 1e-12, ignore_attr = TRUE)
+         expect_identical(dimnames(series)[1:2], dimnames(single[[1]][rows, , 1]))
+      }
    }
-   expect_identical(1 / .series_layer_sum(x, 1L, "A")[1, 1], Inf)
-   y <- x
-   dimnames(y) <- list(NULL, paste0("c", 1:4), c("A", "B", "C"))
-   expect_identical(.series_layer_sum(y, 3L, "B"), ref(y, 3L, "B"))
-   z <- x
-   dimnames(z) <- NULL
-   expect_identical(.series_layer_sum(z, 2L, 2L), ref(z, 2L, 2L))
-   expect_identical(.series_layer_sum(x, 3L, 2L), ref(x, 3L, 2L))
-   expect_identical(.series_layer_sum(x, 3L, 2.5), ref(x, 3L, 2.5))
-   w <- x
-   dimnames(w) <- list(NULL, NULL, c("A", "B", "C"))
-   expect_identical(.series_layer_sum(w, 3L, "B"), ref(w, 3L, "B"))
-   dimnames(w) <- list(paste0("r", 1:6), NULL, c("A", "B", "C"))
-   expect_identical(.series_layer_sum(w, 3L, "B"), ref(w, 3L, "B"))
-   expect_error(.series_layer_sum(x, 3L, "D"))
 })

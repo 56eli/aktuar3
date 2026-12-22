@@ -308,17 +308,24 @@ generate_xl_indices_per_claim <- function(claims_list,
 # Yearly payments of the xl layer, cumulated, from the cumulative payments and the cumulative payments
 # divided by their index. Priority and limit are indexed with the ratio of the two.
 .xl_layer <- function(cum_gross, cum_indexed, priority, limit, quota_factor) {
-   cum_gross <- pmax(cum_gross, 0)
-   cum_indexed <- pmax(cum_indexed, 0)
-   idx <- which(cum_gross > 0)
-   adj_factor <- rep(1, length(cum_gross))
-   adj_factor[idx] <- cum_gross[idx] / cum_indexed[idx]
-   pmax(pmin(cum_gross * quota_factor - priority * adj_factor, limit * adj_factor), 0)
+   if (length(cum_gross) > 0L && min(cum_gross, cum_indexed) > 0) {
+      adj_factor <- cum_gross / cum_indexed
+   } else {
+      cum_gross <- pmax(cum_gross, 0)
+      cum_indexed <- pmax(cum_indexed, 0)
+      idx <- which(cum_gross > 0)
+      adj_factor <- rep(1, length(cum_gross))
+      adj_factor[idx] <- cum_gross[idx] / cum_indexed[idx]
+   }
+   # pmin.int() and pmax.int() drop the dimensions, but save the time that pmin() and pmax() need to keep them
+   layer <- pmax.int(pmin.int(cum_gross * quota_factor - priority * adj_factor, limit * adj_factor), 0)
+   attributes(layer) <- attributes(cum_gross)
+   layer
 }
 
 
 # The part of the xl calculation that depends only on the claims' origin years and the treaty, one value
-# per claim. min_index is the smallest index, for the bound in .xl_cashflow_internal().
+# per claim. min_index is the smallest index, for the bound in .xl_rows().
 .xl_treaty <- function(claims_list, reinsurance, xl_indices_per_claim) {
    if (!all(is.finite(xl_indices_per_claim)) || any(xl_indices_per_claim <= 0)) {
       stop("xl_indices_per_claim must contain positive finite values")
@@ -341,8 +348,7 @@ generate_xl_indices_per_claim <- function(claims_list,
         limit = limit,
         quota_factor = 1 - quota_share,
         min_index = do.call(pmin, lapply(seq_len(ncol(xl_indices_per_claim)),
-                                         function(year) xl_indices_per_claim[, year])),
-        indices_ncol = ncol(xl_indices_per_claim))
+                                         function(year) xl_indices_per_claim[, year])))
 }
 
 
@@ -388,16 +394,6 @@ generate_xl_indices_per_claim <- function(claims_list,
 }
 
 
-.xl_set_dimnames <- function(x, row_names, col_names) {
-   if (is.null(row_names) && is.null(col_names)) {
-      dimnames(x) <- NULL
-   } else {
-      dimnames(x) <- list(row_names, col_names)
-   }
-   x
-}
-
-
 # Cumulates a matrix column by column, starting at start (one value per row).
 .cumulate_from <- function(start, increments) {
    out <- matrix(0, nrow = nrow(increments), ncol = ncol(increments))
@@ -410,120 +406,41 @@ generate_xl_indices_per_claim <- function(claims_list,
 }
 
 
-.xl_cashflow_internal <- function(future_payments,
-                                  claims_list,
-                                  history,
-                                  reinsurance,
-                                  xl_indices_per_claim,
-                                  output,
-                                  xl_state = NULL,
-                                  used_columns = NULL,
-                                  narrow = FALSE) {
-   if (is.null(xl_state)) {
-      xl_state <- .xl_prepare_state(history = history,
-                                    claims_list = claims_list,
-                                    reinsurance = reinsurance,
-                                    xl_indices_per_claim = xl_indices_per_claim)
-   }
-
-   n <- nrow(history)
-   historical_columns <- ncol(history)
-   future_columns <- NCOL(future_payments)
-   if (!is.matrix(future_payments) || !is.numeric(future_payments) || nrow(future_payments) != n ||
-       ncol(xl_indices_per_claim) != historical_columns + future_columns ||
-       xl_state$indices_ncol != historical_columns + future_columns) {
-      stop("future_payments must have one row per claim, and xl_indices_per_claim a column for every calendar year of history and future_payments")
-   }
-   # used_columns: the caller guarantees that all columns after it are 0. A small prefix is copied;
-   # for a large one, scanning the extra zero columns in place costs less than the copy.
-   has_used_prefix <- !is.null(used_columns) && used_columns < future_columns
-   scan_columns <- if (has_used_prefix) used_columns else future_columns
-   scan_payments <- future_payments
-   if (has_used_prefix && used_columns < future_columns / 2) {
-      scan_payments <- future_payments[, seq_len(used_columns), drop = FALSE]
-   }
-   # absolute payments per claim; the sum is finite only if every payment is, but it can also overflow
-   absolute_payments <- drop(abs(scan_payments) %*% rep(1, ncol(scan_payments)))
-   if (!all(is.finite(absolute_payments)) && !all(is.finite(scan_payments))) {
+# Claims whose future payments can reach the xl layer; all others have no future xl share. The layer pays once the
+# indexed cumulative payments after quota share exceed the priority. They stay below a bound that counts every
+# payment as positive (absolute: one sum per claim) and divides by the smallest index. In the full example data
+# about 100 of 788 claims are left; a claim with an xl share from the history is always one of them. The margin
+# covers rounding.
+.xl_rows <- function(absolute, xl_state, payments) {
+   # the sums are finite only if every payment is, but they can also overflow
+   if (!all(is.finite(absolute)) && !all(is.finite(payments))) {
       stop("future_payments must contain finite values")
    }
+   reach <- (abs(xl_state$cum_indexed_end) + absolute / xl_state$min_index) * abs(xl_state$quota_factor)
+   which(absolute > 0 & reach >= xl_state$priority * (1 - 1e-9))
+}
 
-   history_colnames <- colnames(history)
-   future_colnames <- colnames(future_payments)
-   if (is.null(history_colnames) && is.null(future_colnames)) {
-      output_colnames <- NULL
-   } else {
-      if (is.null(history_colnames)) history_colnames <- rep("", historical_columns)
-      if (is.null(future_colnames)) future_colnames <- rep("", future_columns)
-      output_colnames <- c(history_colnames, future_colnames)
-   }
-   output_rownames <- rownames(history)
-   if (is.null(output_rownames)) output_rownames <- rownames(future_payments)
 
-   if (output == "history") {
-      result <- xl_state$xl_history
-      history_output_colnames <-
-         if (is.null(output_colnames)) NULL else output_colnames[seq_len(historical_columns)]
-      return(.xl_set_dimnames(result, output_rownames, history_output_colnames))
-   }
+# Future xl share of the claims in rows (from .xl_rows()). payments has one row for each of them, xl_state and
+# xl_indices_future (one column per future year) one per claim. Returns rows and a block with one row for each of
+# them; the block ends with the last year with a payment, after which the xl share is 0.
+.xl_future <- function(payments, xl_state, xl_indices_future, rows) {
+   if (length(rows) == 0L) {return(list(rows = rows, block = matrix(0, nrow = 0, ncol = 0)))}
+   # (a claim payment and an annuity can cancel each other, then no payment is left)
+   last_column <- (max(which(payments != 0), 1L) - 1L) %/% length(rows) + 1L
+   used <- seq_len(last_column)
+   payments <- payments[, used, drop = FALSE]
 
-   # The layer pays once the indexed cumulative payments after quota share exceed the priority. They stay
-   # below this bound, which counts every payment as positive and divides by the smallest index. So only
-   # claims that can reach the priority are calculated (about 100 of 788 in the full benchmark data); a
-   # claim with an xl share from the history is always one of them. The margin covers rounding.
-   reach <- (abs(xl_state$cum_indexed_end) + absolute_payments / xl_state$min_index) *
-      abs(xl_state$quota_factor)
-   active_rows <- which(absolute_payments > 0 & reach >= xl_state$priority * (1 - 1e-9))
-   last_used_column <- 0L
-   if (length(active_rows) > 0L) {
-      # last year with a payment for one of these claims
-      nonzero_cells <- which(scan_payments[active_rows, , drop = FALSE] != 0)
-      last_used_column <- (max(nonzero_cells) - 1L) %/% length(active_rows) + 1L
-   }
-
-   # narrow: the result covers only the used columns (0 beyond, see used_columns); only for
-   # output = "future"
-   out_columns <- if (narrow && output == "future") scan_columns else future_columns
-   xl_future <- matrix(0, nrow = n, ncol = out_columns)
-   # all other rows keep a future xl of zero
-   if (length(active_rows) > 0L) {
-      active_count <- length(active_rows)
-      used_future <- seq_len(last_used_column)
-      active_future <- future_payments[active_rows, used_future, drop = FALSE]
-      active_indices_future <-
-         xl_indices_per_claim[active_rows, historical_columns + used_future, drop = FALSE]
-
-      # cumulate column by column from the end of the history. The same sums as inc2cum() over history
-      # plus future, but in double instead of the long-double accumulation of cumsum(): the sums differ in
-      # the last digit, the xl cell (difference at the priority) by up to about 2e-10 relative, measured
-      # in benchmarks/issue-18.
-      y_future <- .xl_layer(
-         .cumulate_from(xl_state$cum_gross_end[active_rows], active_future),
-         .cumulate_from(xl_state$cum_indexed_end[active_rows], active_future / active_indices_future),
-         xl_state$priority[active_rows], xl_state$limit[active_rows], xl_state$quota_factor[active_rows])
-
-      y_history_end <- xl_state$y_history_end[active_rows]
-      if (last_used_column == 1L) {
-         xl_future_active <- y_future[, 1, drop = FALSE] - y_history_end
-      } else {
-         xl_future_active <- cbind(
-            y_future[, 1, drop = FALSE] - y_history_end,
-            y_future[, -1, drop = FALSE] - y_future[, -last_used_column, drop = FALSE])
-      }
-      xl_future[active_rows, used_future] <- xl_future_active
-   }
-
-   if (output == "future") {
-      future_output_colnames <-
-         if (is.null(output_colnames)) NULL else
-            output_colnames[historical_columns + seq_len(out_columns)]
-      return(.xl_set_dimnames(xl_future, output_rownames, future_output_colnames))
-   }
-
-   total <- matrix(0, nrow = n, ncol = historical_columns + future_columns)
-   total[, seq_len(historical_columns)] <- xl_state$xl_history
-   total[, historical_columns + seq_len(future_columns)] <- xl_future
-   return(.xl_set_dimnames(total, output_rownames, output_colnames))
+   # cumulate column by column from the end of the history. The same sums as inc2cum() over history
+   # plus future, but in double instead of the long-double accumulation of cumsum(): the sums differ in
+   # the last digit, the xl cell (difference at the priority) by up to about 2e-10 relative, measured
+   # in benchmarks/issue-18.
+   block <- .xl_layer(
+      .cumulate_from(xl_state$cum_gross_end[rows], payments),
+      .cumulate_from(xl_state$cum_indexed_end[rows], payments / xl_indices_future[rows, used, drop = FALSE]),
+      xl_state$priority[rows], xl_state$limit[rows], xl_state$quota_factor[rows])
+   list(rows = rows,
+        block = block - cbind(xl_state$y_history_end[rows], block[, -last_column, drop = FALSE]))
 }
 
 
@@ -558,10 +475,27 @@ xl_cashflow <- function(future_payments,
                                                             first_orig_year = first_orig_year,
                                                             last_orig_year = last_orig_year)}
 
-   .xl_cashflow_internal(future_payments = future_payments,
-                         claims_list = claims_list,
-                         history = history,
-                         reinsurance = reinsurance,
-                         xl_indices_per_claim = xl_indices_per_claim,
-                         output = output)
+   historical_columns <- ncol(history)
+   if (!is.matrix(future_payments) || !is.numeric(future_payments) || nrow(future_payments) != nrow(history) ||
+       ncol(xl_indices_per_claim) != historical_columns + ncol(future_payments)) {
+      stop("future_payments must have one row per claim, and xl_indices_per_claim a column for every calendar year of history and future_payments")
+   }
+   xl_state <- .xl_prepare_state(history = history,
+                                 claims_list = claims_list,
+                                 reinsurance = reinsurance,
+                                 xl_indices_per_claim = xl_indices_per_claim)
+   rows <- .xl_rows(rowSums(abs(future_payments)), xl_state, future_payments)
+   xl <- .xl_future(future_payments[rows, , drop = FALSE], xl_state,
+                    xl_indices_per_claim[, -seq_len(historical_columns), drop = FALSE], rows)
+
+   # with the names of history and future_payments
+   total <- cbind(history, future_payments)
+   total[] <- 0
+   total[, seq_len(historical_columns)] <- xl_state$xl_history
+   total[rows, historical_columns + seq_len(ncol(xl$block))] <- xl$block
+
+   switch(output,
+          history = total[, seq_len(historical_columns), drop = FALSE],
+          future = total[, -seq_len(historical_columns), drop = FALSE],
+          total = total)
 }

@@ -165,6 +165,17 @@ sicr_series <- function(n,
       .safe_workers(min(cores, n), prepared, n, result_mb = series_mb)
    } else 1L
 
+   # every realisation writes only the cells that are not 0
+   empty_result <- function() {
+      array(0, dim = c(rows, 250, n),
+            dimnames = list(.sicr_row_names(prepared)[seq_len(rows)],
+                            (last_orig_year + 1):(last_orig_year + 250),
+                            seed:(seed + n - 1)))
+   }
+   keep_realisation <- function(realisation, cells, values) {
+      result[(realisation - 1) * rows * 250 + cells] <<- values
+   }
+
    if (workers > 1L) {
       if (progress) {
          cat(" ", n, " realisations on ", workers, " cores ...", sep = "")
@@ -176,17 +187,18 @@ sicr_series <- function(n,
                                 drop_ibnr_claims = drop_ibnr_claims,
                                 needs_detailed_export = needs_detailed_export,
                                 rng_kind = RNGkind())
-      result <- array(0, dim = c(parts[[1]]$dim, n), dimnames = c(parts[[1]]$dimnames, list(NULL)))
-      matrix_cells <- prod(parts[[1]]$dim)
+      # not before the workers are done, its memory would come on top of theirs
+      result <- empty_result()
       for (i in seq_along(parts)) {
          for (k in seq_along(parts[[i]]$cells)) {
-            result[(ranges[[i]][1] + k - 2) * matrix_cells + parts[[i]]$cells[[k]]] <- parts[[i]]$values[[k]]
+            keep_realisation(ranges[[i]][1] + k - 1, parts[[i]]$cells[[k]], parts[[i]]$values[[k]])
          }
       }
       # the last part has the last realisation
       assign(".Random.seed", parts[[length(parts)]]$random_seed, envir = globalenv())
       if (progress) {cat(" done\n")}
    } else {
+      result <- empty_result()
       # The per-realisation work runs inside one .sicr_simulate() call so its buffers are reused.
       # This hook keeps the setup warning replay and progress line in the same order and text.
       start_time <- Sys.time() # set start time to predict remaining time
@@ -220,35 +232,35 @@ sicr_series <- function(n,
          invisible(NULL)
       }
 
-      result <- .sicr_simulate(prepared = prepared,
-                               n = n,
-                               seed = seed,
-                               progress = FALSE,
-                               summary = FALSE,
-                               detailed_export = needs_detailed_export,
-                               # IBNR rows are dropped below; skip simulating them
-                               # except in the last realisation, whose draws leave
-                               # .Random.seed where 1.1.1 leaves it (every
-                               # realisation reseeds, so only the last one counts).
-                               series = TRUE,
-                               drop_ibnr_claims = isTRUE(drop_ibnr_claims),
-                               # only the requested layers are summed
-                               series_layers = columns,
-                               before_realisation = before_realisation)
+      .sicr_simulate(prepared = prepared,
+                     n = n,
+                     seed = seed,
+                     progress = FALSE,
+                     summary = FALSE,
+                     detailed_export = needs_detailed_export,
+                     # IBNR rows are dropped below; skip simulating them
+                     # except in the last realisation, whose draws leave
+                     # .Random.seed where 1.1.1 leaves it (every
+                     # realisation reseeds, so only the last one counts).
+                     series = TRUE,
+                     drop_ibnr_claims = isTRUE(drop_ibnr_claims),
+                     # only the requested layers are summed
+                     series_layers = columns,
+                     before_realisation = before_realisation,
+                     keep_realisation = keep_realisation)
    }
 
    # attach attributes for latter usage
    attr(result, "last_orig_year") <- last_orig_year
    attr(result, "columns") <- columns
    attr(result, "large_claims_list") <- large_claims_list
-   dimnames(result)[[3]] <- seed:(seed + n - 1)
 
    return(result)
 }
 
 
 # The realisations range[1] to range[2] of sicr_series() (runs on a worker), and the random state after the
-# last one. About 2 % of the cells are not 0 (example data), so only those are kept and sent: sending whole
+# last one. Only the cells that are not 0 are kept and sent (about 2 % in the example data): sending whole
 # matrices took as long as the workers saved.
 .series_part <- function(range, prepared, seed, columns, drop_ibnr_claims,
                          needs_detailed_export, rng_kind) {
@@ -267,51 +279,21 @@ sicr_series <- function(n,
    }
    count <- range[2] - range[1] + 1L
    cells <- values <- vector("list", count)
-   kept <- 0L
-   keep_realisation <- function(x) {
-      kept <<- kept + 1L
-      here <- if (anyNA(x)) which(is.na(x) | x != 0) else which(x != 0)
-      cells[[kept]] <<- here
-      values[[kept]] <<- x[here]
+   keep_realisation <- function(realisation, here, x) {
+      cells[[realisation]] <<- here
+      values[[realisation]] <<- x
    }
-   empty <- .sicr_simulate(prepared = prepared,
-                           n = count,
-                           seed = seed + range[1] - 1,
-                           progress = FALSE,
-                           summary = FALSE,
-                           detailed_export = needs_detailed_export,
-                           series = TRUE,
-                           drop_ibnr_claims = isTRUE(drop_ibnr_claims),
-                           series_layers = columns,
-                           before_realisation = before_realisation,
-                           keep_realisation = keep_realisation)
-   list(cells = cells, values = values, dim = dim(empty)[1:2], dimnames = dimnames(empty)[1:2],
+   .sicr_simulate(prepared = prepared,
+                  n = count,
+                  seed = seed + range[1] - 1,
+                  progress = FALSE,
+                  summary = FALSE,
+                  detailed_export = needs_detailed_export,
+                  series = TRUE,
+                  drop_ibnr_claims = isTRUE(drop_ibnr_claims),
+                  series_layers = columns,
+                  before_realisation = before_realisation,
+                  keep_realisation = keep_realisation)
+   list(cells = cells, values = values,
         random_seed = get(".Random.seed", envir = globalenv()))
-}
-
-
-# Sum of the requested layers of one realisation, rows 1:max_index: same values and dimnames as
-# rowSums(x[1:max_index, , columns, drop = FALSE], dims = 2). One named layer (the default columns) is a
-# contiguous block, read without the 3-d subset copy and without rowSums' long double, which is software
-# 128-bit on aarch64 (issue #18 profile, 2026-12-20 UTC); + 0 turns -0 into +0 as rowSums does. Anything
-# else takes the original expression: gathering several layers measured 31 % slower than it.
-.series_layer_sum <- function(x, max_index, columns) {
-   d <- dim(x)
-   dn <- dimnames(x)
-   if (length(d) == 3L && is.double(x) && max_index >= 1L && max_index == d[1] &&
-       is.character(columns) && length(columns) > 1L &&
-       !is.null(dn) && identical(columns, dn[[3]])) {
-      # already only the requested rows and layers, in order: rowSums reads x directly
-      return(rowSums(x, dims = 2))
-   }
-   layer <- if (is.character(columns) && length(columns) == 1L) match(columns, dn[[3]]) else NA
-   if (length(d) != 3L || is.na(layer) || !is.double(x) || max_index > d[1] || max_index < 1) {
-      return(rowSums(x[1:max_index, , columns, drop = FALSE], dims = 2))
-   }
-   cells <- d[1] * d[2]
-   acc <- x[(layer - 1) * cells + seq_len(cells)] + 0
-   dim(acc) <- d[1:2]
-   if (max_index < d[1]) acc <- acc[seq_len(max_index), , drop = FALSE]
-   dimnames(acc) <- if (is.null(dn)) NULL else list(dn[[1]][seq_len(max_index)], dn[[2]])
-   acc
 }

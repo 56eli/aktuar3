@@ -215,3 +215,14 @@ test_that("rollout_best_estimate matches baseline golden outputs and branches", 
    expect_identical(golden_hash(warned), "ae40cecb5d1b897ed7fd53e703345683")
    expect_silent(rollout_best_estimate(100, c(1.7, 1.3), 5))
 })
+
+test_that("compute_small_claims names missing results of large or special claims", {
+   call_with <- function(large, special) {
+      compute_small_claims(first_orig_year = 2010, last_orig_year = 2012, indices = NULL,
+                           all_claims_paid = NULL, all_claims_reserved = NULL,
+                           large_claims_list = NULL, large_claims_results = large,
+                           special_claims = NULL, special_claims_results = special)
+   }
+   expect_error(call_with(list(), NULL), "large_claims_results and special_claims_results are needed")
+   expect_error(call_with(NULL, list()), "large_claims_results and special_claims_results are needed")
+})

@@ -260,11 +260,8 @@ roll_out_annuity <- function(payments, probs, stop.at = "random_death_year"){
    if (stop.at == "random_death_year") {
       if (is.matrix(probs)) {
          # Generate random number of future survival years.
-         n <- NROW(probs)
-         random_numbers <- runif(n)
-         survival_years <- max.col(random_numbers <= probs,
-                                   ties.method = "first")
-         return((col(matrix(nrow = n, ncol = 130)) < survival_years) * payments)
+         survival_years <- max.col(runif(NROW(probs)) <= probs, ties.method = "first")
+         return((col(probs) < survival_years) * payments)
       } else {
          return((seq(130) < which.max(runif(1) <= probs)) * payments)
       }
@@ -343,30 +340,34 @@ roll_out_active_annuities <- function(payments_active_annuities,
 }
 
 
-# Item 9 (issue #18): sicr() rolls out the same active annuities once per realisation. Everything that
-# does not depend on the random draw is computed here once, so a realisation only draws, cuts and sums.
+# sicr() rolls out the same active annuities once per realisation. Everything that does not depend on the random
+# draw is computed here once, so a realisation only draws, cuts and sums.
 .active_rollout_plan <- function(payments, probs, active_annuities, large_claims_list) {
    if (!is.matrix(probs)) {
       probs <- matrix(probs, nrow = 1L)
       payments <- matrix(payments, nrow = 1L)
    }
-   group <- active_annuities$Claim_id
-   # rowsum(reorder = FALSE) keeps groups in first-appearance order, i.e. unique(group)
-   target <- match(large_claims_list$Claim_id, unique(group))
+   annuity_claims <- unique(active_annuities$Claim_id)
+   target <- match(large_claims_list$Claim_id, annuity_claims)
    list(payments = payments,
-        probs = probs,
-        n = NROW(probs),
-        columns = col(matrix(0L, nrow = NROW(probs), ncol = 130L)),
-        group = group,
+        n = nrow(probs),
+        # the probabilities row by row with the row number added, one ascending vector to search in
+        row_probs = as.vector(t(probs + seq_len(nrow(probs)))),
+        columns = col(probs),
+        group = match(active_annuities$Claim_id, annuity_claims),
         rows = which(!is.na(target)),
         source = target[!is.na(target)])
 }
 
 # One realisation: the summed cut payments for the claims in plan$rows, in that order. Same draws as
-# roll_out_annuity(): one runif per annuity, survival year by max.col(ties "first"). Sums within a
-# claim run in annuity order, as rowsum() did before; NA becomes 0, as before.
+# roll_out_annuity(): one runif per annuity. Sums within a claim run in annuity order, NA becomes 0.
 .active_rollout_draw <- function(plan) {
-   survival_years <- max.col(runif(plan$n) <= plan$probs, ties.method = "first")
+   annuity <- seq_len(plan$n)
+   # The probabilities never fall from one year to the next, so the survival year follows those below the random
+   # number; if no year reaches it, it is the first one (as max.col() returns)
+   years_below <- findInterval(annuity + runif(plan$n), plan$row_probs, left.open = TRUE) - (annuity - 1L) * 130L
+   years_below[years_below == 130L] <- 0L
+   survival_years <- years_below + 1L
    sums <- rowsum((plan$columns < survival_years) * plan$payments, plan$group, reorder = FALSE)
    if (anyNA(sums)) sums[is.na(sums)] <- 0
    sums[plan$source, , drop = FALSE]

@@ -417,7 +417,7 @@ test_that("xl_cashflow keeps the 1.1.1 dimnames when names are NULL", {
       list(rows, NULL))
 })
 
-test_that("xl_cashflow used_columns branches match the old result", {
+test_that("xl_cashflow handles late, missing and invalid future payments", {
    history_tiny <- matrix(c(100, 0, 0, 100), nrow = 2, byrow = TRUE)
    colnames(history_tiny) <- c(2020, 2021)
    claims_tiny <- data.frame(Claim_id = c("a", "b"), Origin_year = c(2020, 2020),
@@ -428,40 +428,24 @@ test_that("xl_cashflow used_columns branches match the old result", {
                                   Base_year = 0, Margin_type = "none", Margin = 0,
                                   Quota_share = 0)
    xl_indices_tiny <- matrix(1, nrow = 2, ncol = 2 + 4)
-   call_tiny <- function(future, used, narrow = TRUE) {
-      sicr:::.xl_cashflow_internal(future, claims_tiny, history_tiny,
-                                   reinsurance_tiny, xl_indices_tiny,
-                                   output = "future", used_columns = used,
-                                   narrow = narrow)
+   call_tiny <- function(future) {
+      xl_cashflow(future, claims_tiny, history_tiny, reinsurance_tiny,
+                  xl_indices_per_claim = xl_indices_tiny, output = "future")
    }
    future_tiny <- matrix(c(100, 50, 200, 0, 0, 0, 0, 0), nrow = 2)
    expected_full <- structure(c(100, 50, 200, 0, 0, 0, 0, 0), dim = c(2L, 4L),
                               dimnames = list(NULL, rep("", 4)))
-   expected_two <- structure(c(100, 50, 200, 0), dim = c(2L, 2L),
-                             dimnames = list(NULL, rep("", 2)))
-   expect_identical(call_tiny(future_tiny, NULL), expected_full)
-   expect_identical(call_tiny(future_tiny, 2L), expected_two)
-   expect_identical(call_tiny(future_tiny, 4L), expected_full)
-
-   future_col1 <- matrix(c(100, 50, 0, 0, 0, 0, 0, 0), nrow = 2)
-   expect_identical(call_tiny(future_col1, 1L),
-                    structure(c(100, 50), dim = c(2L, 1L),
-                              dimnames = list(NULL, "")))
-   # narrow = FALSE always returns the full width, whether the prefix is copied or scanned in place
-   expect_identical(call_tiny(future_tiny, 2L, narrow = FALSE), expected_full)
-   expect_identical(call_tiny(future_tiny, NULL, narrow = FALSE), expected_full)
-   expect_identical(call_tiny(future_col1, 1L, narrow = FALSE),
-                    structure(c(100, 50, 0, 0, 0, 0, 0, 0), dim = c(2L, 4L),
-                              dimnames = list(NULL, rep("", 4))))
-
-   future_zero_tiny <- matrix(0, nrow = 2, ncol = 4)
-   for (used in list(NULL, 1L, 2L, 4L)) {
-      width <- if (is.null(used)) 4L else used
-      expect_identical(
-         call_tiny(future_zero_tiny, used),
-         matrix(0, nrow = 2, ncol = width,
-                dimnames = list(NULL, rep("", width))))
+   # layer without priority and quota share: the reinsurer pays everything
+   expect_identical(call_tiny(future_tiny), expected_full)
+   # payments in the first or only in the last year
+   for (year in c(1, 4)) {
+      future_one <- expected_one <- matrix(0, nrow = 2, ncol = 4)
+      future_one[, year] <- expected_one[, year] <- c(100, 50)
+      dimnames(expected_one) <- list(NULL, rep("", 4))
+      expect_identical(call_tiny(future_one), expected_one)
    }
+   expect_identical(call_tiny(matrix(0, nrow = 2, ncol = 4)),
+                    matrix(0, nrow = 2, ncol = 4, dimnames = list(NULL, rep("", 4))))
 
    future_inf <- future_tiny
    future_inf[1, 1] <- Inf
@@ -471,20 +455,9 @@ test_that("xl_cashflow used_columns branches match the old result", {
    future_inf2[1, 2] <- Inf
    future_na2 <- future_tiny
    future_na2[2, 2] <- NA
-   for (used in list(NULL, 2L, 4L)) {
-      expect_error(call_tiny(future_inf, used),
-                   "future_payments must contain finite values", fixed = TRUE)
-      expect_error(call_tiny(future_na, used),
-                   "future_payments must contain finite values", fixed = TRUE)
-      expect_error(call_tiny(future_inf2, used),
-                   "future_payments must contain finite values", fixed = TRUE)
-      expect_error(call_tiny(future_na2, used),
-                   "future_payments must contain finite values", fixed = TRUE)
+   for (bad in list(future_inf, future_na, future_inf2, future_na2)) {
+      expect_error(call_tiny(bad), "future_payments must contain finite values", fixed = TRUE)
    }
-   future_inf1 <- future_col1
-   future_inf1[1, 1] <- Inf
-   expect_error(call_tiny(future_inf1, 1L),
-                "future_payments must contain finite values", fixed = TRUE)
 })
 
 
@@ -540,4 +513,11 @@ test_that("the xl share of every claim matches a row-by-row calculation", {
          }
       }
    }
+})
+
+test_that("xl share is 0 if claim payments and annuities cancel each other", {
+   state <- list(cum_gross_end = 500, cum_indexed_end = 500, priority = 100, limit = 1000,
+                 quota_factor = 1, y_history_end = 400)
+   xl <- .xl_future(matrix(0, 1, 3), state, matrix(1, 1, 3), 1L)
+   expect_true(all(xl$block == 0))
 })

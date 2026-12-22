@@ -108,8 +108,8 @@
 # rough time of the simulation on one core in seconds, only to decide whether workers pay
 .estimated_seconds <- function(prepared, n) {
    # microseconds per claim, measured with the example data on a cloud VM (Xeon 2.1 GHz)
-   per_claim <- 4 + 2 * prepared$include_reinsurance +
-      5 * (prepared$include_active_annuities || prepared$include_future_annuities)
+   per_claim <- 3 + 1.5 * prepared$include_reinsurance +
+      1.5 * (prepared$include_active_annuities || prepared$include_future_annuities)
    n * (prepared$claims_count + prepared$ibnr_count) * per_claim * 1e-6
 }
 

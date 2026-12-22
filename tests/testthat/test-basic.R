@@ -283,15 +283,3 @@ test_that("generate_history_per_claim matches the 1.1.1 xtabs structure", {
    nonstandard_id$Claim_id <- factor(nonstandard_id$Claim_id)
    expect_reference_identical(nonstandard_id)
 })
-
-test_that(".matrix_total sums a matrix like sum() up to rounding and propagates NA", {
-   set.seed(1)
-   m <- matrix(runif(3000, -1e6, 1e6), nrow = 100)
-   expect_equal(.matrix_total(m), sum(m), tolerance = 1e-12)
-   expect_equal(.matrix_total(m[, 1:3]), sum(m[, 1:3]), tolerance = 1e-12)
-   expect_identical(.matrix_total(matrix(numeric(0), nrow = 0, ncol = 5)), 0)
-   expect_identical(.matrix_total(NULL), 0L)
-   expect_identical(.matrix_total(c(1, 2.5)), 3.5)
-   m[7, 4] <- NA
-   expect_true(is.na(.matrix_total(m)))
-})

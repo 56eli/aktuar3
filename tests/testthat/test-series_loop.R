@@ -207,7 +207,8 @@ test_that("sicr_series single-call loop matches the old per-realisation loop", {
                                                   drop_ibnr_claims = drop_ibnr_claims,
                                                   seed = 12345, progress = FALSE)))
                old_seed <- .Random.seed
-               expect_true(identical(new_result, old_result), info = label)
+               # the order in which layers are added may differ in the last digit
+               expect_equal(new_result, old_result, tolerance = 1e-14, info = label)
                expect_true(identical(new_seed, old_seed), info = label)
             }
          }

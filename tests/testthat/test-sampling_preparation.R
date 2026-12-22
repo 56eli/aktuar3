@@ -1,4 +1,4 @@
-test_that("pool2matrix works", {
+test_that(".pool_table writes all pools one after another", {
    new_data <- prepare_data(claims_data = minimal_claims_data_xmpl,
                             indices = indices_xmpl,
                             threshold = 400000,
@@ -15,17 +15,35 @@ test_that("pool2matrix works", {
                            lower_outlier_limit = -Inf,
                            upper_outlier_limit = Inf,
                            pool_of_annuities = minimal_pool_of_annuities_xmpl)
-   pools_as_matrix <- pools2matrix(pools)
-   expect_equal(pools_as_matrix[[3]], pools[[3]]) # pool of annuities should be the same
-   expect_equal(length(pools_as_matrix[[1]]), 6 * 16) # checking number of pools with 6 reserve classes and 16 dev years
-   expect_equal(NROW(pools_as_matrix[[2]]), 6 * 16 * max(pools_as_matrix[[1]])) # checking number of entries in matrix
-   xmpl_payment <- pools[[1]][[4]][[2]]$Ind_cl_payment_cal # checking random payment ...
-   ind <- get_matrix_info(3, 3, 17, 6, pools_as_matrix[[1]], "start")
-   expect_equal(pools_as_matrix[[2]][ind, 1], xmpl_payment)
+   table <- .pool_table(pools, 17, 6)
+
+   # 6 reserve classes and the development years 2 to 16 plus tail
+   expect_length(table$size, 6 * 16)
+   expect_identical(table$start, cumsum(table$size) - table$size)
+   expect_length(table$payment, sum(table$size))
+   for (dev_year in c(2, 3, 16, 17)) {
+      for (reserve_class in 0:5) {
+         pool <- if (dev_year < 17) pools[[1]][[reserve_class + 1]][[dev_year - 1]] else
+            pools[[2]][[reserve_class + 1]]
+         number <- (dev_year - 2) * 6 + reserve_class + 1
+         expect_identical(table$size[number], NROW(pool))
+         rows <- table$start[number] + seq_len(NROW(pool))
+         expect_equal(table$payment[rows], pool$Ind_cl_payment_cal)
+         expect_equal(table$reserve_class[rows], pool$Exit_reserve_class)
+         expect_equal(table$annuity_indices[rows, , drop = FALSE], unname(as.matrix(pool[, 3:7])),
+                      ignore_attr = TRUE)
+         # the pool of the next year; claims stay in the tail pools
+         next_number <- (min(dev_year + 1, 17) - 2) * 6 + pool$Exit_reserve_class + 1
+         expect_equal(table$next_pool[rows], next_number)
+         expect_equal(table$next_pool_open[rows], ifelse(pool$Exit_reserve_class == 0, 0, next_number))
+      }
+   }
+   expect_identical(table$has_payment, table$payment != 0)
+   expect_identical(table$has_annuity, rowSums(table$annuity_indices) > 0)
+   expect_identical(table$has_event, table$has_payment | table$has_annuity | table$reserve_class > 0)
 })
 
-
-test_that("pools2matrix matches baseline golden outputs", {
+test_that(".pool_table stops on invalid pools and keeps missing payments", {
    new_data <- prepare_data(claims_data = minimal_claims_data_xmpl,
                             indices = indices_xmpl,
                             threshold = 400000,
@@ -42,112 +60,46 @@ test_that("pools2matrix matches baseline golden outputs", {
                            lower_outlier_limit = -Inf,
                            upper_outlier_limit = Inf,
                            pool_of_annuities = minimal_pool_of_annuities_xmpl)
-   expect_identical(golden_hash(pools2matrix(pools)),
-                    "8b8e29ff0b82027ddafce1acf88f3a6d")
+   table <- .pool_table(pools, 17, 6)
+   invalid <- "each pool must have at least one row and seven numeric columns"
 
-   pools_empty <- generate_pools(extended_claims_data = new_data[-(1:NROW(new_data)), ],
-                                 reserve_classes = c(1, 200001, 400001, 700001, 1400001),
-                                 years_for_pools = 2014:2023,
-                                 start_of_tail = 17,
-                                 end_of_tail = 50,
-                                 lower_outlier_limit = -1000,
-                                 upper_outlier_limit = 5000,
-                                 pool_of_annuities = minimal_pool_of_annuities_xmpl)
-   expect_identical(golden_hash(pools2matrix(pools_empty)),
-                    "cba22c733b98d4f6f24650057efb6040")
-})
-
-test_that("pools2matrix preserves structure and stops on invalid pools", {
-   new_data <- prepare_data(claims_data = minimal_claims_data_xmpl,
-                            indices = indices_xmpl,
-                            threshold = 400000,
-                            first_orig_year = 1989,
-                            last_orig_year = 2023,
-                            expected_year_of_growing_large = 3,
-                            reserve_classes = c(1, 200001, 400001, 700001, 1400001),
-                            pool_of_annuities = minimal_pool_of_annuities_xmpl)
-   pools <- generate_pools(extended_claims_data = new_data,
-                           reserve_classes = c(1, 200001, 400001, 700001, 1400001),
-                           years_for_pools = 2014:2023,
-                           start_of_tail = 17,
-                           end_of_tail = 50,
-                           lower_outlier_limit = -Inf,
-                           upper_outlier_limit = Inf,
-                           pool_of_annuities = minimal_pool_of_annuities_xmpl)
-
-   pools_as_matrix <- pools2matrix(pools)
-   expect_identical(length(pools_as_matrix), 3L)
-   expect_identical(typeof(pools_as_matrix[[1]]), "double")
-   expect_identical(typeof(pools_as_matrix[[2]]), "double")
-   expect_identical(dim(pools_as_matrix[[2]]),
-                    c(96L * as.integer(max(pools_as_matrix[[1]])), 7L))
-   expect_identical(dimnames(pools_as_matrix[[2]]), NULL)
-   expect_identical(names(attributes(pools_as_matrix[[2]])), "dim")
-   expect_identical(pools_as_matrix[[3]], pools[[3]])
-
-   # Ein kompletter Poolblock wird spaltenweise an der erwarteten Stelle
-   # abgebildet.
-   block <- pools[[1]][[4]][[2]]
-   range <- get_matrix_info(3, 3, 17, 6, pools_as_matrix[[1]], "range")
-   expected_block <- matrix(as.numeric(as.matrix(block[, 1:7])),
-                            nrow = nrow(block), ncol = 7L)
-   expect_identical(pools_as_matrix[[2]][range, , drop = FALSE],
-                    expected_block)
-
-   # 1.1.1 turned the whole matrix into character for a character, factor or date column; now that
-   # stops
+   # 1.1.1 turned all pools into character for a character, factor or date column; now that stops
    p <- pools
    p[[1]][[1]][[1]]$Ind_cl_payment_cal <- as.character(p[[1]][[1]][[1]]$Ind_cl_payment_cal)
-   expect_error(pools2matrix(p), "each pool must have at least one row and seven numeric columns", fixed = TRUE)
+   expect_error(.pool_table(p, 17, 6), invalid, fixed = TRUE)
    p <- pools
    p[[1]][[1]][[2]]$Exit_reserve_class <- factor(p[[1]][[1]][[2]]$Exit_reserve_class)
-   expect_error(pools2matrix(p), "each pool must have at least one row and seven numeric columns", fixed = TRUE)
+   expect_error(.pool_table(p, 17, 6), invalid, fixed = TRUE)
    p <- pools
    p[[1]][[1]][[1]]$Exit_reserve_class <- as.Date("2020-01-01") + seq_len(nrow(p[[1]][[1]][[1]]))
-   expect_error(pools2matrix(p), "each pool must have at least one row and seven numeric columns", fixed = TRUE)
-
-   # NA and Inf are copied as they are
-   p <- pools
-   block <- p[[1]][[1]][[3]]
-   block$Ind_cl_payment_cal[1] <- NA_real_
-   p[[1]][[1]][[3]] <- block
-   na_result <- pools2matrix(p)
-   expect_identical(typeof(na_result[[2]]), "double")
-   expect_true(anyNA(na_result[[2]]))
-   expect_identical(golden_hash(na_result),
-                    "e6e16d5b2286e37ad550d3b0d23b56d9")
-
-   p <- pools
-   block <- p[[2]][[1]]
-   block$Ind_cl_payment_cal[1] <- Inf
-   p[[2]][[1]] <- block
-   inf_result <- pools2matrix(p)
-   expect_identical(typeof(inf_result[[2]]), "double")
-   expect_true(any(is.infinite(inf_result[[2]])))
-   expect_identical(golden_hash(inf_result),
-                    "64c232cc6c9466a65fec58da23c1e314")
-
-   # an empty pool (generate_pools() never returns one) stops
+   expect_error(.pool_table(p, 17, 6), invalid, fixed = TRUE)
+   # an empty pool (generate_pools() never returns one)
    p <- pools
    p[[1]][[1]][[4]] <- p[[1]][[1]][[4]][0, , drop = FALSE]
-   expect_error(pools2matrix(p), "each pool must have at least one row and seven numeric columns", fixed = TRUE)
+   expect_error(.pool_table(p, 17, 6), invalid, fixed = TRUE)
+   # a reserve class that does not exist
+   for (reserve_class in c(6, -1, 0.5, NA)) {
+      p <- pools
+      p[[1]][[1]][[1]]$Exit_reserve_class[1] <- reserve_class
+      expect_error(.pool_table(p, 17, 6), "Exit_reserve_class in pools must be a whole number", fixed = TRUE)
+   }
+   # attributes that do not fit the pools
+   expect_error(.pool_table(pools, 16, 6), "pools must have one pool per reserve class")
+   expect_error(.pool_table(pools, 17, 5), "pools must have one pool per reserve class")
 
-   # columns after 1:7 are ignored, integer columns give the same matrix
+   # a missing or infinite payment is an event, so it shows up in the result
+   for (payment in c(NA, Inf)) {
+      p <- pools
+      p[[2]][[1]]$Ind_cl_payment_cal[1] <- payment
+      odd <- .pool_table(p, 17, 6)
+      row <- odd$start[15 * 6 + 1] + 1
+      expect_identical(odd$payment[row], as.double(payment))
+      expect_true(odd$has_payment[row] && odd$has_event[row])
+   }
+
+   # columns after 1:7 are ignored, integer columns give the same table
    p <- pools
    p[[1]][[1]][[5]]$extra_text <- rep("x", nrow(p[[1]][[1]][[5]]))
-   expect_identical(golden_hash(pools2matrix(p)),
-                    "8b8e29ff0b82027ddafce1acf88f3a6d")
-
-   p <- pools
-   block <- p[[1]][[1]][[6]]
-   for (j in 1:7) block[[j]] <- as.integer(round(block[[j]]))
-   p[[1]][[1]][[6]] <- block
-   expect_identical(golden_hash(pools2matrix(p)),
-                    "8b8e29ff0b82027ddafce1acf88f3a6d")
-
-   # Unveränderte Pool-of-annuities-Struktur inklusive Attribute.
-   p <- pools
-   p[[3]] <- structure(list(a = 1:3), note = "keep")
-   annuity_result <- pools2matrix(p)
-   expect_identical(annuity_result[[3]], p[[3]])
+   for (j in 1:7) p[[1]][[1]][[6]][[j]] <- as.integer(round(p[[1]][[1]][[6]][[j]]))
+   expect_equal(.pool_table(p, 17, 6), table)
 })

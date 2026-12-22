@@ -578,7 +578,7 @@ mortality_ok <- function(mortality) {
    both_genders <- .both_genders_ok(df, "mortality")
    p <- p & both_genders
 
-   # check if all ages between 0 and max are included
+   # check if all ages between min and max are included
    if (!.gapless_per_gender(df, "Age")) {
       cat("Not every age between minimum and maximum age is included in mortality. Please check for gaps.\n")
       p <- FALSE
