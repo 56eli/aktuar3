@@ -77,4 +77,18 @@ test_that("sparse future annuities match the detailed full-matrix path", {
       reference_seed <- detailed$seed
    }
    expect_identical(series_seed, reference_seed)
+
+   # an annuity that starts after year 121 does not fit into the 250 years
+   long_tail <- full_args
+   long_tail$pools <- generate_pools(extended_claims_data = extended_claims_data,
+                                     reserve_classes = c(1, 200001, 400001, 700001, 1400001),
+                                     years_for_pools = 2014:2023,
+                                     start_of_tail = 17,
+                                     end_of_tail = 200,
+                                     lower_outlier_limit = -Inf,
+                                     upper_outlier_limit = Inf,
+                                     pool_of_annuities = pool_of_annuities_xmpl)
+   for (detailed in c(FALSE, TRUE)) {
+      expect_error(call_sicr(long_tail, 1L, 12345, detailed), "must end within 250 years")
+   }
 })

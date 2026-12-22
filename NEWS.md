@@ -10,6 +10,23 @@
   `options(sicr.safeguards = FALSE)` schaltet die Begrenzung ab.
 * `sicr_series()` bricht unter Linux sofort ab, wenn das Ergebnis nicht in Speicher und Swap passt.
 
+# sicr 1.1.1.3003 (aktuar3)
+
+Bei gleichem Seed bitgleiche Ergebnisse wie 1.1.1.3002.
+
+## Schneller
+
+`sicr()` mit Rückversicherung braucht rund 24 % weniger CPU-Zeit (voller Beispieldatensatz, 300 Simulationen):
+
+* Der XL-Anteil wird nur für Schäden gerechnet, deren Zahlungen die Priorität erreichen können (etwa 100 von 788).
+* Die Vertragsdaten der Spätschäden werden einmal je Lauf aufbereitet statt in jeder Simulation.
+* Künftige Renten werden gemeinsam statt einzeln abgewickelt.
+
+## Klarere Meldung
+
+* Mit Renten und sehr langem Tail (`end_of_tail` über 121) kann eine neue Rente über die 250 Jahre hinausreichen. `sicr()`
+  bricht dann wie bisher ab, nennt aber jetzt den Grund.
+
 # sicr 1.1.1.3002 (aktuar3)
 
 Ergebnisse ändern sich nur bei den unten genannten Eingaben; sortierte, vollständige Eingaben liefern dieselben Werte.
