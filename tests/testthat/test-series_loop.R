@@ -119,8 +119,6 @@ old_sicr_series <- function(n,
                                progress = FALSE,
                                summary = FALSE,
                                detailed_export = needs_detailed_export,
-                               skip_ibnr = isTRUE(drop_ibnr_claims) &&
-                                  realisation < n,
                                series_layers = columns)
       max_index <- ifelse(drop_ibnr_claims,
                           NROW(large_claims_list),

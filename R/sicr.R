@@ -366,7 +366,6 @@ sicr <- function(n,
 
 
    # ----- objects for reinsurance -----
-   xl_state <- NULL
    if (include_reinsurance) {
       xl_indices_per_claim <- generate_xl_indices_per_claim(claims_list = large_claims_list,
                                                             reinsurance = reinsurance,
@@ -496,7 +495,7 @@ sicr <- function(n,
 }
 
 .sicr_simulate <- function(prepared, n, seed, progress, summary, detailed_export,
-                           skip_ibnr = FALSE, series_layers = NULL, series = FALSE,
+                           series_layers = NULL, series = FALSE,
                            drop_ibnr_claims = FALSE, before_realisation = NULL,
                            cores = 1L) {
    claims_count <- prepared$claims_count
@@ -507,12 +506,6 @@ sicr <- function(n,
    include_reinsurance <- prepared$include_reinsurance
    include_ibnr <- prepared$include_ibnr
    ibnr_count <- prepared$ibnr_count
-   # skip_ibnr (old per-realisation series loop): the caller discards the IBNR rows. IBNR draws come
-   # last in a realisation, so the known-claim rows are unchanged; only the RNG state at exit differs.
-   if (isTRUE(skip_ibnr)) {
-      include_ibnr <- FALSE
-      ibnr_count <- 0
-   }
    needs_annuity_indices <- include_future_annuities || detailed_export
    # the xl share of the known claims is only computed if an output needs it: sicr_series mostly asks
    # for Claim_payments only, and without summary nobody reads reinsurance_results. The xl calculation
