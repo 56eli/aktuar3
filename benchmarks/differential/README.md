@@ -72,9 +72,9 @@ Rscript benchmarks/differential/compare.R "$TMPDIR/wf-ref.rds" "$TMPDIR/wf-cand.
 - **Vignette:** alle ausgeführten Blöcke aus `vignettes/sicr.Rmd` der Reihe nach, also auch Aggregation, Spezial-
   und Kleinschäden, Diagramme (verglichen über die Daten je Ebene) und der Excel-Export (verglichen über die
   Zellen). Ausgelassen sind reine Darstellungsblöcke (`DT`, `gridExtra`, Bilder). Die Excel-Kette läuft Schritt
-  für Schritt, weil 1.1.1 in der langen `%>%`-Kette an die Stapelgrenze stößt. Der Aufruf `sicr(n = 10, ...)` der
-  Vignette wird für den Vergleich mit `n = 1` gerechnet, weil `sicr()` mit `n > 1` seit 1.1.1.3008 gewollt von
-  1.1.1 abweicht.
+  für Schritt, weil 1.1.1 in der langen `%>%`-Kette an die Stapelgrenze stößt. Aufrufe von `sicr()`,
+  `sicr_single()` und `plot_reserve_vs_be_per_claim()` werden für den Vergleich mit `n = 1` gerechnet, weil `sicr()`
+  mit `n > 1` seit 1.1.1.3008 gewollt von 1.1.1 abweicht.
 - **Eingabevarianten:** andere Spaltentypen und Tabellenarten, Verträge (z. B. `Priority = Inf`), Tail, Schwellen,
   `sicr_series()`, Aggregation, Spezial- und Kleinschäden, je mit Seed 3.
 

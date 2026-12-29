@@ -103,9 +103,11 @@ if ("vignette" %in% parts) {
    env$out <- identity
    # sicr() mit n > 1 unterscheidet sich seit 1.1.1.3008 gewollt von 1.1.1; die Vignette
    # rechnet für den Vergleich mit n = 1, damit Pipeline, Diagramme und Export geprüft bleiben.
+   # plot_reserve_vs_be_per_claim() und sicr_single() rufen sicr() mit n = 100 auf.
    force_n1 <- function(expr) {
       if (!is.call(expr)) return(expr)
-      if (identical(expr[[1]], as.name("sicr")) && "n" %in% names(expr)) {
+      if (is.name(expr[[1]]) &&
+          as.character(expr[[1]]) %in% c("sicr", "sicr_single", "plot_reserve_vs_be_per_claim")) {
          expr[["n"]] <- 1L
       }
       for (i in seq_along(expr)) {
