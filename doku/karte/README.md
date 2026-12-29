@@ -12,7 +12,7 @@ python3 doku/studie/gen.py 3008 docs/3008/studie
 
 `landing` baut die Versionsseite nach `docs/index.html` (Standardziel ohne Pfad), `3007` und `3008` je eine
 Funktionskarte nach `docs/<release>/index.html`. Die Lernseite jeder Release liegt daneben unter
-`docs/<release>/studie/`.
+`docs/<release>/studie/`. `docs/studie/` enthält Weiterleitungen der alten Adressen auf `docs/3008/studie/`.
 
 Eingaben in diesem Ordner:
 
