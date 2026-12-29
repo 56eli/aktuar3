@@ -126,6 +126,18 @@ test_that("invalid cores stop", {
    }
 })
 
+test_that("invalid seeds stop", {
+   for (seed in list(NULL, 1.5, NA, Inf, "a", c(1, 2))) {
+      expect_error(run_sicr(2, seed = seed), "seed must be one whole number")
+      expect_error(run_series(2, seed = seed), "seed must be one whole number")
+   }
+   expect_error(run_sicr(2, seed = .Machine$integer.max), "seed must be between")
+   expect_error(run_series(2, seed = .Machine$integer.max), "seed must be between")
+   expect_error(run_sicr(1, seed = .Machine$integer.max + 1), "seed must be between")
+   expect_error(run_sicr(1, seed = -.Machine$integer.max - 1), "seed must be between")
+   expect_silent(run_sicr(1, seed = .Machine$integer.max))
+})
+
 test_that("the block sums do not depend on how the blocks are split", {
    block <- function(i) list(gross = matrix(sqrt(i) / 3), claim = NULL, gross_results = i)
    for (count in c(1L, 2L, 7L, 32L)) {

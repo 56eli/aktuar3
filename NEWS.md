@@ -6,8 +6,10 @@
   Blöcke ändert das Ergebnis nicht mehr. Die Ergebnisse mit einem Kern ändern sich deshalb gegenüber 1.1.1.3007 (wie
   schon bisher gegenüber mehreren Kernen); mit `n = 1` bleiben sie gleich. Die Mittelwerte von `sicr()` und
   `sicr_series()` stimmen bis auf Rundung überein.
-* Die Blockzahl richtet sich nach `n` (höchstens 32 Blöcke mit etwa 32 Realisationen); kleine `n` laufen dadurch mit
-  weniger Blöcken und ohne spürbaren Mehraufwand auf einem Kern.
+* Die Blockzahl richtet sich nach `n` (höchstens 32 Blöcke; kleine `n` laufen mit weniger Blöcken und etwa 32
+  Realisationen je Block, ohne spürbaren Mehraufwand auf einem Kern).
+* `seed` muss eine ganze Zahl im gültigen Bereich sein; `NULL` und Werte, bei denen `seed + n - 1` den
+  Integer-Bereich überschreitet, brechen mit einer klaren Meldung ab.
 
 # sicr 1.1.1.3007 (aktuar3)
 

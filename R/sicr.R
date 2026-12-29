@@ -29,7 +29,8 @@
 #' Only necessary if annuities shall be considered.
 #' @param reinsurance Dataframe with reinsurance information, see details of [xl_cashflow()] or [reinsurance_xmpl]. Default: NULL\cr
 #' Only necessary if reinsurance shall be considered.
-#' @param seed Default: 12345. Setting a seed makes the simulation reproducible.
+#' @param seed Default: 12345. One whole number; every realisation uses its own seed (`seed - 1 + realisation`),
+#' which makes the simulation reproducible.
 #' @param progress Default: TRUE. Set to FALSE if no progress bar shall be shown during simulation.
 #' @param summary Default: TRUE. Set to FALSE if no summary shall be shown after the simulation.
 #' @param detailed_export Default: FALSE. Set to TRUE if the output shall contain more detailed technical information
@@ -144,6 +145,7 @@ sicr <- function(n,
                  exact = FALSE) {
 
    .check_n(n, sys.call())
+   .check_seed(seed, n, sys.call())
    if (!isTRUE(exact) && !isFALSE(exact)) {stop("exact must be TRUE or FALSE")}
    cores <- .check_cores(cores)
    prepared <- .sicr_prepare(
@@ -177,6 +179,21 @@ sicr <- function(n,
 .check_n <- function(n, condition_call) {
    if (!is.numeric(n) || length(n) != 1L || !is.finite(n) || n < 1 || n != floor(n)) {
       stop(simpleError("n must be a whole number of at least 1.", call = condition_call))
+   }
+   invisible(NULL)
+}
+
+# every realisation uses seed - 1 + realisation, so all n seeds must be valid integers
+.check_seed <- function(seed, n, condition_call) {
+   if (is.null(seed) || !is.numeric(seed) || length(seed) != 1L || !is.finite(seed) ||
+       seed != floor(seed)) {
+      stop(simpleError("seed must be one whole number.", call = condition_call))
+   }
+   if (seed < -.Machine$integer.max || seed - 1 + n > .Machine$integer.max) {
+      stop(simpleError(
+         sprintf("seed must be between %d and %d for n = %d.",
+                 -.Machine$integer.max, .Machine$integer.max - n + 1, n),
+         call = condition_call))
    }
    invisible(NULL)
 }

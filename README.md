@@ -21,9 +21,10 @@ Das Paket heißt wie das Original `sicr` und ersetzt es beim Installieren. Welch
 
 ## Unterschiede zu sicr 1.1.1
 
-- **Ergebnisse:** Bei gültigen Eingaben und gleichem Seed dieselben Zahlen bis auf Rundung. Geprüft mit 40
-  Portfolios und dem ganzen Ablauf der Vignette samt Diagrammen und Excel-Export, größte relative Abweichung
-  1,7e-10 ([Differentialtest](benchmarks/differential/README.md)). Zugesagt sind höchstens 1e-4.
+- **Ergebnisse:** Bei gültigen Eingaben, gleichem Seed und `n = 1` dieselben Zahlen bis auf Rundung; `sicr_series()`
+  ebenso. Geprüft mit 40 Portfolios und dem ganzen Ablauf der Vignette samt Diagrammen und Excel-Export, größte
+  relative Abweichung 9,1e-11 ([Differentialtest](benchmarks/differential/README.md)). Zugesagt sind höchstens 1e-4.
+  Mit `n > 1` setzt `sicr()` seit 1.1.1.3008 je Realisation einen eigenen Seed und weicht deshalb gewollt von 1.1.1 ab.
 - **Behobene Fehler:** Drei davon ändern Ergebnisse. Ein vertippter `Rollout_type` ergab künftige Zahlungen von 0
   und wird jetzt linear abgewickelt; Kleinschäden ohne Rückversicherung liefern eine Nullmatrix statt eines leeren
   Vektors; Rückversicherung, Exposure und Historie werden nach Anfalljahr oder Schaden zugeordnet, eine andere
@@ -157,7 +158,7 @@ Fehler je Anfalljahr ist über die Jahre summiert und auf die Gesamtsumme bezoge
 | Varianten vergleichen (Pools, Tail, Indizes, Rückversicherung) | `exact = TRUE`: Unterschiede im Brutto sind echt, kein Zufall |
 | Portfolio ohne Rückversicherung | `exact = TRUE`, das Ergebnis steht sofort fest |
 | Verteilung, Quantile, Value at Risk | `sicr_series()`, dort gibt es `exact` nicht |
-| Zahlen aus sicr 1.1.1 mit gleichem Seed nachrechnen | `exact = FALSE` |
+| Zahlen aus sicr 1.1.1 mit gleichem Seed nachrechnen | `exact = FALSE`, `n = 1` |
 
 ### Vor- und Nachteile
 

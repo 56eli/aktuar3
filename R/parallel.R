@@ -6,7 +6,7 @@
 # lost worker did not deliver is computed in this process. Neither changes a result.
 
 # number of blocks for sicr(): enough to keep up to 32 cores busy, independent of the cores used. Each block
-# has a fixed cost, so for small n there are fewer, with at most about 32 realisations each.
+# has a fixed cost, so for small n there are fewer blocks, with about 32 realisations each; the cap is 32 blocks.
 .parallel_block_count <- function(n) as.integer(min(32, max(1, ceiling(n / 32))))
 
 

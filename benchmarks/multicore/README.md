@@ -47,7 +47,7 @@ Die Begrenzung selbst prüft `tests/testthat/test-parallel.R`.
 - Ein Kern wird nicht langsamer: `sicr()` voll, n = 300, je 36 Läufe abwechselnd, CPU-Median 2,59 s gegen 2,68 s auf
   `main` `0bb196c`.
 - Gleiche Ergebnisse: Mit demselben Seed und n = 10.000 sind die Ergebnisse mit 1 und 4 Kernen bitgleich. Mit
-  verschiedenen Seeds je Seite (80 Seeds zu je n = 1.000) stimmen Mittelwerte und Varianzen innerhalb der
+  zwei unabhängigen Seed-Sätzen (80 Seeds zu je n = 1.000) stimmen Mittelwerte und Varianzen innerhalb der
   Stichprobenfehler überein (`convergence.R`).
 - Spitzenspeicher in MB über alle Prozesse (`memory.R`, n = 300), vorher = #44 `00d3f97` mit `main` `38df717`:
 
