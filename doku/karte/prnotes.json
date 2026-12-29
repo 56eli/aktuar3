@@ -1,4 +1,24 @@
 {
+  "84": {
+    "art": "umbau",
+    "titel": "Gleiche Ergebnisse mit jeder Kernzahl",
+    "warum": "Jede Realisation setzt ihren eigenen Seed (seed - 1 + Realisation), und sicr() addiert die Block-Summen in fester Reihenfolge. Damit hängen Ergebnis und .Random.seed nicht mehr von der Kernzahl ab. Mit n = 1 bleibt alles wie in sicr 1.1.1; mit n > 1 weicht sicr() gewollt von 1.1.1 ab, die Verteilung bleibt gleich. seed muss eine ganze Zahl im gültigen Bereich sein.",
+    "gewinn": "Ergebnis und .Random.seed sind für jede Kernzahl identisch; n = 1 stimmt mit sicr 1.1.1 überein",
+    "umfang": "gesamt",
+    "quelle": "Issue #85",
+    "bitgleich": false,
+    "fehler111": [],
+    "fn": {
+      ".check_seed": "Prüft seed und den Bereich bis seed + n - 1",
+      ".parallel_block_count": "Höchstens 32 Blöcke, etwa 32 Realisationen je Block",
+      ".sicr_parallel_sums": "Rechnet die Blöcke und setzt den Seed der letzten Realisation",
+      ".sicr_run_blocks": "Setzt den Zufallsgenerator des Hauptprozesses und gibt den Seed zurück",
+      ".sicr_sample_block": "Setzt je Realisation seed - 1 + Realisation",
+      ".sicr_simulate": "Nutzt die festen Blöcke auch mit einem Kern",
+      "sicr": "Prüft seed und reicht ihn an die Simulation",
+      "sicr_series": "Prüft seed"
+    }
+  },
   "4": {
     "art": "tempo",
     "titel": "Schlaf entfernt, Array-Scan begrenzt, Kopien reduziert",

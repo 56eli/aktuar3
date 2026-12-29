@@ -43,7 +43,7 @@ GRUPPEN = [
 ]
 
 # Balken im Überblick: 100 Realisierungen mit Fortschrittsanzeige in Sekunden
-BALKEN = [("sicr 1.1.1", 22.4), ("nach dem ersten Paket", 9.7), ("nach dem großen Umbau (aktuar3 heute)", 0.6)]
+BALKEN = [("sicr 1.1.1", 22.4), ("nach dem ersten Paket", 9.7), ("nach dem großen Umbau (aktuar3)", 0.6)]
 
 # Je Änderung: Nutzen (1 bis 4), was man davon hat, Aufwand (1 bis 4), Fazit unter „Lohnt sich das?“, falls etwas zu beachten ist
 STUFEN_NUTZEN = ["gering", "mittel", "hoch", "sehr hoch"]
@@ -58,7 +58,7 @@ WERT = {
     'xl': (2, '100 Realisierungen dauern 9,6 statt 11,1 s (−14 %).', 2, 'Nur, wenn der große Umbau noch warten soll. Dort ist diese Auswahl schon enthalten.'),
     'aufteilen': (1, 'Auf den zwei Teilen bauen 9 bis 11 auf, Ergebnis und Laufzeit bleiben gleich.', 2, 'Sehr empfehlenswert. Allein bringt dieser Schritt noch nichts, aber die drei nächsten bauen darauf auf. Zusammen machen sie <code>sicr()</code> 24-mal so schnell.'),
     'schleife': (4, '100 Realisierungen dauern 0,5 statt 11,8 s (−96 %).', 4, 'Der größte Gewinn, aber ohne fertigen Patch. Die Anleitung geht durch den Kern der neuen Simulation in aktuar3. Kleinere Hilfsfunktionen stehen in denselben Dateien.'),
-    'cores': (4, '1.000 Realisierungen dauern mit 4 Kernen 32 statt 145 s (−78 %).', 2, 'Ja, ab etwa 100 Realisierungen (8 statt 12 s). Fortschritt und Zusammenfassung mit Standardfehler gibt es in dieser kurzen Fassung nur auf einem Kern.'),
+    'cores': (4, '1.000 Realisierungen dauern mit 4 Kernen 4,6 statt 12 s (−63 %).', 2, 'Ja, ab einigen hundert Realisierungen. Fortschritt und Zusammenfassung mit Standardfehler gibt es in dieser kurzen Fassung nur auf einem Kern.'),
     'exact': (3, 'Der Best Estimate brutto hat keinen Zufallsfehler mehr, und netto sind 600 Realisierungen in 3,6 s fast so genau wie sonst 10.000 in 60 s.', 3, 'Ja, wenn es um den Best Estimate geht. Verteilungen und Quantile brauchen weiterhin die Simulation.'),
     'n': (2, 'Bei <code>n = 2.5</code> oder <code>n = 0</code> kommt eine Meldung statt eines falschen Ergebnisses oder <code>NaN</code>.', 1, ''),
     'mortality': (2, 'Eine negative Sterbewahrscheinlichkeit gilt nicht mehr als gültig.', 1, ''),
@@ -442,3 +442,60 @@ Block zieht seine eigenen Zufallszahlen.</p>
         heute_code=[('R/parallel.R', 1, 232)],
     ),
 ]
+
+# 1.1.1.3008: jede Realisation setzt ihren eigenen Seed, die Kernzahl ändert Ergebnis und .Random.seed nicht mehr
+CORES_3008 = dict(
+    id='cores', schritt='simulieren', umbau=True, basis="aufteilen",
+    titel='Mehrere Kerne mit demselben Ergebnis',
+    ort='<code>sicr()</code>',
+    kurz='Die Realisierungen hängen nicht voneinander ab und können gleichzeitig laufen. Jede setzt ihren eigenen Seed, und die Block-Summen werden in fester Reihenfolge addiert; Ergebnis und <code>.Random.seed</code> sind für jede Kernzahl gleich.',
+    werte=[
+        ('Ergebnisse', 'mit <code>n &gt; 1</code> andere Zufallszahlen', 'als sicr 1.1.1, aber für jede Kernzahl gleich; mit <code>n = 1</code> wie 1.1.1'),
+        ('Setzt voraus', '<a href="aufteilen.html">Änderung 8</a>', ''),
+    ],
+    stellen=[('DESCRIPTION', 24, 28), ('R/sicr.R', 128, 137), ('R/sicr.R', 417, 421), ('R/sicr.R', 442, 445)],
+    warum="""<p>Bei gleichem <code>seed</code> soll immer dasselbe herauskommen, egal mit wie vielen Kernen. Jede Realisation setzt deshalb
+ihren eigenen Seed <code>seed - 1 + Realisation</code>. Die Realisierungen werden in feste Blöcke geteilt (höchstens 32 Blöcke; bei kleinem
+<code>n</code> sind es weniger, mit etwa 32 Realisationen je Block), und die Block-Summen werden in fester Reihenfolge addiert. Die Zahl der
+Kerne ändert weder Ergebnis noch <code>.Random.seed</code>.</p>
+<p>Weil jede Realisation ihren Seed aus <code>seed</code> ableitet, muss <code>seed</code> eine ganze Zahl im gültigen Bereich sein; sonst
+bricht <code>sicr()</code> mit einer Meldung ab.</p>
+<p>Mit <code>n = 1</code> bleiben die Ergebnisse wie in sicr 1.1.1. Mit <code>n &gt; 1</code> zieht <code>sicr()</code> auch auf einem Kern
+andere Zufallszahlen als 1.1.1; die Verteilung bleibt gleich. <code>sicr_series()</code> liefert je Realisation dieselben Zahlen wie
+<code>sicr()</code>.</p>
+<p>Das Starten der Prozesse kostet einige Sekunden. Bei kleinem <code>n</code> ist ein Kern deshalb schneller.</p>""",
+    pruefen_text='<p>Ein, zwei und vier Kerne liefern dasselbe Ergebnis und denselben <code>.Random.seed</code>.</p>',
+    heute='<p>Die festen Blöcke und die Summe in fester Reihenfolge stehen in <code>R/parallel.R</code>; aktuar3 fängt außerdem ausgefallene Prozesse ab und nimmt bei wenig Speicher weniger Kerne. <code>.check_seed()</code> prüft den Seed, und <code>.sicr_sample_block()</code> setzt ihn je Realisation in <code>R/sicr.R</code>:</p>',
+    heute_code=[('R/parallel.R', 1, 229), ('R/sicr.R', 186, 199), ('R/sicr.R', 805, 809)],
+)
+
+ERSETZEN = {"3008": {"cores": CORES_3008}}
+HEUTE_3008 = {
+    "aufteilen": [('R/sicr.R', 147, 176)],
+    "renten": [('R/sicr.R', 699, 715)],
+    "ibnrxl": [('R/sicr.R', 961, 969)],
+    "ibnrzahlung": [('R/sicr.R', 1003, 1020)],
+}
+WERT_3008 = {
+    'cores': (4, '1.000 Realisierungen dauern mit 4 Kernen 4,6 statt 12 s (−63 %).', 2,
+              'Ja, ab einigen hundert Realisierungen. Ergebnis und <code>.Random.seed</code> sind für jede Kernzahl gleich; mit <code>n &gt; 1</code> weichen die Zahlen von sicr 1.1.1 ab, mit <code>n = 1</code> nicht. Fortschrittsanzeige und Zusammenfassung mit Standardfehler fehlen in dieser kurzen Fassung.'),
+}
+GRUPPEN_3008 = [
+    (g, titel, text,
+     'Die Laufzeit sinkt um 97 %. Zusätzlich kann <code>sicr()</code> mehrere Kerne nutzen und liefert mit jeder Kernzahl dasselbe Ergebnis; den Best Estimate brutto rechnet <code>exact = TRUE</code> ohne Zufallsfehler aus.'
+     if g == 'umbau' else nutzen,
+     aufwand, ids)
+    for g, titel, text, nutzen, aufwand, ids in GRUPPEN
+]
+
+
+def fuer_release(rel):
+    if rel == "3008":
+        bausteine = []
+        for b in BAUSTEINE:
+            b = ERSETZEN["3008"].get(b["id"], b)
+            if b["id"] in HEUTE_3008:
+                b = {**b, "heute_code": HEUTE_3008[b["id"]]}
+            bausteine.append(b)
+        return GRUPPEN_3008, {**WERT, **WERT_3008}, bausteine
+    return GRUPPEN, WERT, BAUSTEINE

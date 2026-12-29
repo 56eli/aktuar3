@@ -33,10 +33,10 @@ Das Paket heißt wie das Original `sicr` und ersetzt es beim Installieren. Welch
   ab, statt stillschweigend NA zu ergeben.
 
 Alle Punkte einzeln in [`NEWS.md`](NEWS.md), die Änderungen je Funktion in der
-[Funktionskarte](https://56eli.github.io/aktuar3/).
+[Funktionskarte](https://56eli.github.io/aktuar3/3008/).
 
 Wer sicr 1.1.1 selbst weiterpflegt und einzelne Änderungen übernehmen möchte, findet auf der
-[Lernseite](https://56eli.github.io/aktuar3/studie/) zu 21 davon je eine Anleitung.
+[Lernseite](https://56eli.github.io/aktuar3/3008/studie/) zu 21 davon je eine Anleitung.
 
 ## Geschwindigkeit
 
@@ -185,8 +185,9 @@ Fehler je Anfalljahr ist über die Jahre summiert und auf die Gesamtsumme bezoge
 | Datei | Inhalt |
 |---|---|
 | [`NEWS.md`](NEWS.md) | Versionen, behobene Fehler, strengere Eingaben |
-| [Funktionskarte](https://56eli.github.io/aktuar3/) | Jede Funktion in sicr 1.1.1 und heute |
-| [Lernseite](https://56eli.github.io/aktuar3/studie/) | Änderungen zum Übernehmen in sicr 1.1.1, je eine Anleitung mit Code, Begründung und Prüfskript |
+| [Funktionskarte](https://56eli.github.io/aktuar3/3008/) | Jede Funktion in sicr 1.1.1 und aktuar3 1.1.1.3008 |
+| [Lernseite](https://56eli.github.io/aktuar3/3008/studie/) | Änderungen zum Übernehmen in sicr 1.1.1, je eine Anleitung mit Code, Begründung und Prüfskript |
+| [Alle Versionen](https://56eli.github.io/aktuar3/) | Funktionskarte und Lernseite je Release |
 | [`benchmarks/`](benchmarks/README.md) | Vergleich mit sicr 1.1.1, Tests für mehrere Kerne und `exact`, Rohdaten der Tabellen oben |
 | [`archive/`](archive/README.md) | Abgeschlossene Geschwindigkeitsrunden (Issues #1, #10, #18), Verlauf und C++-Notiz |
 

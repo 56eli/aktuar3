@@ -60,5 +60,16 @@ NOTIZ = {
     "roll_out_single_claim": "wickelt bei unbekanntem Typ wirklich linear ab",
     "compute_special_claims": "sucht die Quote über das Anfalljahr heraus und rechnet Renten und XL-Indizes nur einmal je Aufruf",
 }
+NOTIZ_3008 = {
+    **NOTIZ,
+    "sicr": "ist in .sicr_prepare(), .sicr_simulate() und kleinere Schritte aufgeteilt; prüft n, seed und cores und reicht sie an die Simulation",
+    "sicr_series": "bereitet die Daten einmal je Serie statt in jeder Realisierung vor, hat eine eigene Datei und setzt je Realisation ihren Seed",
+}
+
+
+def fuer_release(rel):
+    return NOTIZ_3008 if rel == "3008" else NOTIZ
+
+
 # Funktionen, die es nicht mehr gibt: wo ihre Aufgabe heute steht
 ERSATZ = {"pools2matrix": ".pool_table", "get_matrix_info": ".pool_table", "sample_1": ".sicr_sample_ibnr"}

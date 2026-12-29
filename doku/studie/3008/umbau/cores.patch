@@ -1,0 +1,111 @@
+diff --git a/DESCRIPTION b/DESCRIPTION
+index 58aa73f..4fb7591 100644
+--- a/DESCRIPTION
++++ b/DESCRIPTION
+@@ -23,6 +23,7 @@ LazyData: true
+ Imports: 
+     data.table,
+     dplyr,
++    parallel,
+     stats,
+     tidyr,
+     openxlsx2,
+diff --git a/R/sicr.R b/R/sicr.R
+index 8f79a1d..e52db61 100644
+--- a/R/sicr.R
++++ b/R/sicr.R
+@@ -126,12 +126,71 @@ sicr <- function(n,
+                  seed = 12345,
+                  progress = TRUE,
+                  summary = TRUE,
+-                 detailed_export = FALSE) {
++                 detailed_export = FALSE,
++                 cores = 1) {
+ 
++   .check_seed(seed, n, sys.call())
++   cores <- .check_cores(cores)
+    prepared <- .sicr_prepare(large_claims_list, first_orig_year, last_orig_year, pools, indices, history,
+                              exposure, years_for_ibnr_pools, active_annuities, age_shift, mortality,
+                              reinsurance)
+-   .sicr_simulate(prepared, n, seed, progress, summary, detailed_export)
++   .sicr_parallel(prepared, n, seed, progress, summary, detailed_export, cores)
++}
++
++
++# every realisation uses seed - 1 + realisation, so all n seeds must be valid integers
++.check_seed <- function(seed, n, condition_call) {
++   if (is.null(seed) || !is.numeric(seed) || length(seed) != 1L || !is.finite(seed) ||
++       seed != floor(seed)) {
++      stop(simpleError("seed must be one whole number.", call = condition_call))
++   }
++   if (seed < -.Machine$integer.max || seed - 1 + n > .Machine$integer.max) {
++      stop(simpleError(
++         sprintf("seed must be between %d and %d for n = %d.",
++                 -.Machine$integer.max, .Machine$integer.max - n + 1, n),
++         call = condition_call))
++   }
++   invisible(NULL)
++}
++
++
++# check the cores argument
++.check_cores <- function(cores) {
++   if (!is.numeric(cores) || length(cores) != 1L || !is.finite(cores) || cores < 1 ||
++       cores != floor(cores)) {
++      stop("cores must be one whole number >= 1")
++   }
++   as.integer(cores)
++}
++
++
++# Simulates n realisations in fixed blocks. Every realisation sets its own seed and the block sums are added
++# in fixed order, so the result and .Random.seed do not depend on the number of cores.
++.sicr_parallel <- function(prepared, n, seed, progress, summary, detailed_export, cores) {
++   # at most 32 blocks; small n use fewer blocks with about 32 realisations each
++   block_count <- min(32L, max(1L, as.integer(ceiling(n / 32))))
++   block_sizes <- diff(round(seq(0, n, length.out = min(n, block_count) + 1L)))
++
++   run_block <- function(i) {
++      before <- sum(block_sizes[seq_len(i - 1L)])
++      result <- .sicr_simulate(prepared, block_sizes[i], seed, progress = FALSE, summary = FALSE,
++                               detailed_export = detailed_export, before = before)
++      list(value = block_sizes[i] * result,
++           seed = if (i == length(block_sizes)) get(".Random.seed", envir = globalenv()) else NULL)
++   }
++
++   workers <- min(cores, length(block_sizes))
++   if (workers > 1L) {
++      cluster <- parallel::makePSOCKcluster(workers)
++      on.exit(parallel::stopCluster(cluster), add = TRUE)
++      parts <- parallel::parLapply(cluster, seq_along(block_sizes), run_block)
++   } else {
++      parts <- lapply(seq_along(block_sizes), run_block)
++   }
++   # fixed order, independent of the number of workers
++   sums <- Reduce(`+`, lapply(parts, `[[`, "value")) / n
++   assign(".Random.seed", parts[[length(block_sizes)]]$seed, envir = globalenv())
++   sums
+ }
+ 
+ 
+@@ -415,9 +474,8 @@ sicr <- function(n,
+ 
+ 
+ # simulates n realisations with the objects of .sicr_prepare()
+-.sicr_simulate <- function(prepared, n, seed, progress, summary, detailed_export) {
++.sicr_simulate <- function(prepared, n, seed, progress, summary, detailed_export, before = 0L) {
+    list2env(prepared, environment())
+-   set.seed(seed)
+ 
+    # ----- Arrays to save sum over realisations -----
+    known_claims_array <- array(data = 0,
+@@ -440,6 +498,9 @@ sicr <- function(n,
+ 
+    ##### ---------- SAMPLING ---------- #####
+    for (realisation in seq(n)) {
++      # every realisation has its own seed, independent of cores and blocks
++      set.seed(seed - 1 + before + realisation)
++
+       # each realisation starts with the start array
+       known_claims_realisation <- start_array
+ 

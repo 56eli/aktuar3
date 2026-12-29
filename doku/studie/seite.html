@@ -53,19 +53,20 @@ table{border-collapse:collapse;font-size:15px;line-height:1.45;margin:0 0 16px}t
 .werte{grid-auto-flow:row}.werte div{padding-left:0}.werte div+div{border-left:0;border-top:1px solid var(--line)}
 .spalten,.schritt{grid-template-columns:minmax(0,1fr)}table{font-size:14px}th,td{padding-right:8px;overflow-wrap:anywhere}.rang th:last-child,.rang td:last-child{display:none}.karte{table-layout:fixed}nav a{min-height:44px}}
 </style></head><body>
-<nav aria-label="Abschnitte"><a class="oben" href="%%ANFANG%%">Überblick</a>
+<nav aria-label="Abschnitte"><p>%%LABEL%%</p>
+<ul><li><a class="oben" href="../">Funktionskarte</a></li><li><a class="oben" href="../../">Alle Versionen</a></li></ul>
+<a class="oben" href="%%ANFANG%%">Überblick</a>
 %%NAV%%
 <ul class="ende"><li><a class="oben" href="%%START%%#funktionen">Alle Funktionen</a></li></ul></nav>
 <main>
-<!--UEBERBLICK--><section id="anfang"><h1>Von sicr 1.1.1 zu aktuar3: Was sich lohnt</h1>
+<!--UEBERBLICK--><section id="anfang"><h1>Von sicr 1.1.1 zu %%LABEL%%: Was sich lohnt</h1>
 <div class="spalten"><div class="text"><h4>So lange dauern 100 Realisierungen</h4>
 <dl class="balken">%%BALKEN%%</dl>
 <p class="klein">Beispielbestand mit Fortschrittsanzeige (voreingestellt).</p></div>
 <div class="quelle"><h4>Vier Pakete</h4>
 <table class="pakete"><tr><th>Paket</th><th>Nutzen</th><th>Aufwand</th></tr>%%PAKETE%%</table></div></div>
 <details><summary>So wurde geprüft und gemessen</summary>
-<p>Alle Änderungen außer 10 und 11 wurden einzeln mit sicr 1.1.1 verglichen, die mehreren Kerne mit <code>cores = 1</code>: 38 Varianten des Beispielbestands mit je zwei Seeds, die ganze Vignette samt
-Excel-Ausgabe und 36 weitere Varianten der Eingaben.</p>
+<p>%%PRUEFTEXT%%</p>
 <p>Laufzeiten sind Mediane aus 3 bis 6 Läufen. Rechner: Intel Xeon, 2,1 GHz, 4 Kerne, Linux, R 4.3.3. Die
 Läufe schwankten um etwa 10 %, vereinzelt stärker.</p></details></section>
 %%GRUPPEN%%

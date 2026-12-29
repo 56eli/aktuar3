@@ -1,4 +1,21 @@
 {
+"#84": {
+"neu": [
+".check_seed"
+],
+"entfernt": [
+".rng_streams"
+],
+"geändert": [
+".parallel_block_count",
+".sicr_parallel_sums",
+".sicr_run_blocks",
+".sicr_sample_block",
+".sicr_simulate",
+"sicr",
+"sicr_series"
+]
+},
 "#69": {
 "neu": [
 ".exact_means",
