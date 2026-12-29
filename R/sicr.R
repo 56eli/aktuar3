@@ -29,16 +29,15 @@
 #' Only necessary if annuities shall be considered.
 #' @param reinsurance Dataframe with reinsurance information, see details of [xl_cashflow()] or [reinsurance_xmpl]. Default: NULL\cr
 #' Only necessary if reinsurance shall be considered.
-#' @param seed Default: 12345. Setting a seed makes the simulation reproducible.
+#' @param seed Default: 12345. One whole number; every realisation uses its own seed (`seed - 1 + realisation`),
+#' which makes the simulation reproducible.
 #' @param progress Default: TRUE. Set to FALSE if no progress bar shall be shown during simulation.
 #' @param summary Default: TRUE. Set to FALSE if no summary shall be shown after the simulation.
 #' @param detailed_export Default: FALSE. Set to TRUE if the output shall contain more detailed technical information
 #' about the simulation.
 #' @param cores Default: 1, or the option `sicr.cores` if set. Number of processor cores for the simulation.
-#' With more than one core the realisations are simulated in up to 32 blocks with their own random streams: the
-#' result then depends on `seed` and `n` only, not on the number of cores, but differs from the result with
-#' one core (both converge to the same values for larger `n`). Forked processes are used on Linux and macOS,
-#' a socket cluster on Windows (or with `options(sicr.parallel_type = "PSOCK")`). \cr
+#' Every realisation sets its own seed, so the result is the same for every number of cores. Forked processes
+#' are used on Linux and macOS, a socket cluster on Windows (or with `options(sicr.parallel_type = "PSOCK")`). \cr
 #' The number is an upper limit: `sicr` uses fewer cores, with the same result, if the machine has fewer or too
 #' little free memory, or if `n` is too small for them to pay; `options(sicr.safeguards = FALSE)` turns this off.
 #' Free memory is read directly on Linux and with the package ps elsewhere; if unknown, at most 2 cores are used.
@@ -146,6 +145,7 @@ sicr <- function(n,
                  exact = FALSE) {
 
    .check_n(n, sys.call())
+   .check_seed(seed, n, sys.call())
    if (!isTRUE(exact) && !isFALSE(exact)) {stop("exact must be TRUE or FALSE")}
    cores <- .check_cores(cores)
    prepared <- .sicr_prepare(
@@ -179,6 +179,21 @@ sicr <- function(n,
 .check_n <- function(n, condition_call) {
    if (!is.numeric(n) || length(n) != 1L || !is.finite(n) || n < 1 || n != floor(n)) {
       stop(simpleError("n must be a whole number of at least 1.", call = condition_call))
+   }
+   invisible(NULL)
+}
+
+# every realisation uses seed - 1 + realisation, so all n seeds must be valid integers
+.check_seed <- function(seed, n, condition_call) {
+   if (is.null(seed) || !is.numeric(seed) || length(seed) != 1L || !is.finite(seed) ||
+       seed != floor(seed)) {
+      stop(simpleError("seed must be one whole number.", call = condition_call))
+   }
+   if (seed < -.Machine$integer.max || seed - 1 + n > .Machine$integer.max) {
+      stop(simpleError(
+         sprintf("seed must be between %d and %d for n = %d.",
+                 -.Machine$integer.max, .Machine$integer.max - n + 1, n),
+         call = condition_call))
    }
    invisible(NULL)
 }
@@ -502,13 +517,14 @@ sicr <- function(n,
       detailed_export = detailed_export,
       # exact expected values replace all sums but the xl share
       exact_gross = if (exact) .exact_means(prepared))
+   plan$seed <- seed
 
    start_time <- NULL
    if (progress) {start_time <- Sys.time()}
 
-   # cores > 1: fixed blocks with their own random streams, see .sicr_parallel_sums()
+   # fixed blocks with a fixed summation tree, see .sicr_parallel_sums()
    sums <- if (series) {
-      .sicr_sample_block(prepared, n, plan, progress, start_time, seed = seed,
+      .sicr_sample_block(prepared, n, plan, progress, start_time,
                          series = series, series_layers = series_layers,
                          drop_ibnr_claims = drop_ibnr_claims,
                          before_realisation = before_realisation,
@@ -516,10 +532,9 @@ sicr <- function(n,
    } else if (exact && !include_reinsurance && !detailed_export) {
       # nothing left to simulate
       NULL
-   } else if (cores > 1L && n > 1L) {
-      .sicr_parallel_sums(prepared, n, seed, plan, cores, progress)
+   } else if (n > 1L) {
+      .sicr_parallel_sums(prepared, n, plan, cores, progress, start_time)
    } else {
-      set.seed(seed)
       .sicr_sample_block(prepared, n, plan, progress, start_time)
    }
    if (series) {return(sums)}
@@ -717,13 +732,13 @@ sicr <- function(n,
 
 
 # n realisations from the current random state; returns the sums over them (and the totals per realisation
-# for the summary), so blocks of realisations can be added up. With series = TRUE every realisation sets its own
-# seed and is not summed: keep_realisation(realisation, cells, values) gets the cells of its result that can
-# differ from 0.
+# for the summary), so blocks of realisations can be added up. Every realisation sets its own seed when
+# plan$seed is set. With series = TRUE it is not summed: keep_realisation(realisation, cells, values) gets the
+# cells of its result that can differ from 0.
 # Only a few thousand of the claims x years cells of a realisation are not 0. So the matrices below are filled in
 # place and only in these cells: R changes a matrix in place only in the frame that holds it, a fresh matrix per
 # realisation costs more than everything that is written into it.
-.sicr_sample_block <- function(prepared, n, plan, progress, start_time, seed = NULL,
+.sicr_sample_block <- function(prepared, n, plan, progress, start_time,
                                series = FALSE, series_layers = NULL,
                                drop_ibnr_claims = FALSE, before_realisation = NULL,
                                keep_realisation = NULL) {
@@ -741,7 +756,7 @@ sicr <- function(n,
    # ----- objects computed once for all realisations -----
    # in series mode they are built lazily on first use, so setup errors appear after the first progress line
    # and before the seed changes, as in separate calls
-   # (cores > 1: setup comes from .sicr_parallel_sums(), which computes it once for all blocks)
+   # (n > 1: setup comes from .sicr_parallel_sums(), which computes it once for all blocks)
    setup <- plan$setup
    if (is.null(setup) && !series) {setup <- .sicr_block_setup(prepared)}
 
@@ -772,7 +787,9 @@ sicr <- function(n,
    reinsurance_results <- numeric(n)
 
    # ----- progress bar -----
-   progress_shown_at <- -Inf
+   progress_shown_at <- if (is.null(plan$progress_state)) -Inf else plan$progress_state$shown_at
+   progress_offset <- if (is.null(plan$realisations_before)) 0L else plan$realisations_before
+   progress_total <- if (is.null(plan$total_n)) n else plan$total_n
 
 
    ##### ---------- SAMPLING ---------- #####
@@ -784,17 +801,22 @@ sicr <- function(n,
       if (series) {
          if (!is.null(before_realisation)) before_realisation(realisation)
          if (is.null(setup)) {setup <- .sicr_block_setup(prepared)}
-         # each series realisation is a separate n = 1 seed stream
-         set.seed(seed - 1 + realisation)
+      }
+      # every realisation has its own seed, independent of cores and blocks
+      if (!is.null(plan$seed)) {
+         global_realisation <- realisation + progress_offset
+         set.seed(plan$seed - 1 + global_realisation)
       }
       # show progress bar (series progress runs before the simulation step in the callback)
-      if (!series && progress && .progress_due(realisation, n, progress_shown_at)) {
+      shown <- realisation + progress_offset
+      if (!series && progress && .progress_due(shown, progress_total, progress_shown_at)) {
          progress_shown_at <- as.numeric(Sys.time())
-         progress_percentage <- realisation / n * 100
+         if (!is.null(plan$progress_state)) {plan$progress_state$shown_at <- progress_shown_at}
+         progress_percentage <- shown / progress_total * 100
          duration <- Sys.time() - start_time
-         cat("\r", " ", realisation, " of ", n, " (", progress_percentage, "%", ")",
+         cat("\r", " ", shown, " of ", progress_total, " (", progress_percentage, "%", ")",
              " --- remaining time approx. " ,
-             nice_format(duration / max(realisation - 1, 1) * (n - realisation + 1)), "          "
+             nice_format(duration / max(shown - 1, 1) * (progress_total - shown + 1)), "          "
              , sep = "")
          flush.console()
       }

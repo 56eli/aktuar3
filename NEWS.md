@@ -1,3 +1,16 @@
+# sicr 1.1.1.3008 (aktuar3)
+
+* `sicr()` liefert mit jeder Kernzahl bitgleiche Ergebnisse und denselben `.Random.seed`; `sicr_series()` ebenso, und
+  beide ziehen je Realisation dieselben Zufallszahlen. Jede Realisation setzt ihren eigenen Seed
+  (`seed - 1 + Realisation`), und die Block-Summen werden in fester Reihenfolge addiert; die Zahl der Kerne und der
+  Blöcke ändert das Ergebnis nicht mehr. Die Ergebnisse mit einem Kern ändern sich deshalb gegenüber 1.1.1.3007 (wie
+  schon bisher gegenüber mehreren Kernen); mit `n = 1` bleiben sie gleich. Die Mittelwerte von `sicr()` und
+  `sicr_series()` stimmen bis auf Rundung überein.
+* Die Blockzahl richtet sich nach `n` (höchstens 32 Blöcke; kleine `n` laufen mit weniger Blöcken und etwa 32
+  Realisationen je Block, ohne spürbaren Mehraufwand auf einem Kern).
+* `seed` muss eine ganze Zahl im gültigen Bereich sein; `NULL` und Werte, bei denen `seed + n - 1` den
+  Integer-Bereich überschreitet, brechen mit einer klaren Meldung ab.
+
 # sicr 1.1.1.3007 (aktuar3)
 
 * Neues Argument `sicr(exact = TRUE)`: Bruttozahlungen und Quotenanteil werden als exakte Erwartungswerte gerechnet, ohne

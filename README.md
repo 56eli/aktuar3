@@ -21,9 +21,10 @@ Das Paket heißt wie das Original `sicr` und ersetzt es beim Installieren. Welch
 
 ## Unterschiede zu sicr 1.1.1
 
-- **Ergebnisse:** Bei gültigen Eingaben und gleichem Seed dieselben Zahlen bis auf Rundung. Geprüft mit 40
-  Portfolios und dem ganzen Ablauf der Vignette samt Diagrammen und Excel-Export, größte relative Abweichung
-  1,7e-10 ([Differentialtest](benchmarks/differential/README.md)). Zugesagt sind höchstens 1e-4.
+- **Ergebnisse:** Bei gültigen Eingaben, gleichem Seed und `n = 1` dieselben Zahlen bis auf Rundung; `sicr_series()`
+  ebenso. Geprüft mit 40 Portfolios und dem ganzen Ablauf der Vignette samt Diagrammen und Excel-Export, größte
+  relative Abweichung 9,1e-11 ([Differentialtest](benchmarks/differential/README.md)). Zugesagt sind höchstens 1e-4.
+  Mit `n > 1` setzt `sicr()` seit 1.1.1.3008 je Realisation einen eigenen Seed und weicht deshalb gewollt von 1.1.1 ab.
 - **Behobene Fehler:** Drei davon ändern Ergebnisse. Ein vertippter `Rollout_type` ergab künftige Zahlungen von 0
   und wird jetzt linear abgewickelt; Kleinschäden ohne Rückversicherung liefern eine Nullmatrix statt eines leeren
   Vektors; Rückversicherung, Exposure und Historie werden nach Anfalljahr oder Schaden zugeordnet, eine andere
@@ -72,9 +73,9 @@ dieser Tabelle; in Klammern der Faktor gegenüber einem Kern:
 | 1.000 | 12 s | 8,3 s (1,5) | 5,9 s (2,1) | 4,6 s (2,7) |
 | 10.000 | 2 Min. 18 s | 1 Min. 13 s (1,9) | 50 s (2,8) | 41 s (3,3) |
 
-Mehrere Kerne lohnen sich also ab einigen hundert Simulationen. `sicr()` zieht ab 2 Kernen andere Zufallszahlen als
-mit einem; das Ergebnis hängt dann nur von `seed` und der Zahl der Simulationen ab, nicht von der Kernzahl.
-`sicr_series()` liefert mit jeder Kernzahl dieselben Werte. Gemessen am 22.12.2026 mit Version 1.1.1.3004, Median aus 7
+Mehrere Kerne lohnen sich also ab einigen hundert Simulationen. `sicr()` und `sicr_series()` liefern mit jeder
+Kernzahl dieselben Werte: jede Realisation setzt ihren eigenen Seed (`seed - 1 + Realisation`), und `sicr()` summiert
+die Blöcke in fester Reihenfolge. Gemessen am 22.12.2026 mit Version 1.1.1.3004, Median aus 7
 Läufen (1 bis 100 Simulationen), 3 (1.000) und 2 (10.000):
 [`readme-cores-cloud4.txt`](benchmarks/multicore/results/readme-cores-cloud4.txt).
 
@@ -157,7 +158,7 @@ Fehler je Anfalljahr ist über die Jahre summiert und auf die Gesamtsumme bezoge
 | Varianten vergleichen (Pools, Tail, Indizes, Rückversicherung) | `exact = TRUE`: Unterschiede im Brutto sind echt, kein Zufall |
 | Portfolio ohne Rückversicherung | `exact = TRUE`, das Ergebnis steht sofort fest |
 | Verteilung, Quantile, Value at Risk | `sicr_series()`, dort gibt es `exact` nicht |
-| Zahlen aus sicr 1.1.1 mit gleichem Seed nachrechnen | `exact = FALSE` |
+| Zahlen aus sicr 1.1.1 mit gleichem Seed nachrechnen | `exact = FALSE`, `n = 1` |
 
 ### Vor- und Nachteile
 

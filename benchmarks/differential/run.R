@@ -1,6 +1,8 @@
 # Ergebnisse aller Portfolios mit einer Bibliothek speichern.
 # Rscript benchmarks/differential/run.R --lib=<lib> --out=<datei.rds>
-#   [--only=a,b] [--n=10] [--seeds=1,2] [--inputs=<ref.rds>]
+#   [--only=a,b] [--n=1] [--seeds=1,2] [--inputs=<ref.rds>]
+# n = 1 ist die Voreinstellung, weil sicr() mit n > 1 seit 1.1.1.3008 je Realisation
+# einen eigenen Seed setzt und sich deshalb gewollt von 1.1.1 unterscheidet.
 args <- commandArgs(trailingOnly = TRUE)
 arg <- function(name) {
    hit <- grep(paste0("^--", name, "="), args, value = TRUE)
@@ -12,14 +14,14 @@ here <- dirname(normalizePath(script_path, mustWork = TRUE))
 lib <- arg("lib")
 out_file <- arg("out")
 if (!nzchar(lib) || !nzchar(out_file)) {
-   stop("Usage: run.R --lib=<lib> --out=<file.rds> [--only=a,b] [--n=10] [--seeds=1,2] [--inputs=<ref.rds>]")
+   stop("Usage: run.R --lib=<lib> --out=<file.rds> [--only=a,b] [--n=1] [--seeds=1,2] [--inputs=<ref.rds>]")
 }
 .libPaths(c(normalizePath(lib, mustWork = TRUE), .libPaths()))
 suppressPackageStartupMessages(library(sicr))
 source(file.path(here, "portfolios.R"))
 
 n_arg <- arg("n")
-n <- if (nzchar(n_arg)) as.integer(n_arg) else 10L
+n <- if (nzchar(n_arg)) as.integer(n_arg) else 1L
 seeds_arg <- arg("seeds")
 seeds <- if (nzchar(seeds_arg)) {
    as.integer(strsplit(seeds_arg, ",", fixed = TRUE)[[1]])
@@ -155,7 +157,8 @@ make_entry <- function(inputs, n, pipeline = NULL, result = NULL,
 }
 
 run_one <- function(inputs, pipeline, n, seed) {
-   result <- tryCatch(call_sicr(inputs, pipeline, n, seed),
+   # space the seeds by n, so the per-realisation seed ranges of two seeds do not overlap
+   result <- tryCatch(call_sicr(inputs, pipeline, n, seed * n),
                       error = function(e) e)
    if (inherits(result, "error")) {
       return(make_entry(inputs, n, pipeline = NULL, result = NULL,
