@@ -1,0 +1,11 @@
+   user  system elapsed 
+ 15.813   0.456  27.575 
+   user  system elapsed 
+  0.340   0.058  24.531 
+   user  system elapsed 
+  0.525   0.106  32.980 
+[1] TRUE
+[1] TRUE
+[1] TRUE
+[1] TRUE
+[1] 125076826

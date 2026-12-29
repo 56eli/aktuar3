@@ -123,3 +123,44 @@ RUNDGANG = {
          "sich selbst korrigiert wird. Das würde das Ergebnis bei kleinem <code>n</code> verzerren.</p>", [("R/exact.R", 138, 186)]),
     ],
 }
+
+# 1.1.1.3008: die Kerne setzen je Realisation einen Seed und addieren in fester Reihenfolge; die Zeilen in
+# aktuar3 sind durch die Seed-Prüfung um 15 verschoben
+AENDERN_3008 = {
+    **AENDERN,
+    "cores": [
+        ("Das Paket parallel eintragen", "<p><code>parallel</code> gehört zu R und muss nicht installiert werden.</p>"),
+        ("sicr() bekommt cores und prüft den Seed", "<p><code>.check_seed()</code> verlangt eine ganze Zahl, deren Bereich bis <code>seed + n - 1</code> in den Integer-Bereich passt. "
+         "<code>.check_cores()</code> prüft die Kernzahl. Danach übernimmt <code>.sicr_parallel()</code> für jedes <code>n</code>:</p>"
+         "<ol><li>Die Realisierungen werden auf höchstens 32 feste Blöcke verteilt; kleine <code>n</code> bekommen weniger Blöcke mit etwa 32 Realisationen.</li>"
+         "<li>Jede Realisation setzt in <code>.sicr_simulate()</code> ihren eigenen Seed <code>seed - 1 + Realisation</code>.</li>"
+         "<li><code>makePSOCKcluster()</code> startet die R-Prozesse, auch unter Windows. <code>parLapply()</code> verteilt die Blöcke.</li>"
+         "<li>Jeder Block liefert Mittelwert mal Blockgröße. Die Summe in fester Reihenfolge geteilt durch <code>n</code> ist das Gesamtergebnis, unabhängig von der Kernzahl.</li></ol>"
+         "<p><code>on.exit()</code> beendet die Prozesse auch nach einem Fehler. Der Seed der letzten Realisation wird als <code>.Random.seed</code> zurückgegeben.</p>"),
+        ("Den Startwert aus .sicr_simulate() entfernen", "<p>Der eine <code>set.seed(seed)</code> vor der Schleife entfällt. Die Funktion bekommt stattdessen <code>before</code>, die Zahl der Realisationen in den Blöcken davor.</p>"),
+        ("Je Realisation einen Seed setzen", "<p>Am Anfang jedes Durchlaufs steht <code>set.seed(seed - 1 + before + realisation)</code>. Mit <code>n = 1</code> und einem Block ist das wie bisher <code>set.seed(seed)</code>.</p>"),
+    ],
+}
+
+DEMO_3008 = {**DEMO, "cores": "Blöcke und Seeds je Realisation:"}
+
+_RUNDGANG_3008 = {
+    "schleife": [
+        (t, txt, [("R/sicr.R", 433, 458) if f == "R/sicr.R" and (a, b) == (418, 443) else
+                  ("R/sicr.R", 603, 625) if f == "R/sicr.R" and (a, b) == (588, 610) else
+                  ("R/sicr.R", 626, 649) if f == "R/sicr.R" and (a, b) == (611, 634) else
+                  ("R/sicr.R", 650, 671) if f == "R/sicr.R" and (a, b) == (635, 656) else
+                  ("R/sicr.R", 699, 731) if f == "R/sicr.R" and (a, b) == (684, 716) else
+                  ("R/sicr.R", 939, 978) if f == "R/sicr.R" and (a, b) == (917, 956) else
+                  ("R/sicr.R", 984, 1038) if f == "R/sicr.R" and (a, b) == (962, 1016) else
+                  ("R/sicr.R", 741, 934) if f == "R/sicr.R" and (a, b) == (726, 912) else
+                  (f, a, b) for f, a, b in teile])
+        for t, txt, teile in RUNDGANG["schleife"]],
+    "exact": RUNDGANG["exact"],
+}
+
+
+def fuer_release(rel):
+    if rel == "3008":
+        return AENDERN_3008, DEMO_3008, _RUNDGANG_3008
+    return AENDERN, DEMO, RUNDGANG

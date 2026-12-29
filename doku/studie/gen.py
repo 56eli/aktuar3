@@ -1,21 +1,34 @@
 #!/usr/bin/env python3
-"""Baut die Lernseite: index.html mit dem Überblick und je Änderung eine Anleitung <id>.html.
+"""Baut die Lernseite einer Release: index.html mit dem Überblick und je Änderung eine Anleitung <id>.html.
 
 Eingaben: bausteine.py (Texte), funktionen.py (Notizen zur Funktionsübersicht), aenderungen/<id>.patch (die Änderung allein, gegen sicr 1.1.1),
 pruefen/<id>.R (zum Nachrechnen), seite.html (Vorlage),
 anleitungen.py (Schritte), demo/<id>.R (kleine Beispiele), ausgaben/ (echte Ausgaben der Skripte, geschrieben von messen/ausgaben.sh).
+Dateien unter <release>/ in diesem Ordner ersetzen die gleichnamigen allgemeinen Dateien.
 Der gezeigte Code kommt aus dem 1.1.1-Commit in diesem Repository und dem Patch, nichts davon ist abgetippt.
 Zeilenzahlen werden aus den Patches und Ausschnitten gezählt.
-Aufruf: python3 doku/studie/gen.py [docs/studie]
+Aufruf: python3 doku/studie/gen.py 3007|3008 [ziel]
 """
 import difflib, html, json, os, re, subprocess, sys, tempfile, urllib.parse
-from anleitungen import AENDERN, DEMO, RUNDGANG
-from bausteine import BALKEN, BAUSTEINE, GRUPPEN, SCHRITTE, STUFEN_AUFWAND, STUFEN_NUTZEN, WERT
-from funktionen import ERSATZ, NOTIZ
+import anleitungen, bausteine, funktionen
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 V111 = "84014856a61ba36bab255d11fbbf1dcc43a441ee"
-HEUTE = "223d937f320337a5d47bc39f639ddd6d4fc1392b"  # Stand von aktuar3, aus dem die Ausschnitte unter "heute" kommen
+RELEASES = {
+    "3007": {"tag": "84450c2f55bf03737ba935036eaf15c75ff90bc4", "label": "aktuar3 1.1.1.3007", "release": "1.1.1.3007"},
+    "3008": {"tag": "0733c37a4ebba88f77e48d5031be6225955c92b6", "label": "aktuar3 1.1.1.3008", "release": "1.1.1.3008"},
+}
+if len(sys.argv) < 2 or sys.argv[1] not in RELEASES:
+    sys.exit("Aufruf: python3 doku/studie/gen.py 3007|3008 [ziel]")
+REL = sys.argv[1]
+LABEL = RELEASES[REL]["label"]
+HEUTE = RELEASES[REL]["tag"]  # Stand von aktuar3, aus dem die Ausschnitte unter "heute" kommen
+GRUPPEN, WERT, BAUSTEINE = bausteine.fuer_release(REL)
+AENDERN, DEMO, RUNDGANG = anleitungen.fuer_release(REL)
+NOTIZ = funktionen.fuer_release(REL)
+ERSATZ = funktionen.ERSATZ
+SCHRITTE, BALKEN = bausteine.SCHRITTE, bausteine.BALKEN
+STUFEN_AUFWAND, STUFEN_NUTZEN = bausteine.STUFEN_AUFWAND, bausteine.STUFEN_NUTZEN
 GH = "https://github.com/56eli/aktuar3"
 # derselbe Code (R/ und DESCRIPTION) wie V111 im Repository von sicr, nur für Links
 SICR = "https://github.com/dskowasch/sicr/blob/c0ad2ade80dad83b1d6faec1bd4e34bd20233c92"
@@ -31,8 +44,14 @@ def git(*a):
     return subprocess.run(["git", "-C", HERE, *a], check=True, capture_output=True, text=True).stdout
 
 
+def datei(*teile):
+    """Datei der Release, sonst die allgemeine."""
+    p = os.path.join(HERE, REL, *teile)
+    return p if os.path.exists(p) else os.path.join(HERE, *teile)
+
+
 def patch_datei(bid):
-    return os.path.join(HERE, "umbau" if B[bid].get("umbau") else "aenderungen", bid + ".patch")
+    return datei("umbau" if B[bid].get("umbau") else "aenderungen", bid + ".patch")
 
 
 def versions(bid):
@@ -159,10 +178,10 @@ def uebersicht():
             '<table class="karte"><tr><th>sicr 1.1.1</th><th>aktuar3 heute</th><th>Anleitung</th></tr>' + "".join(zeilen) + "</table>")
 
 
-def patch_teil(bid, datei):
+def patch_teil(bid, name):
     """Der Teil des Patches, der eine Datei betrifft."""
-    p = open(os.path.join(HERE, "aenderungen", bid + ".patch")).read()
-    return next(t for t in p.split("diff --git ") if t.startswith(f"a/{datei} "))
+    p = open(patch_datei(bid)).read()
+    return next(t for t in p.split("diff --git ") if t.startswith(f"a/{name} "))
 
 
 def stufe(n, namen, art):
@@ -182,7 +201,7 @@ def kopf(b):
 
 
 def lies(*teile):
-    p = os.path.join(HERE, *teile)
+    p = datei(*teile)
     return open(p).read().rstrip("\n") if os.path.exists(p) else ""
 
 
@@ -282,18 +301,26 @@ def main(ordner):
     def schreibe(name, kopfzeile, nav, inhalt, bid):
         out = vorlage[:a] + inhalt + vorlage[z:]
         for k, v in {"%%SEITE%%": kopfzeile, "%%NAV%%": nav, "%%IDS%%": "[]" if bid else json.dumps(list(NR)),
-                     "%%ANFANG%%": "index.html" if bid else "#anfang", "%%START%%": "index.html" if bid else ""}.items():
+                     "%%ANFANG%%": "index.html" if bid else "#anfang", "%%START%%": "index.html" if bid else "",
+                     "%%LABEL%%": LABEL, "%%PRUEFTEXT%%": PRUEFTEXT}.items():
             out = out.replace(k, v)
         out = re.sub(r"(\d) (s|ms|%)(?=[ .,)<])", "\\1\u00a0\\2", out)  # Zahl und Einheit nicht trennen
         if re.search(r"%%[A-Z]+%%", out):
             sys.exit(f"{name}: Platzhalter übrig")
         open(os.path.join(ordner, name), "w").write(out)
 
-    schreibe("index.html", "Von sicr 1.1.1 zu aktuar3: Was sich lohnt", leiste(), start, None)
+    schreibe("index.html", f"Von sicr 1.1.1 zu {LABEL}: Was sich lohnt", leiste(), start, None)
     for bid in NR:
         inhalt, teile = anleitung(B[bid])
         schreibe(bid + ".html", f'{B[bid]["titel"]} – sicr 1.1.1', leiste(bid, teile), inhalt, bid)
         print(bid, umfang(bid), len(teile), "Schritte")
 
 
-main(sys.argv[1] if len(sys.argv) > 1 else "docs/studie")
+PRUEFTEXT = {
+    "3007": """Alle Änderungen außer 10 und 11 wurden einzeln mit sicr 1.1.1 verglichen, die mehreren Kerne mit <code>cores = 1</code>: 38 Varianten des Beispielbestands mit je zwei Seeds, die ganze Vignette samt
+Excel-Ausgabe und 36 weitere Varianten der Eingaben.""",
+    "3008": """Alle Änderungen außer 10 und 11 wurden einzeln mit sicr 1.1.1 verglichen, für 1.1.1.3008 mit <code>n = 1</code>, weil <code>sicr()</code> mit <code>n &gt; 1</code> je Realisation einen eigenen Seed setzt: 38 Varianten des Beispielbestands mit je zwei Seeds, die ganze Vignette samt
+Excel-Ausgabe und 36 weitere Varianten der Eingaben.""",
+}[REL]
+
+main(sys.argv[2] if len(sys.argv) > 2 else os.path.join("docs", REL, "studie"))

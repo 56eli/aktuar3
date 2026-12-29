@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>aktuar3 – was aus sicr 1.1.1 wurde</title>
+<title>%%HEADING%% – Funktionskarte</title>
 <style>
 :root{--ink:#1d2330;--mute:#667085;--line:#e4e7ec;--bg:#f6f7f9;--card:#fff;--acc:#1f9d6b}
 *{box-sizing:border-box}
@@ -85,37 +85,16 @@ footer{color:var(--mute);font-size:13px;padding:24px 0 50px;border-top:1px solid
 
 <main class="wrap">
 
-<section><h2>sicr 1.1.1 und aktuar3 heute</h2>
-<p class="lead">Links das Original, rechts der heutige Stand mit schnellerer Simulation, mehreren Kernen und exaktem Modus. Wer sicr 1.1.1
-selbst pflegt, findet auf der <a href="studie/">Lernseite</a> zu 21 Änderungen je eine Anleitung mit Code und Begründung.</p>
+<section><h2>%%HEADING%%</h2>
+<p class="lead">%%LEAD%%</p>
 <div class="grid2" id="vcards"></div>
 <p class="price">%%PRICE%%</p></section>
 
-<section><h2>Neu in aktuar3</h2>
-<p class="lead">Beides ist voreingestellt aus; ohne die Argumente rechnet <code>sicr()</code> wie bisher.</p>
-<div class="rules">
-<div class="rule"><b>Mehrere Kerne: <code>cores = 4</code></b>10.000 Simulationen in 41 s statt 2:18 min auf einer Cloud-VM mit 4 Kernen. Lohnt sich ab einigen hundert Simulationen.<br><small><a href="https://github.com/56eli/aktuar3#mit-mehreren-kernen">README</a> · <a href="https://github.com/56eli/aktuar3/pull/44">#44</a></small></div>
-<div class="rule"><b>Exakter Modus: <code>exact = TRUE</code></b>Brutto und Quotenanteil werden ausgerechnet, nur der XL-Anteil wird simuliert. Das Netto braucht im Beispieldatensatz rund 17-mal weniger Simulationen für die gleiche Genauigkeit.<br><small><a href="https://github.com/56eli/aktuar3#crashkurs-exakter-modus">Crashkurs</a> · <a href="https://github.com/56eli/aktuar3/pull/69">#69</a></small></div>
-</div></section>
+%%NEW%%
 
-<section class="proof"><h2>Stimmen die Ergebnisse noch?</h2>
-<p class="lead">Vergleich von sicr 1.1.1 mit dem heutigen Stand am 22.12.2026: 40 aus den Beispieldaten erzeugte Portfolios
-mit je zwei Seeds, dazu der ganze Ablauf der Vignette samt Diagrammen und Excel-Export und weitere Eingabevarianten.</p>
-<div class="rules">
-<div class="rule"><b>0 Abweichungen</b>über der Toleranz von 1e-4 in 209 Vergleichen (80 Portfolioläufe, 129 Schritte und Varianten).</div>
-<div class="rule"><b>1,7e-10</b>größte relative Abweichung im Ergebnis.</div>
-<div class="rule"><b>Exakt gleich</b>sind aufbereitete Daten, Pools, Schadenliste, Historie und Zufallszahlenstrom.</div>
-<div class="rule"><b>4 von 80</b>Portfolioläufen waren absichtlich ungültig; beide Versionen lehnen sie mit derselben Meldung ab.</div>
-</div>
-<p class="price"><a href="https://github.com/56eli/aktuar3/tree/main/benchmarks/differential">Portfolios und Skripte</a> · <a href="https://github.com/56eli/aktuar3/actions/runs/51034497098">Lauf vom 22.12.2026</a></p></section>
+%%PROOF%%
 
-
-<section><h2>Regeln der Entwicklung</h2>
-<div class="rules">
-<div class="rule" style="border-left-color:#8a63d2"><b>Gleich bis auf Rundung</b>Werte dürfen sich um höchstens 1e-4 relativ verschieben und müssen mit großem n konvergieren; gemessen: 1,7e-10.<br><small>README; Eigentümer 20.12.2026</small></div>
-<div class="rule" style="border-left-color:#1f9d6b"><b>Große n zuerst</b>Gewinne bei 100 bis 10.000 Simulationen wiegen schwerer als kleine Verluste bei 1 bis 10.<br><small>Eigentümer 20.12.2026</small></div>
-<div class="rule" style="border-left-color:#e08a00"><b>Fehler werden behoben</b>Ein Fehler aus 1.1.1 wird korrigiert, nicht nachgebaut.<br><small>Eigentümer 20.12.2026</small></div>
-</div></section>
+%%RULES%%
 
 <section><h2>Funktionskarte</h2>
 <p class="lead">Jede Box ist eine Funktion, nach Fachgebiet gruppiert. Linien zeigen, was aus ihr wurde. Klick auf eine Box
@@ -124,7 +103,7 @@ die Zeilenzahl (Z.) die Länge.</p>
 <div class="finder"><label for="q">Funktion suchen</label><input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="z. B. xl_cashflow"><div id="hits"></div></div>
 <div class="legend">%%LEGEND%%<span><i class="dot" style="background:#2a9d5c"></i>einfach</span><span><i class="dot" style="background:#c9a400"></i>mittel</span><span><i class="dot" style="background:#e07b00"></i>komplex</span><span><i class="dot" style="background:#d0342c"></i>sehr komplex</span><span><b class="bugn">1</b> behobene Fehler</span></div>
 <div class="mapbox" id="mapwrap">
-<div class="colheads"><div style="margin-left:28px;width:548px">sicr 1.1.1</div><div>aktuar3 heute</div></div>
+<div class="colheads"><div style="margin-left:28px;width:548px">sicr 1.1.1</div><div>%%TARGET_LABEL%%</div></div>
 %%MAP%%
 </div></section>
 
@@ -137,14 +116,14 @@ die Zeilenzahl (Z.) die Länge.</p>
 
 </main>
 <div id="panel" role="dialog" aria-label="Details zur Funktion" tabindex="-1"></div><div id="tip"></div>
-<footer><div class="wrap">Methode: Funktionen aus <code>R/*.R</code> beider Stände geparst; „geändert“ heißt, der Funktionskörper
+<footer><div class="wrap">Methode: Funktionen aus <code>R/*.R</code> von sicr 1.1.1 und dem jeweiligen Release geparst; „geändert“ heißt, der Funktionskörper
 unterscheidet sich (Formatierung und Kommentare zählen nicht). Welche PR welche Funktion berührt hat, ist aus jedem Merge auf
 main gemessen. Komplexität: zyklomatisch, grob gezählt (Verzweigungen + 1). Laufzeit: README von aktuar3.
-Quelle: <a href="https://github.com/56eli/aktuar3">56eli/aktuar3</a>.</div></footer>
+Quelle: <a href="https://github.com/56eli/aktuar3">56eli/aktuar3</a> · <a href="../">Alle Versionen</a>.</div></footer>
 
 <script>
 const D=%%DETAIL%%, S=%%STAT%%;
-const VL={v111:["sicr 1.1.1","Original, Commit c0ad2ad"],now:["aktuar3 heute","22.12.2026, bis PR #70"]};
+const VL=%%VL%%;
 const fmt=n=>n.toLocaleString("de-DE"), maxcc=Math.max(...Object.values(S.stat).map(s=>s.cc));
 document.getElementById("vcards").innerHTML=Object.keys(VL).map(v=>{const s=S.stat[v];return `<div class="card vc ${v}">
 <h3>${VL[v][0]}</h3><div class="sub">${VL[v][1]}</div><dl>
@@ -156,13 +135,13 @@ const edges=[...map.querySelectorAll(".e")], nodes=[...map.querySelectorAll(".n"
 function lineage(id){const on=new Set([id]);let grow=true;
  const walk=(a,b)=>{let ch=true;while(ch){ch=false;for(const e of edges){if(on.has(e.dataset[a])&&!on.has(e.dataset[b])){on.add(e.dataset[b]);ch=true}}}};
  walk("s","d");const down=new Set(on);const up=new Set([id]);on.clear();on.add(id);walk("d","s");for(const x of down)on.add(x);return on}
-const SV={v111:"sicr 1.1.1",now:"heute"};
+const SV=%%SV%%;
 const AC={tempo:"#1f9d6b",umbau:"#8a63d2",fehler:"#a35f00",aufraeumen:"#8b6b4a",funktion:"#0e7f95"};
 const AL={tempo:"schneller",umbau:"Umbau",fehler:"Fehler",aufraeumen:"aufgeräumt",funktion:"Erweiterung"};
 const wide=matchMedia("(min-width:1200px)");
 let opener=null;
 // newest version of a function name; links use it, so #sicr_simulate and #.sicr_simulate both work
-const newest=fn=>["now","v111"].map(v=>v+":"+fn).find(i=>D[i]);
+const newest=fn=>%%NEWEST%%.map(v=>v+":"+fn).find(i=>D[i]);
 const resolve=h=>D[h]?h:newest(h)||newest("."+h);
 const linkOf=id=>newest(D[id].fn)===id?D[id].fn:id;
 const boxOf=id=>nodes.find(n=>n.dataset.id===id&&!!n.closest("svg")===wide.matches);
@@ -206,7 +185,7 @@ function closeHits(){hits.innerHTML=""}
 function find(){const t=q.value.trim().toLowerCase().replace(/\(\)$/,"");if(!t)return closeHits();
  const rank=f=>{const x=f.toLowerCase();return x===t||x==="."+t?0:x.startsWith(t)||x.startsWith("."+t)?1:2};
  const m=names.filter(f=>f.toLowerCase().includes(t)).sort((a,b)=>rank(a)-rank(b));
- hits.innerHTML=m.map(f=>{const d=D[newest(f)];return `<button type="button" data-id="${newest(f)}"><code>${f}()</code><small>${d.v==="now"?d.file:"entfernt"}</small></button>`}).join("")||"<p>Keine Funktion gefunden.</p>"}
+ hits.innerHTML=m.map(f=>{const d=D[newest(f)];return `<button type="button" data-id="${newest(f)}"><code>${f}()</code><small>${d.v===%%TARGET%%?d.file:"entfernt"}</small></button>`}).join("")||"<p>Keine Funktion gefunden.</p>"}
 q.addEventListener("input",find);q.addEventListener("focus",find);
 hits.addEventListener("click",e=>{const b=e.target.closest("button");if(b){e.stopPropagation();const id=b.dataset.id;closeHits();open_(id,q,true)}});
 finder.addEventListener("keydown",e=>{const bs=[...hits.querySelectorAll("button")],i=bs.indexOf(document.activeElement);
