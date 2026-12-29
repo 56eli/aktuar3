@@ -72,9 +72,9 @@ dieser Tabelle; in Klammern der Faktor gegenüber einem Kern:
 | 1.000 | 12 s | 8,3 s (1,5) | 5,9 s (2,1) | 4,6 s (2,7) |
 | 10.000 | 2 Min. 18 s | 1 Min. 13 s (1,9) | 50 s (2,8) | 41 s (3,3) |
 
-Mehrere Kerne lohnen sich also ab einigen hundert Simulationen. `sicr()` zieht ab 2 Kernen andere Zufallszahlen als
-mit einem; das Ergebnis hängt dann nur von `seed` und der Zahl der Simulationen ab, nicht von der Kernzahl.
-`sicr_series()` liefert mit jeder Kernzahl dieselben Werte. Gemessen am 22.12.2026 mit Version 1.1.1.3004, Median aus 7
+Mehrere Kerne lohnen sich also ab einigen hundert Simulationen. `sicr()` und `sicr_series()` liefern mit jeder
+Kernzahl dieselben Werte: jede Realisation setzt ihren eigenen Seed (`seed - 1 + Realisation`), und `sicr()` summiert
+die Blöcke in fester Reihenfolge. Gemessen am 22.12.2026 mit Version 1.1.1.3004, Median aus 7
 Läufen (1 bis 100 Simulationen), 3 (1.000) und 2 (10.000):
 [`readme-cores-cloud4.txt`](benchmarks/multicore/results/readme-cores-cloud4.txt).
 

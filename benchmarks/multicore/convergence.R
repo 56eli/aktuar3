@@ -1,5 +1,6 @@
-# Convergence of sicr() with cores > 1 against one core on the full example data: many seeds with n = 1000
-# each, so --seeds=80 compares 80,000 realisations per side (about 5 minutes on 4 cores).
+# Statistical agreement of sicr() with 2 cores against 1 core on the full example data: independent seeds
+# with n = 1000 each, so --seeds=80 compares 80,000 realisations per side (about 5 minutes on 4 cores).
+# The same seed gives bit-identical results, which testset.R checks.
 #   Rscript benchmarks/multicore/convergence.R --lib=<lib> [--seeds=80]
 # Exit status 1 if a layer differs by 3.5 standard errors or more.
 args <- commandArgs(trailingOnly = TRUE)
@@ -18,8 +19,8 @@ assignInNamespace(".safe_workers", function(...) 1L, "sicr")
 jobs <- expand.grid(cores = 1:2, seed = seq_len(seeds))
 totals <- do.call(rbind, parallel::mclapply(seq_len(nrow(jobs)), function(i) {
    options(sicr.cores = jobs$cores[i])
-   # different seeds on both sides, so the samples are independent
-   apply(call_sicr(full_args, 1000, jobs$seed[i] + 1e6 * jobs$cores[i]), 3, sum)
+   # different seeds on both sides, and the seed ranges of the calls do not overlap
+   apply(call_sicr(full_args, 1000, jobs$seed[i] * 1000 + 1e6 * jobs$cores[i]), 3, sum)
 }, mc.cores = parallel::detectCores(), mc.preschedule = FALSE))
 
 one <- totals[jobs$cores == 1, ]

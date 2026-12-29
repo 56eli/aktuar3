@@ -23,7 +23,8 @@ Rscript benchmarks/differential/run.R --lib="$TMPDIR/lib-cand" --out="$TMPDIR/ca
 
 `run.R` startet je Version einen eigenen R-Prozess (`--lib` wird in `.libPaths()`
 an die erste Stelle gesetzt). Optionen: `--only=a,b` (Portfolios auswählen),
-`--n=10`, `--seeds=1,2`, `--inputs=<ref.rds>`. Im `--inputs`-Modus werden die
+`--n=1`, `--seeds=1,2`, `--inputs=<ref.rds>`. `n = 1` ist die Voreinstellung, weil `sicr()` mit `n > 1` seit
+1.1.1.3008 je Realisation einen eigenen Seed setzt und sich deshalb gewollt von 1.1.1 unterscheidet. Im `--inputs`-Modus werden die
 Pipeline-Objekte (`prepared`, `pools`, `large_claims_list`, `history`) aus der
 Referenzdatei an `sicr()` des Kandidaten verfüttert, statt dessen eigene Pipeline
 zu verwenden.
@@ -71,7 +72,9 @@ Rscript benchmarks/differential/compare.R "$TMPDIR/wf-ref.rds" "$TMPDIR/wf-cand.
 - **Vignette:** alle ausgeführten Blöcke aus `vignettes/sicr.Rmd` der Reihe nach, also auch Aggregation, Spezial-
   und Kleinschäden, Diagramme (verglichen über die Daten je Ebene) und der Excel-Export (verglichen über die
   Zellen). Ausgelassen sind reine Darstellungsblöcke (`DT`, `gridExtra`, Bilder). Die Excel-Kette läuft Schritt
-  für Schritt, weil 1.1.1 in der langen `%>%`-Kette an die Stapelgrenze stößt.
+  für Schritt, weil 1.1.1 in der langen `%>%`-Kette an die Stapelgrenze stößt. Der Aufruf `sicr(n = 10, ...)` der
+  Vignette wird für den Vergleich mit `n = 1` gerechnet, weil `sicr()` mit `n > 1` seit 1.1.1.3008 gewollt von
+  1.1.1 abweicht.
 - **Eingabevarianten:** andere Spaltentypen und Tabellenarten, Verträge (z. B. `Priority = Inf`), Tail, Schwellen,
   `sicr_series()`, Aggregation, Spezial- und Kleinschäden, je mit Seed 3.
 

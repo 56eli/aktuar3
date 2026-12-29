@@ -101,13 +101,25 @@ if ("vignette" %in% parts) {
    ends <- vapply(starts, function(s) s + which(grepl("^```\\s*$", rmd[-seq_len(s)]))[1], 0)
    env <- new.env(parent = globalenv())
    env$out <- identity
+   # sicr() mit n > 1 unterscheidet sich seit 1.1.1.3008 gewollt von 1.1.1; die Vignette
+   # rechnet für den Vergleich mit n = 1, damit Pipeline, Diagramme und Export geprüft bleiben.
+   force_n1 <- function(expr) {
+      if (!is.call(expr)) return(expr)
+      if (identical(expr[[1]], as.name("sicr")) && "n" %in% names(expr)) {
+         expr[["n"]] <- 1L
+      }
+      for (i in seq_along(expr)) {
+         if (!is.null(expr[[i]]) && is.language(expr[[i]])) expr[[i]] <- force_n1(expr[[i]])
+      }
+      expr
+   }
    set.seed(77)
    for (k in seq_along(starts)) {
       code <- rmd[seq(starts[k] + 1, length.out = ends[k] - starts[k] - 1)]
       # nur Darstellung, nicht ausgeführte Blöcke
       if (grepl("eval = FALSE", rmd[starts[k]]) ||
           any(grepl("DT::|include_graphics|gridExtra", code))) next
-      for (expr in as.list(parse(text = code, keep.source = FALSE))) {
+      for (expr in lapply(as.list(parse(text = code, keep.source = FALSE)), force_n1)) {
          target <- NULL
          body <- expr
          if (is.call(expr) && identical(expr[[1]], as.name("<-"))) {
@@ -143,7 +155,7 @@ pipeline <- function(claims = claims_data_xmpl, reinsurance = reinsurance_xmpl,
                      mortality = mortality_xmpl, age_shift = age_shift_xmpl,
                      exposure = exposure_xmpl, indices = indices_xmpl,
                      tail = c(17, 50), limits = c(-Inf, Inf), threshold = 4e5,
-                     growing = 3, fun = sicr, n = 5, ...) {
+                     growing = 3, fun = sicr, n = 1, ...) {
    prepared <- prepare(claims, indices, pool, threshold, growing)
    pools <- generate_pools(prepared, reserve_classes, 2014:2023, tail[1], tail[2],
                            limits[1], limits[2], pool)
@@ -221,7 +233,7 @@ if ("varianten" %in% parts) {
    variant("ohne Exposure", pipeline(exposure = NULL))
    variant("ohne Renten", pipeline(annuities = NULL, pool = NULL, mortality = NULL, age_shift = NULL))
    variant("n = 1", pipeline(n = 1))
-   variant("summary", pipeline(n = 25, summary = TRUE))
+   variant("summary", pipeline(n = 1, summary = TRUE))
    variant("sicr_series", pipeline(fun = sicr_series, n = 10))
    variant("sicr_series n = 1", pipeline(fun = sicr_series, n = 1))
    variant("sicr_series ohne Rückversicherung",
